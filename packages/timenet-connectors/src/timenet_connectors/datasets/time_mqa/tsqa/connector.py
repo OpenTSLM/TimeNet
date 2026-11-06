@@ -6,6 +6,7 @@ from pathlib import Path
 from timenet.dataset import TimeFDataset
 from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
 from timenet_connectors.datasets.time_mqa.tsqa.anomaly_detection import AnomalyDetectionRow
+from timenet_connectors.datasets.time_mqa.tsqa.classification import ClassificationRow
 from timenet_connectors.datasets.time_mqa.tsqa.release import ReleaseFileSpec
 
 
@@ -14,7 +15,16 @@ ANOMALY_DETECTION = ReleaseFileSpec(
     "Anomaly_Detection/anomaly_detection.csv",
     {"anomaly detection": AnomalyDetectionRow.from_release_row},
 )
-_FILES = {spec.key: spec for spec in (ANOMALY_DETECTION,)}
+CLASSIFICATION = ReleaseFileSpec(
+    "classification", "Classification/classification.csv", {"classification": ClassificationRow.from_release_row}
+)
+_FILES = {
+    spec.key: spec
+    for spec in (
+        ANOMALY_DETECTION,
+        CLASSIFICATION,
+    )
+}
 
 
 class TimeMqaConnector(
