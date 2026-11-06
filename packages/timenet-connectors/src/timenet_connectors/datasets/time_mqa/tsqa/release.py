@@ -16,7 +16,7 @@ from typing import Protocol
 from timenet.dataset import Record, Signal, Source, TimeFDataset
 from timenet.dataset.axis import OrdinalAxis, RegularAxis
 from timenet.errors import TimeNetConnectorError
-from timenet.json import JsonMapping
+from timenet.json import JsonMapping, JsonValue
 from timenet.types import LabelSet, MissingReason, MissingValues, Task, TimeSeriesSpec
 
 
@@ -112,6 +112,8 @@ class ReleaseRow:
     task_type: str
     question: str
     answer: str
+    question_format: str | None = None
+    """The format that the open-ended file names for the question; None for the other files."""
 
     @property
     def time_axis(self) -> RegularAxis | OrdinalAxis:
@@ -128,12 +130,15 @@ class ReleaseRow:
 
     def task_metadata(self) -> JsonMapping:
         """The task metadata is built from the CSV location and source classification fields."""
-        return {
+        metadata: dict[str, JsonValue] = {
             "file": self.part.key,
             "row": self.number,
             "application_domain": self.application_domain,
             "task_type": self.task_type,
         }
+        if self.question_format is not None:
+            metadata["question_format"] = self.question_format
+        return metadata
 
     def record_metadata(self, role: str) -> JsonMapping:
         """The record metadata is built from the CSV location and the record's role."""
@@ -230,6 +235,7 @@ class ReleaseFileSpec:
     filename: str
     parsers: Mapping[str, Callable[[ReleaseRow], TaskRow]]
     columns: tuple[str, ...] = ("application_domain", "task_type", "QA_list")
+    empty_rows: frozenset[int] = frozenset()
 
     def read_rows(self, path: Path) -> Iterator[ReleaseRow]:
         """Questions and answers are read in file order.
@@ -253,6 +259,8 @@ class ReleaseFileSpec:
                     if len(fields) != len(header):
                         raise TimeNetConnectorError(f"{location}: expected {len(header)} columns, got {len(fields)}")
                     cells = dict(zip(header, fields, strict=True))
+                    if not cells["QA_list"] and number in self.empty_rows:
+                        continue
                     if not all(value.strip() for value in fields):
                         raise TimeNetConnectorError(f"{location}: empty CSV field")
                     match = _QUESTION_AND_ANSWER.fullmatch(cells["QA_list"])
@@ -269,6 +277,7 @@ class ReleaseFileSpec:
                         task_type=cells["task_type"],
                         question=match["question"],
                         answer=match["answer"],
+                        question_format=cells.get("question_format"),
                     )
             except csv.Error as exc:
                 raise TimeNetConnectorError(f"{path.name} data row {number + 1}: {exc}") from exc
@@ -282,7 +291,7 @@ class ReleaseFileSpec:
         Raises:
             TimeNetConnectorError: If the label is unknown.
         """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
-        label = row.task_type
+        label = row.question_format or row.task_type
         if label not in self.parsers:
-            raise row.malformed(f"task_type {label!r} is not one of {sorted(self.parsers)}")
+            raise row.malformed(f"source label {label!r} is not one of {sorted(self.parsers)}")
         return self.parsers[label](row)

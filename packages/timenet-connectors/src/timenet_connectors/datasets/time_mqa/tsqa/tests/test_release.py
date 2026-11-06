@@ -68,7 +68,7 @@ def test_only_bracketed_lists_of_decimal_numbers_are_printed_series():
         ([_row("question: 1, answer: 2")], r"anomaly_detection\.csv data row 1: QA_list does not have the form"),
         (
             [{**_row(_cell("q", "a")), "task_type": "forecasting"}],
-            r"data row 1: task_type 'forecasting' is not one of",
+            r"data row 1: source label 'forecasting' is not one of",
         ),
     ],
     ids=["a cell without the question-and-answer form", "a task type of another file"],

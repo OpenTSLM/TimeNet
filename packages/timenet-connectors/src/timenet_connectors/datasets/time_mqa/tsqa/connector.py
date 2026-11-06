@@ -8,6 +8,7 @@ from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
 from timenet_connectors.datasets.time_mqa.tsqa.anomaly_detection import AnomalyDetectionRow
 from timenet_connectors.datasets.time_mqa.tsqa.classification import ClassificationRow
 from timenet_connectors.datasets.time_mqa.tsqa.forecasting import parse_forecasting_row
+from timenet_connectors.datasets.time_mqa.tsqa.free_answer import FreeAnswerRow
 from timenet_connectors.datasets.time_mqa.tsqa.imputation import ImputationRow
 from timenet_connectors.datasets.time_mqa.tsqa.release import ReleaseFileSpec
 
@@ -31,6 +32,17 @@ FORECASTING_IMPUTATION_2 = ReleaseFileSpec(
     "Forecasting+Imputation/Forecasting+Imputation_2/forecasting_imputation2.csv",
     _FORECAST_PARSERS,
 )
+OPEN_ENDED_QA = ReleaseFileSpec(
+    "open_ended_qa",
+    "Open_Ended_QA/open_ended_QA.csv",
+    dict.fromkeys(
+        ("open_ended_question", "multiple_choice", "true/false", "True/False"), FreeAnswerRow.from_release_row
+    ),
+    columns=("application_domain", "task_type", "question_format", "QA_list"),
+    empty_rows=frozenset(
+        {1383, 3912, 4721, 9429, 9608, 16757, 19059, 19381, 22781, 25262, 25644, 25775, 33694, 33984, 37050, 37380}
+    ),
+)
 _FILES = {
     spec.key: spec
     for spec in (
@@ -38,6 +50,7 @@ _FILES = {
         CLASSIFICATION,
         FORECASTING_IMPUTATION_1,
         FORECASTING_IMPUTATION_2,
+        OPEN_ENDED_QA,
     )
 }
 

@@ -41,6 +41,16 @@ description: >-
 
   Imputation questions contain 64 to 256 samples with 4 to 12 masked values. The input record stores
   those values as missing. The completed series from the answer is stored in a separate record.
+
+  The open-ended file has 37,613 questions that GPT-4o wrote about series from healthcare, nature,
+  the web, energy, and traffic: 19,424 open questions, 11,273 multiple-choice questions, and 6,916
+  true-or-false questions. The question_format column names the format, and the task_type column
+  names the kind of question in the words of the row, such as "trend analysis" or "trend_analysis".
+  The dataset keeps both in the task metadata as released. A question prints zero to six series,
+  for example one series for each choice, and each becomes a Record of its own. Each question
+  becomes an answer task whose target is the released answer text, which may print a series too.
+  Sixteen further rows have an empty cell and no question, so the dataset skips them. The file
+  repeats 15 question-and-answer pairs.
 license: Apache-2.0
 access: credentialed
 access_url: https://huggingface.co/datasets/Time-MQA/TSQA
