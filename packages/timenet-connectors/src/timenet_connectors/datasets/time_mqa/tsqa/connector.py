@@ -7,6 +7,8 @@ from timenet.dataset import TimeFDataset
 from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
 from timenet_connectors.datasets.time_mqa.tsqa.anomaly_detection import AnomalyDetectionRow
 from timenet_connectors.datasets.time_mqa.tsqa.classification import ClassificationRow
+from timenet_connectors.datasets.time_mqa.tsqa.forecasting import parse_forecasting_row
+from timenet_connectors.datasets.time_mqa.tsqa.imputation import ImputationRow
 from timenet_connectors.datasets.time_mqa.tsqa.release import ReleaseFileSpec
 
 
@@ -18,11 +20,24 @@ ANOMALY_DETECTION = ReleaseFileSpec(
 CLASSIFICATION = ReleaseFileSpec(
     "classification", "Classification/classification.csv", {"classification": ClassificationRow.from_release_row}
 )
+_FORECAST_PARSERS = {"forecasting": parse_forecasting_row, "imputation": ImputationRow.from_release_row}
+FORECASTING_IMPUTATION_1 = ReleaseFileSpec(
+    "forecasting_imputation_1",
+    "Forecasting+Imputation/Forecasting+Imputation_1/forecasting_imputation1.csv",
+    _FORECAST_PARSERS,
+)
+FORECASTING_IMPUTATION_2 = ReleaseFileSpec(
+    "forecasting_imputation_2",
+    "Forecasting+Imputation/Forecasting+Imputation_2/forecasting_imputation2.csv",
+    _FORECAST_PARSERS,
+)
 _FILES = {
     spec.key: spec
     for spec in (
         ANOMALY_DETECTION,
         CLASSIFICATION,
+        FORECASTING_IMPUTATION_1,
+        FORECASTING_IMPUTATION_2,
     )
 }
 

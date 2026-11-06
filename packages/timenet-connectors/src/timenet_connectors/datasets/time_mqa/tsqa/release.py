@@ -17,11 +17,24 @@ from timenet.dataset import Record, Signal, Source, TimeFDataset
 from timenet.dataset.axis import OrdinalAxis, RegularAxis
 from timenet.errors import TimeNetConnectorError
 from timenet.json import JsonMapping
-from timenet.types import LabelSet, Task, TimeSeriesSpec
+from timenet.types import LabelSet, MissingReason, MissingValues, Task, TimeSeriesSpec
 
 
 # No unit is specified for the generic series.
 SERIES = TimeSeriesSpec(spec_type="series", name="Series", unit_value=None, dtype="float64")
+# An imputation question prints a gap marker in place of each missing value.
+SERIES_WITH_GAPS = TimeSeriesSpec(
+    spec_type="series_with_gaps",
+    name="Series with gaps",
+    unit_value=None,
+    dtype="float64",
+    missing=MissingValues(
+        reason=MissingReason.REDACTED,
+        description="The question prints the gap marker in place of the value and asks for the value.",
+    ),
+)
+GAP_MARKER = "'X'"
+"""The marker for a missing value in an imputation question."""
 
 
 # The cell writes the two texts as they are, so the question runs up to the one separator.
@@ -37,29 +50,42 @@ class PrintedSeries:
     start: int
     end: int
     """The exclusive character offset after the closing bracket."""
-    values: tuple[float, ...]
+    values: tuple[float | None, ...]
+    """The values, with None for each gap marker."""
+
+    @property
+    def has_gaps(self) -> bool:
+        """Whether the series contains a gap marker."""
+        return any(value is None for value in self.values)
 
     def create_record(self, metadata: JsonMapping, *, time_axis: RegularAxis | OrdinalAxis) -> Record:
-        """The samples are stored as one float64 signal on the supplied time axis."""
-        signal = Signal.from_values(self.values, spec=SERIES, name="series", time_axis=time_axis)
+        """Create a record with one float64 signal on an ordinal axis, nullable if the series has gaps.
+
+        Returns:
+            The record, which is not yet in a dataset.
+        """
+        spec = SERIES_WITH_GAPS if self.has_gaps else SERIES
+        signal = Signal.from_values(self.values, spec=spec, name="series", time_axis=time_axis)
         return Record(sources=[Source(name="TSQA", signals=[signal])], metadata=dict(metadata))
 
 
-def find_printed_series(text: str) -> tuple[PrintedSeries, ...]:
-    """Nonempty bracketed lists of numbers are read in text order.
+def find_printed_series(text: str, *, with_gaps: bool = False) -> tuple[PrintedSeries, ...]:
+    """Find nonempty bracketed lists of decimal numbers in text order.
+
+    When ``with_gaps`` is true, a list can also contain gap markers. Other bracketed text, such as
+    ``[?, ?, ?]`` or a citation, stays text.
 
     Returns:
         The printed series.
-
-    Raises:
-        TimeNetConnectorError: If a sample overflows float64.
     """
     found = []
     for match in _BRACKETED_LIST.finditer(text):
         items = [item.strip() for item in match[1].split(",")]
-        if match[1].strip() and all(_DECIMAL_NUMBER.fullmatch(item) for item in items):
-            values = tuple(float(item) for item in items)
-            if any(not math.isfinite(value) for value in values):
+        if match[1].strip() and all(
+            _DECIMAL_NUMBER.fullmatch(item) or (with_gaps and item == GAP_MARKER) for item in items
+        ):
+            values = tuple(None if item == GAP_MARKER else float(item) for item in items)
+            if any(value is not None and not math.isfinite(value) for value in values):
                 raise TimeNetConnectorError("a printed sample is outside the finite float64 range")
             found.append(PrintedSeries(match.start(), match.end(), values))
     return tuple(found)
@@ -115,7 +141,7 @@ class ReleaseRow:
         """The record metadata is built from the CSV location and the record's role."""
         return {"file": self.part.key, "row": self.number, "role": role}
 
-    def printed_series(self, text: str) -> tuple[PrintedSeries, ...]:
+    def printed_series(self, text: str, *, with_gaps: bool = False) -> tuple[PrintedSeries, ...]:
         """Printed series are read with the source location included in errors.
 
         Returns:
@@ -125,11 +151,11 @@ class ReleaseRow:
             TimeNetConnectorError: If a sample is invalid.
         """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
         try:
-            return find_printed_series(text)
+            return find_printed_series(text, with_gaps=with_gaps)
         except TimeNetConnectorError as exc:
             raise self.malformed(str(exc)) from exc
 
-    def only_printed_series_of_question(self) -> PrintedSeries:
+    def only_printed_series_of_question(self, *, with_gaps: bool = False) -> PrintedSeries:
         """Exactly one series is expected in the question text.
 
         Returns:
@@ -138,14 +164,42 @@ class ReleaseRow:
         Raises:
             TimeNetConnectorError: If the question contains zero or multiple series.
         """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
-        series = self.printed_series(self.question)
+        return self._only_printed_series("question", self.question, with_gaps=with_gaps)
+
+    def only_printed_series_of_answer(self) -> PrintedSeries:
+        """Return the single series in the answer.
+
+        Returns:
+            The printed series.
+
+        Raises:
+            TimeNetConnectorError: If the answer does not contain exactly one series.
+        """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
+        return self._only_printed_series("answer", self.answer, with_gaps=False)
+
+    def _only_printed_series(self, text_name: str, text: str, *, with_gaps: bool) -> PrintedSeries:
+        series = self.printed_series(text, with_gaps=with_gaps)
         if len(series) != 1:
-            raise self.malformed(f"the question prints {len(series)} series, not one")
+            raise self.malformed(f"the {text_name} prints {len(series)} series, not one")
         return series[0]
 
     def question_with_series_placeholders(self, series: Sequence[PrintedSeries]) -> str:
         """The selected series are replaced in question order by numbered placeholders."""
         return replace_printed_series_with_placeholders(self.question, series)
+
+    def match_of_answer_template(self, template: re.Pattern[str]) -> re.Match[str]:
+        """Match the whole answer against a pattern.
+
+        Returns:
+            The match.
+
+        Raises:
+            TimeNetConnectorError: If the answer does not match the pattern.
+        """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
+        match = template.fullmatch(self.answer)
+        if match is None:
+            raise self.malformed(f"answer {self.answer!r} does not follow the template {template.pattern!r}")
+        return match
 
     def label_of_answer(self, template: re.Pattern[str], label_set: LabelSet) -> str:
         """The answer label is read from the template's ``label`` group.
@@ -156,12 +210,10 @@ class ReleaseRow:
         Raises:
             TimeNetConnectorError: If the answer does not match the template or the label is outside the set.
         """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
-        match = template.fullmatch(self.answer)
-        if match is None:
-            raise self.malformed(f"answer {self.answer!r} does not follow the template {template.pattern!r}")
-        if match["label"] not in label_set.names:
-            raise self.malformed(f"label {match['label']!r} is not one of {label_set.names}")
-        return match["label"]
+        label = self.match_of_answer_template(template)["label"]
+        if label not in label_set.names:
+            raise self.malformed(f"label {label!r} is not one of {label_set.names}")
+        return label
 
 
 class TaskRow(Protocol):
