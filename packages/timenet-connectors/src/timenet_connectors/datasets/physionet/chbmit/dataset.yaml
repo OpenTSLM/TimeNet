@@ -1,0 +1,58 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+# Dataset Card for the physionet/chbmit connector: the single source for this dataset's metadata.
+# The connector loads it via DatasetMetadata.from_yaml(); the builder compiles it plus the schema
+# derived from the data into manifest.json.
+#
+# Scope: cases chb01 to chb23 (22 children; chb21 is chb01 recorded 1.5 years later), with the 182
+# seizures the dataset page states. chb24 is left out: it has no subject information, its summary
+# leaves out 10 of its 22 files, and it holds the one file where a .seizures file and the summary
+# disagree. See README.md.
+#
+# Record granularity: one record is one EDF file, not one case. An EDF file is continuous, while
+# the gaps between the files of a case range from 2 s to four days. TimeNet cannot yet hold one
+# signal with gaps (TNET-167), and an exhaustive seizure task over a whole case would state that no
+# seizure happened in time nobody recorded. Each record carries `case_offset`, the seconds from the
+# start of its case to its own start, so the gaps stay visible. The header dates are surrogates;
+# only the time between the files of a case is real.
+#
+# Tasks: an exhaustive TemporalLocalizationTask for each file (an empty target when it holds no
+# seizure), and a seizure / no-seizure ClassificationTask for each non-overlapping 2 s window. The
+# 2 s window is the epoch of Shoeb and Guttag (ICML 2010), the paper the release ships. A window is
+# `seizure` when it overlaps a marked seizure by any amount. Splits assign whole subjects.
+yaml_schema_version: 1
+dataset_id: physionet/chbmit
+dataset_version: 1.0.0
+name: CHB-MIT Scalp EEG Database
+description: >-
+  Scalp EEG of 22 pediatric patients with intractable seizures, recorded at Children's Hospital
+  Boston. Each was monitored for up to several days after their anti-seizure medication was
+  withdrawn, to characterize their seizures and assess them for surgery. The subjects are 5 males
+  aged 3 to 22 and 17 females aged 1.5 to 19. Case chb21 is the subject of chb01, recorded 1.5
+  years later.
+
+  Each case is a sequence of continuous EDF files, mostly one hour long, sampled at 256 Hz with
+  16-bit resolution. The gaps between files are mostly 10 s or less, and up to four days. Most
+  files hold 23 bipolar EEG channels of the 10-20 system, and a few add ECG or a vagus nerve
+  stimulator channel. The onset and end of each of the 182 seizures are marked.
+
+  This dataset holds the original 23 cases and leaves out chb24, whose annotations are incomplete.
+  Each EDF file is one record, and the records of a case share one timeline. Each record has one
+  exhaustive TemporalLocalizationTask that lists its seizures. The dates are surrogates, and there
+  is no split.
+license: ODC-By-1.0
+domains:
+  - health
+tags:
+  - eeg
+  - epilepsy
+  - seizure-detection
+  - physionet
+source_url: https://physionet.org/content/chbmit/1.0.0/
+citation: >-
+  Guttag, J. (2010). CHB-MIT Scalp EEG Database (version 1.0.0). PhysioNet.
+  https://doi.org/10.13026/C2K01R. Shoeb, A. H. (2009). Application of Machine Learning to
+  Epileptic Seizure Onset Detection and Treatment. PhD thesis, Massachusetts Institute of
+  Technology. http://hdl.handle.net/1721.1/54669. Pollard, T., Moody, B. E., Lehman, L., Gow, B.,
+  Fernandes, C., Xie, C., Johnson, A., Mark, R. G., & Heldt, T. (2026). PhysioNet as a global
+  platform for biomedical research. Nature Health, 1(8), 792-795.
+  https://doi.org/10.1038/s44360-026-00096-z
