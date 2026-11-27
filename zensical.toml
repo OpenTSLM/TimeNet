@@ -75,6 +75,7 @@ nav = [
     { "timenet.manifest" = "api/timenet.manifest.md" },
     { "timenet.producer" = "api/timenet.producer.md" },
     { "timenet.progress" = "api/timenet.progress.md" },
+    { "timenet.prompts" = "api/timenet.prompts.md" },
     { "timenet.provenance" = "api/timenet.provenance.md" },
     { "timenet.reader" = "api/timenet.reader.md" },
     { "timenet.registry" = "api/timenet.registry.md" },
