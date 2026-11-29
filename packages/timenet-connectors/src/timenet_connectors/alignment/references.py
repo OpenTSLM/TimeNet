@@ -2,6 +2,7 @@
 
 from decimal import Decimal, InvalidOperation
 from enum import Enum
+import re
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -21,6 +22,18 @@ class AlignmentFamily(Enum):
     CHANNELS = "channels"
     FACTS = "facts"
     M4 = "m4"
+
+
+class AlignmentTextFormat(Enum):
+    """Explicit output grammars; compact releases remain reproducible."""
+
+    COMPACT = "compact"
+    READABLE = "readable"
+
+    @property
+    def separator(self) -> str:
+        """The delimiter between an address and its numeric value."""
+        return " = " if self is AlignmentTextFormat.COMPACT else " is: "
 
 
 class SourcePosition(BaseModel):
@@ -69,9 +82,9 @@ class ReferencedValue(BaseModel):
             raise TimeFValidationError(f"Nonfinite alignment value: {value!r}")
         return value
 
-    def description(self) -> str:
+    def description(self, text_format: AlignmentTextFormat = AlignmentTextFormat.COMPACT) -> str:
         """Render one factual clause with an explicitly addressed value."""
-        return f"{self.label} = {self.value}"
+        return f"{self.label}{text_format.separator}{self.value}"
 
 
 class TargetSpan(BaseModel):
@@ -88,6 +101,9 @@ class AlignmentReference(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     schema_version: Literal[1] = 1
+    text_format: AlignmentTextFormat = Field(
+        default=AlignmentTextFormat.COMPACT, exclude_if=lambda value: value is AlignmentTextFormat.COMPACT
+    )
     family: AlignmentFamily
     group_id: Annotated[str, Field(min_length=1)]
     difficulty: Literal["standard", "long", "many_channels", "numeric_range"] = "standard"
@@ -111,14 +127,52 @@ class AlignmentReference(BaseModel):
 
     def description(self) -> str:
         """Render all requested values in the declared order."""
-        return "; ".join(answer.description() for answer in self.answers)
+        return "; ".join(answer.description(self.text_format) for answer in self.answers)
+
+    def as_readable(self, record: Record) -> "AlignmentReference":
+        """Render addresses using the input's channel order, preserving reference values.
+
+        Returns:
+            A derived text view with unchanged source positions, values and split identity.
+
+        Raises:
+            TimeFValidationError: If channel names cannot be bound unambiguously.
+        """
+        if self.text_format is AlignmentTextFormat.READABLE:
+            return self
+        channels = tuple(signal.name for signal in record.walk_signals())
+        if len(set(channels)) != len(channels):
+            raise TimeFValidationError("Readable alignment requires unique channel names")
+        if self.family in {AlignmentFamily.FORWARD, AlignmentFamily.REORDERED} and len(channels) != 1:
+            raise TimeFValidationError("Full-sequence alignment requires exactly one input channel")
+        labels = {}
+        for answer in self.answers:
+            for source in answer.sources:
+                if source.channel not in channels:
+                    raise TimeFValidationError(f"Unknown alignment channel: {source.channel}")
+                number = channels.index(source.channel)
+                labels[source.label()] = f"Time series channel {number}, value {source.index}"
+                labels[source.channel] = f"Time series channel {number}"
+        # Match complete addresses before channel names; do not replace a substring
+        # inside another channel name or rewrite text inserted by this substitution.
+        rendered = dict(labels)
+        facts = [answer.label for answer in self.answers if answer.label not in labels]
+        if facts:
+            pattern = re.compile(
+                r"(?<![A-Za-z0-9_])(?:"
+                + "|".join(re.escape(label) for label in sorted(labels, key=len, reverse=True))
+                + r")(?![A-Za-z0-9_])"
+            )
+            rendered.update({label: pattern.sub(lambda match: labels[match.group()], label) for label in facts})
+        answers = tuple(answer.model_copy(update={"label": rendered[answer.label]}) for answer in self.answers)
+        return self.model_copy(update={"text_format": AlignmentTextFormat.READABLE, "answers": answers})
 
     def target_spans(self) -> tuple[TargetSpan, ...]:
         """Locate numeric spans without searching for potentially repeated values."""
         spans = []
         offset = 0
         for index, answer in enumerate(self.answers):
-            start = offset + len(answer.label) + 3
+            start = offset + len(answer.label) + len(self.text_format.separator)
             end = start + len(answer.value)
             spans.append(TargetSpan(answer_index=index, start=start, end=end))
             offset = end + 2
@@ -127,10 +181,19 @@ class AlignmentReference(BaseModel):
     def context(self, *, question: bool) -> str:
         """Declare requested addresses and output syntax without exposing target values."""
         labels = "; ".join(answer.label for answer in self.answers)
+        readable_syntax = ""
+        if self.text_format is AlignmentTextFormat.READABLE:
+            readable_syntax = "Write each value address as 'Time series channel N, value I'. "
+            if self.family in {AlignmentFamily.FORWARD, AlignmentFamily.REORDERED}:
+                # These single-channel tasks can request 1,000 values. Declare the
+                # channel once so the prompt leaves room for every readable answer.
+                indices = ", ".join(str(answer.sources[0].index) for answer in self.answers)
+                labels = f"Time series channel 0, value indices in this exact order: {indices}"
         instruction = "What are the values of" if question else "Description addresses:"
         return (
             f"{instruction} {labels}\n"
-            "Indices start at zero. Output each address followed by ' = ' and its value, "
+            f"{readable_syntax}"
+            f"Indices start at zero. Output each address followed by '{self.text_format.separator}' and its value, "
             "in the listed order, separated by '; '. Use 'missing' for an unobserved value. "
             "For difference(a,b), give a minus b; for greater(a,b), give 1 if a > b, else 0. "
             "For min_at or max_at, list all tied indices in increasing order using numbered labels."

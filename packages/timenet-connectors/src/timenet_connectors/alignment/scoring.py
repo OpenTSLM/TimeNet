@@ -7,7 +7,7 @@ import re
 
 import numpy as np
 
-from timenet_connectors.alignment.references import AlignmentReference, ReferencedValue
+from timenet_connectors.alignment.references import AlignmentReference, AlignmentTextFormat, ReferencedValue
 
 
 _NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z")
@@ -80,13 +80,15 @@ class RetrievalPrediction:
     values: tuple[PredictedValue, ...]
 
     @classmethod
-    def parse(cls, text: str) -> "RetrievalPrediction":
+    def parse(
+        cls, text: str, *, text_format: AlignmentTextFormat = AlignmentTextFormat.COMPACT
+    ) -> "RetrievalPrediction":
         """Parse the declared semicolon-separated output grammar without dropping errors."""
         if not text.strip():
             return cls(())
         values = []
         for clause in text.strip().split(";"):
-            label, separator, value = clause.partition("=")
+            label, separator, value = clause.partition(text_format.separator.strip())
             values.append(
                 PredictedValue(label.strip() if separator else "", value.strip() if separator else clause.strip())
             )
