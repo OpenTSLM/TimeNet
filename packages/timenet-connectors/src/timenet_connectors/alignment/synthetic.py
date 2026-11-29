@@ -133,7 +133,7 @@ class SyntheticRecording:
         bound = 10000 if self.difficulty == "numeric_range" else 100
         denominator = 2 ** int(rng.integers(0, 8))
         values = rng.integers(-bound, bound + 1, size=length).astype(np.float64) / denominator
-        if self.family is AlignmentFamily.SCALAR:
+        if self.family is AlignmentFamily.SCALAR and length == 1:
             # An invertible integer mapping avoids duplicate scalar inputs across splits.
             identifier = self.group_index + _SPLIT_SEEDS[self.split] * 100000
             numerator = (identifier * 104729) % (2**24) - 2**23
@@ -215,3 +215,51 @@ class SyntheticRecording:
         ):
             answers.append(ReferencedValue(label=label, value=value, sources=(left, right)))
         return answers
+
+
+@dataclass(frozen=True)
+class LongSeriesRecording(SyntheticRecording):
+    """Version-two recipe: locate values in 10-1,000-position source series.
+
+    The original recipe stays available to reproduce version one. This recipe
+    changes input lengths and scalar address selection while reusing source-value,
+    missingness, counterfactual and reference construction.
+    """
+
+    @property
+    def group_id(self) -> str:
+        """Identify version-two groups independently of the original corpus."""
+        return f"v2/{super().group_id}"
+
+    def rng(self, purpose: int) -> np.random.Generator:
+        """Separate version-two sources from all version-one random streams."""
+        seed = np.random.SeedSequence(
+            [20261129, 2, _SPLIT_SEEDS[self.split], SYNTHETIC_FAMILIES.index(self.family), self.group_index, purpose]
+        )
+        return np.random.default_rng(seed)
+
+    def shape(self) -> tuple[int, int]:
+        """Draw long-biased lengths, retaining the same shape across edited pairs."""
+        rng = self.rng(0)
+        band = int(rng.choice(4, p=[0.05, 0.15, 0.40, 0.40]))
+        minimum, maximum = ((10, 31), (32, 127), (128, 511), (512, 1000))[band]
+        length = int(rng.integers(minimum, maximum + 1))
+        channels = int(rng.integers(2, 7)) if self.family is AlignmentFamily.CHANNELS else 1
+        if self.difficulty == "many_channels":
+            channels = int(rng.integers(7, 13))
+        return channels, length
+
+    @property
+    def difficulty(self) -> Literal["standard", "long", "many_channels", "numeric_range"]:
+        """Hold out numeric ranges and channel counts, not lengths seen in training."""
+        if self.split is not Split.TEST or self.group_index % 10 < _STANDARD_SLOTS:
+            return "standard"
+        return "many_channels" if self.family is AlignmentFamily.CHANNELS else "numeric_range"
+
+    def requested_positions(self) -> tuple[SourcePosition, ...]:
+        """Query one address for scalar retrieval, preserving all other source values."""
+        if self.family is not AlignmentFamily.SCALAR:
+            return super().requested_positions()
+        _, length = self.shape()
+        index = int(self.rng(1).integers(length))
+        return (SourcePosition(channel="channel_0", index=index),)
