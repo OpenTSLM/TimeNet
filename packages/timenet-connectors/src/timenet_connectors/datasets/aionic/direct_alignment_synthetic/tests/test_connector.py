@@ -5,7 +5,7 @@ from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet.types import AnswerTask, Split, TextHandle
 from timenet_connectors.alignment.references import AlignmentFamily, AlignmentReference
-from timenet_connectors.alignment.synthetic import SYNTHETIC_FAMILIES, SyntheticRecording
+from timenet_connectors.alignment.synthetic import SYNTHETIC_FAMILIES, LongSeriesRecording
 from timenet_connectors.datasets.aionic.direct_alignment_synthetic.connector import DirectAlignmentSyntheticConnector
 
 
@@ -20,14 +20,14 @@ def test_complete_source_plan_counts():
 
 def test_stored_values_references_and_splits_round_trip(tmp_path):
     recipes = [
-        SyntheticRecording(family, split, 3) for family in SYNTHETIC_FAMILIES for split in (Split.TRAIN, Split.TEST)
+        LongSeriesRecording(family, split, 3) for family in SYNTHETIC_FAMILIES for split in (Split.TRAIN, Split.TEST)
     ]
     dataset = DirectAlignmentSyntheticConnector().convert(recipes)
     path = store_dataset(dataset, tmp_path)
     with TimeFReader(open_local_version(path)) as reader:
         restored = reader.read()
         assert len(restored.tasks) == len(recipes)
-        for original, loaded in zip(dataset.tasks, restored.tasks, strict=True):
+        for original, loaded in zip(dataset.iter_tasks(), restored.tasks, strict=True):
             assert isinstance(loaded, AnswerTask)
             assert loaded.targets is not None
             assert original.split == loaded.split
@@ -42,10 +42,30 @@ def test_stored_values_references_and_splits_round_trip(tmp_path):
 
 def test_training_descriptions_and_held_out_questions_have_no_answer_leakage():
     dataset = DirectAlignmentSyntheticConnector().convert(
-        [SyntheticRecording(AlignmentFamily.SCALAR, split, 11) for split in (Split.TRAIN, Split.TEST)]
+        [LongSeriesRecording(AlignmentFamily.SCALAR, split, 11) for split in (Split.TRAIN, Split.TEST)]
     )
-    for task in dataset.tasks:
+    for task in dataset.iter_tasks():
         assert task.prompt is not None
         reference = AlignmentReference.model_validate(task.metadata["alignment"])
         assert reference.answers[0].value not in task.prompt.read()
         assert task.prompt.read().startswith("What are") == (task.split is Split.TEST)
+
+
+def test_long_references_stream_and_replay_without_materializing_all_tasks(monkeypatch):
+    calls = []
+    original = LongSeriesRecording.reference
+
+    def reference(recording):
+        calls.append(recording.group_id)
+        return original(recording)
+
+    monkeypatch.setattr(LongSeriesRecording, "reference", reference)
+    recipes = [LongSeriesRecording(AlignmentFamily.FORWARD, Split.TRAIN, index) for index in range(8)]
+    dataset = DirectAlignmentSyntheticConnector().convert(iter(recipes))
+    assert not calls
+    first = next(dataset.iter_tasks())
+    assert len(calls) == 1
+    again = next(dataset.iter_tasks())
+    assert first.metadata == again.metadata
+    assert len(calls) == 2
+    assert str(dataset.metadata.dataset_version) == "2.0.0"

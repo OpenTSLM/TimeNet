@@ -1,13 +1,17 @@
 yaml_schema_version: 1
 dataset_id: aionic/direct-alignment-synthetic
-dataset_version: 1.0.0
+dataset_version: 2.0.0
 name: Direct numerical alignment (synthetic)
 description: >-
-  Deterministic time-series descriptions for scalar decoding, forward transcription,
+  Deterministic time-series descriptions for single-value retrieval, forward transcription,
   reordered transcription, selected indices and ranges, channel selection, and
   evidence-backed facts. Each family has 80,000 training pairs. The dataset additionally
   contains 4,000 validation and 8,000 test retrieval questions. Related counterfactuals
-  remain in one split. Values, missing observations and ordinal indices are preserved.
+  remain in one split. Every synthetic series contains 10 to 1,000 positions,
+  including single-value queries. Length probabilities are 5% for 10-31 positions,
+  15% for 32-127, 40% for 128-511, and 40% for 512-1,000. These are ordinal
+  positions, not physical durations. Held-out difficulty slices vary numeric range
+  and channel count. Values, missing observations and ordinal indices are preserved.
   Typed task metadata records source positions and exact numeric references for scoring
   and attention visualization. No numeric reference is included in the input text.
 license: CC-BY-4.0

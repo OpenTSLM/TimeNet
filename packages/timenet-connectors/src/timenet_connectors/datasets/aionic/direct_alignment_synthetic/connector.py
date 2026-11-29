@@ -1,12 +1,13 @@
 """Register the complete deterministic alignment corpus with native TimeNet tasks."""
 
 from collections.abc import Iterable, Iterator
+from functools import partial
 from pathlib import Path
 
 from timenet.connectors import BaseConnector
-from timenet.dataset import TimeFDataset
-from timenet.types import Split
-from timenet_connectors.alignment.synthetic import SYNTHETIC_FAMILIES, SyntheticRecording
+from timenet.dataset import Record, TimeFDataset
+from timenet.types import AnswerTask, Split
+from timenet_connectors.alignment.synthetic import SYNTHETIC_FAMILIES, LongSeriesRecording, SyntheticRecording
 
 
 class DirectAlignmentSyntheticConnector(BaseConnector[Iterable[SyntheticRecording]]):
@@ -34,7 +35,7 @@ class DirectAlignmentSyntheticConnector(BaseConnector[Iterable[SyntheticRecordin
             for ordinal, family in enumerate(SYNTHETIC_FAMILIES):
                 count = per_family + int(ordinal < remainder)
                 for index in range(count):
-                    yield SyntheticRecording(family, split, index)
+                    yield LongSeriesRecording(family, split, index)
 
     def convert(self, recordings: Iterable[SyntheticRecording], /) -> TimeFDataset:
         """Create lazy records and references, using the normal TimeNet writer downstream.
@@ -43,10 +44,23 @@ class DirectAlignmentSyntheticConnector(BaseConnector[Iterable[SyntheticRecordin
             The complete native dataset.
         """
         dataset = TimeFDataset(metadata=self.metadata())
-        for recording in recordings:
-            record = dataset.add_record(recording.create_record())
-            dataset.add_task(recording.reference().create_task(record, split=recording.split))
+        recipes = tuple(recordings)
+        for recording in recipes:
+            dataset.add_record(recording.create_record())
+        # Full-sequence references can contain 1,000 answers. Stream them through
+        # TimeNet's writer rather than keeping every expanded reference in memory.
+        dataset.set_task_stream((AnswerTask,), partial(self.tasks, recipes, dataset.records))
         return dataset
+
+    @staticmethod
+    def tasks(recipes: tuple[SyntheticRecording, ...], records: tuple[Record, ...]) -> Iterator[AnswerTask]:
+        """Replay references against the same registered records on each writer pass.
+
+        Yields:
+            One complete task without retaining its expanded reference afterwards.
+        """
+        for recording, record in zip(recipes, records, strict=True):
+            yield recording.reference().create_task(record, split=recording.split)
 
 
 CONNECTOR = DirectAlignmentSyntheticConnector
