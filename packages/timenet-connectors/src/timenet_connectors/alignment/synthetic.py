@@ -117,12 +117,13 @@ class SyntheticRecording:
     def edited_position(self) -> SourcePosition:
         """Choose a requested or irrelevant position deterministically."""
         requested = self.requested_positions()
+        requested_set = frozenset(requested)
         channels, length = self.shape()
         if self.group_index % 2 and self.family is not AlignmentFamily.FACTS:
             for channel in range(channels):
                 for index in range(length):
                     position = SourcePosition(channel=f"channel_{channel}", index=index)
-                    if position not in requested:
+                    if position not in requested_set:
                         return position
         return requested[0]
 
