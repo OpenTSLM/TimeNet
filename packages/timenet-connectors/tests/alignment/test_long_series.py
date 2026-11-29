@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from timenet.types import Split
-from timenet_connectors.alignment.references import AlignmentFamily
+from timenet_connectors.alignment.references import AlignmentFamily, SourcePosition
 from timenet_connectors.alignment.synthetic import SYNTHETIC_FAMILIES, LongSeriesRecording, SyntheticRecording
 
 
@@ -97,3 +97,19 @@ def test_long_test_slices_do_not_claim_in_distribution_lengths_are_unseen():
             assert recording.difficulty != "long"
             if recording.difficulty == "many_channels":
                 assert 7 <= recording.shape()[0] <= 12
+
+
+@pytest.mark.parametrize("family", SYNTHETIC_FAMILIES)
+def test_edited_position_matches_ordered_reference_search(family):
+    recording = LongSeriesRecording(family, Split.TRAIN, 4)
+    requested = recording.requested_positions()
+    channels, length = recording.shape()
+    expected = requested[0]
+    if recording.group_index % 2 and family is not AlignmentFamily.FACTS:
+        candidates = (
+            SourcePosition(channel=f"channel_{channel}", index=index)
+            for channel in range(channels)
+            for index in range(length)
+        )
+        expected = next((position for position in candidates if position not in requested), expected)
+    assert recording.edited_position() == expected
