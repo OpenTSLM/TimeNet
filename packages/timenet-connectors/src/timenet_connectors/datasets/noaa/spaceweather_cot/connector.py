@@ -249,7 +249,7 @@ def _prepare_issuance(issuance: _Issuance) -> _PreparedIssuance | None:
         gap, in which case it is left out so that no window or forecast period straddles two
         splits.
     """
-    discussion_text = issuance.discussion_path.read_text()
+    discussion_text = issuance.discussion_path.read_text(encoding="utf-8")
     issued_at = _parse_issued_at(discussion_text)
     split = _split_for(issued_at)
     if split is None:
@@ -485,7 +485,7 @@ class SpaceWeatherCotConnector(BaseConnector[SpaceWeatherRaw]):
                 split=split,
             )
         )
-        numeric = _ThreeDayForecast.from_report_text(prepared.issuance.forecast_path.read_text())
+        numeric = _ThreeDayForecast.from_report_text(prepared.issuance.forecast_path.read_text(encoding="utf-8"))
         scalar_tasks = [
             ScalarPredictionTask(
                 inputs=[record],

@@ -483,6 +483,22 @@ def test_convert_anchors_window_to_issued_header_not_file_name(tmp_path):
     assert -7.0 in values  # the hour-9 row is present only if the true issuance time anchored the window
 
 
+def test_convert_reads_reports_as_utf8_regardless_of_locale(tmp_path):
+    # Seven real discussions contain a UTF-8 degree sign (e.g. 202405090030: "35\u00b0 long filament").
+    # Decoding must not depend on the platform locale, which would crash under a C/POSIX locale
+    # or turn the text into mojibake under cp1252.
+    issued_at = datetime(2024, 6, 17, 12, 30, tzinfo=UTC)
+    raw = _build_raw(tmp_path, issued_at)
+    text = _discussion_text(issued_at).replace("Region 3712", "A 35\u00b0 long filament near Region 3712")
+    raw.issuances[0].discussion_path.write_bytes(text.encode("utf-8"))
+    dataset = SpaceWeatherCotConnector().convert(raw)
+    (answer,) = [task for task in dataset.tasks if isinstance(task, AnswerTask)]
+    assert answer.rationale is not None
+    rationale = read_value(answer.rationale)
+    assert isinstance(rationale, str)
+    assert "35\u00b0 long filament" in rationale
+
+
 # --- Time-stratified split ------------------------------------------------------------------
 
 
