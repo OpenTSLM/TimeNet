@@ -21,13 +21,14 @@ description: >-
   instrument noise, and interpolated minutes are NOAA's gap-filling estimates rather than
   observations, so all three are nulled out (roughly 1-2% eclipse, 1% bad-data and 0.1%
   interpolated minutes across 2024-2025). Tasks are stratified by time into train (before December
-  2024), validation (December 2024) and test (January 2025 onward) splits with a 3-day
-  forecast-horizon gap at each boundary; issuances inside a gap are left out so no window
-  or forecast period ever straddles two splits. Two honesty notes: OMNI2 and the GOES
-  science files are cleaned products published after the fact, not the real-time data the
-  forecaster worked with, and the inputs do not include the energetic particle fluxes the
-  "Energetic Particle" section and the S1 radiation-storm target are about, so a model
-  cannot learn those from the inputs alone. This 0.1.0 release covers March 2024 through
+  2024), validation (December 2024) and test (January 2025 onward) splits with a 4-day gap (the
+  3-day forecast horizon plus the 24-hour lookback) at each boundary; issuances inside a gap are
+  left out so no record's outcome window ever overlaps a later split's input lookback. Two honesty
+  notes: OMNI2 and the GOES science files are cleaned products published after the fact, not the
+  real-time data the forecaster worked with, and the inputs omit both the energetic particle fluxes
+  behind the "Energetic Particle" section and S1 target and the solar imagery behind sunspot
+  regions, CMEs and coronal holes, so a model cannot learn those parts of the text from the inputs
+  alone. This 0.1.0 release covers March 2024 through
   April 6, 2025 (the start of the Forecast Discussion archive through the end of GOES-16
   science-quality X-ray data; GOES-19 succeeded GOES-16 as the operational primary). Within
   that range the archive itself is incomplete: NOAA never published discussions for 2024-05-15

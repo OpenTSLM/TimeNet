@@ -13,9 +13,11 @@ targets. Those are NOAA's forecasts, so they only measure imitation; the observe
 the 72 hours after the issuance (greatest observed Kp and, where coverage allows, greatest observed
 X-ray flux) are stored alongside them as the ground truth a real model-vs-NOAA comparison needs.
 
-Issuances are fetched individually over HTTP and some are missing from NOAA's archive (observed
-gaps, not a connector defect), so :meth:`SpaceWeatherCotConnector.download_async` tolerates a 404
-for one issuance and simply excludes it, while still failing loudly on any other HTTP error.
+The exact set of 656 issuances and the SHA-256 of both reports of each are pinned in the
+checked-in ``issuance_manifest.csv`` file and downloaded atomically via
+:func:`~timenet_connectors.download.download_files`. Known gaps in NOAA's archive are absent from
+the manifest by construction, and any later upstream correction fails the hash check loudly instead
+of silently changing the dataset.
 """
 
 from dataclasses import dataclass, replace
@@ -49,7 +51,7 @@ from timenet_connectors.time_axes import axis_for_offsets
 # --- Pinned sources -----------------------------------------------------------------------------
 # One GOES science file and one OMNI2 file per calendar year. Using whole years keeps each file a
 # single versioned, hash-pinned artifact; a lookback window that crosses a year boundary is served
-# by merging the two adjacent years' readers (see _read_goes_xray_years/_read_omni2_years).
+# by merging the two adjacent years' readers (see _merge_goes_xray/_merge_omni2).
 _GOES_XRS_BASE = (
     "https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes/goes16/l2/data/xrsf-l2-avg1m_science"
 )
@@ -57,28 +59,39 @@ _OMNI2_BASE = "https://spdf.gsfc.nasa.gov/pub/data/omni/low_res_omni"
 _DISCUSSION_BASE = "https://www.ngdc.noaa.gov/stp/space-weather/swpc-products/daily_reports/discussion"
 _FORECAST_BASE = "https://www.ngdc.noaa.gov/stp/space-weather/swpc-products/daily_reports/3day_forecast"
 
-# Pinned per-year sources, in the shape {year: (goes_url, goes_sha256, omni_url, omni_sha256)}.
-# NOAA reprocessed both GOES science files after the initial pin (same temporal coverage, new
-# bits); the hashes below are the reprocessed files. GOES-16 science data ends on 2025-04-06
-# (GOES-16 was replaced by GOES-19 as the operational primary), and the pinned manifest stays inside it.
-_YEAR_SOURCES: dict[int, tuple[str, str, str, str]] = {
-    2024: (
-        f"{_GOES_XRS_BASE}/sci_xrsf-l2-avg1m_g16_y2024_v2-2-2.nc",
-        "7aa5f27d2030ade6143339c5e532f5a8e5352bd8c5f1566c53c6b1aa89b305fe",
-        f"{_OMNI2_BASE}/omni2_2024.dat",
-        "41f3b5891ce3f1220719d5c1ea808f3014f28a1704557d3363eefb5ee7c249b1",
-    ),
-    2025: (
-        f"{_GOES_XRS_BASE}/sci_xrsf-l2-avg1m_g16_y2025_v2-2-2.nc",
-        "ab51331dc5e311c07ba1d0d5a34267f0eccfcca7ae2118a83475c4e4ed7ab167",
-        f"{_OMNI2_BASE}/omni2_2025.dat",
-        "0c1cbad73ad812883a4c1ab49fbe30dda842d65efb89f5c0ea9f3447f9f52a5b",
-    ),
-}
 
-# The date range of this release spans the Forecast Discussion archive's start (March 2024) through
-# the latest date covered by the pinned 2025 GOES-16 science file (published through 2025-04-06 at
-# build time). Later versions can extend both as NOAA publishes more science-quality GOES data.
+@dataclass(frozen=True)
+class _YearSource:
+    """One calendar year's pinned GOES-16 X-ray and OMNI2 archive files."""
+
+    year: int
+    goes_url: str
+    goes_sha256: str
+    omni_url: str
+    omni_sha256: str
+
+
+# NOAA reprocessed both GOES science files after the initial pin (same temporal coverage, new
+# bits); the hashes below are the reprocessed files. GOES-16 science data permanently ends on
+# 2025-04-06 (GOES-19 replaced GOES-16 as the operational primary), so a later release extending
+# beyond April 2025 will need a successor satellite (GOES-18/19).
+_YEAR_SOURCES: tuple[_YearSource, ...] = (
+    _YearSource(
+        year=2024,
+        goes_url=f"{_GOES_XRS_BASE}/sci_xrsf-l2-avg1m_g16_y2024_v2-2-2.nc",
+        goes_sha256="7aa5f27d2030ade6143339c5e532f5a8e5352bd8c5f1566c53c6b1aa89b305fe",
+        omni_url=f"{_OMNI2_BASE}/omni2_2024.dat",
+        omni_sha256="41f3b5891ce3f1220719d5c1ea808f3014f28a1704557d3363eefb5ee7c249b1",
+    ),
+    _YearSource(
+        year=2025,
+        goes_url=f"{_GOES_XRS_BASE}/sci_xrsf-l2-avg1m_g16_y2025_v2-2-2.nc",
+        goes_sha256="ab51331dc5e311c07ba1d0d5a34267f0eccfcca7ae2118a83475c4e4ed7ab167",
+        omni_url=f"{_OMNI2_BASE}/omni2_2025.dat",
+        omni_sha256="0c1cbad73ad812883a4c1ab49fbe30dda842d65efb89f5c0ea9f3447f9f52a5b",
+    ),
+)
+
 _LOOKBACK = timedelta(hours=24)
 # NOAA's 3-Day Forecast covers the three days after the issuance. The observed-outcome tasks use
 # the 72 hours following the issuance as the outcome window, a close and unambiguous analog.
@@ -87,11 +100,12 @@ _FORECAST_HORIZON = timedelta(days=3)
 # Train/validation/test are stratified by issuance time, never at random: two issuances 12 hours
 # apart share half of their 24-hour lookback windows, and each forecast describes the next 3 days,
 # so a random split would leak across the partitions. The gap at each boundary is the forecast
-# horizon, so no window or forecast period ever straddles two splits. Issuances inside a gap are
-# left out of the dataset entirely.
+# horizon plus the lookback (4 days), so a record's 3-day outcome window before a boundary never
+# overlaps the 24-hour input lookback of a record after it. Issuances inside a gap are left out
+# of the dataset entirely.
 _TRAIN_ENDS_BEFORE = datetime(2024, 12, 1, tzinfo=UTC)
 _VALIDATION_ENDS_BEFORE = datetime(2025, 1, 1, tzinfo=UTC)
-_SPLIT_GAP = timedelta(days=3)
+_SPLIT_GAP = _FORECAST_HORIZON + _LOOKBACK
 
 
 def _split_for(issued_at: datetime) -> Split | None:
@@ -189,8 +203,8 @@ _KP_NOT_CLOSED = MissingValues(
     reason=MissingReason.NOT_APPLICABLE,
     description=(
         "Kp is a 3-hour index repeated in each of the interval's three hourly rows; this row's"
-        " interval had not ended yet at the issuance time, so the value is withheld rather than"
-        " leaked from the future"
+        " interval had not ended yet at the issuance time (so the value is withheld rather than"
+        " leaked from the future), or OMNI2 reported its fill value 99"
     ),
 )
 # Kp is a 3-hour index, so three consecutive hourly rows always carry the same value; it is
@@ -207,9 +221,9 @@ _PROMPT = (
 
 @dataclass(frozen=True)
 class _Issuance:
-    """One successfully fetched issuance: its two report texts, by local path."""
+    """One successfully fetched issuance: its nominal archive slot and two report texts on disk."""
 
-    issued_at: datetime
+    nominal_time: datetime
     discussion_path: Path
     forecast_path: Path
 
@@ -321,12 +335,16 @@ class SpaceWeatherCotConnector(BaseConnector[SpaceWeatherRaw]):
         Returns:
             The :class:`SpaceWeatherRaw` handle.
         """
-        xray_paths = {year: cache_dir / f"goes16_xrs_{year}.nc" for year in _YEAR_SOURCES}
-        omni_paths = {year: cache_dir / f"omni2_{year}.dat" for year in _YEAR_SOURCES}
+        xray_paths = []
+        omni_paths = []
         artifacts = []
-        for year, (goes_url, goes_sha256, omni_url, omni_sha256) in _YEAR_SOURCES.items():
-            artifacts.append(Artifact(goes_url, xray_paths[year], sha256=goes_sha256))
-            artifacts.append(Artifact(omni_url, omni_paths[year], sha256=omni_sha256))
+        for source in _YEAR_SOURCES:
+            xray_path = cache_dir / f"goes16_xrs_{source.year}.nc"
+            omni_path = cache_dir / f"omni2_{source.year}.dat"
+            xray_paths.append(xray_path)
+            omni_paths.append(omni_path)
+            artifacts.append(Artifact(source.goes_url, xray_path, sha256=source.goes_sha256))
+            artifacts.append(Artifact(source.omni_url, omni_path, sha256=source.omni_sha256))
         issuances = []
         for pinned in _PINNED_ISSUANCES:
             stamp = pinned.nominal_time.strftime("%Y%m%d%H%M")
@@ -336,7 +354,9 @@ class SpaceWeatherCotConnector(BaseConnector[SpaceWeatherRaw]):
             artifacts.append(Artifact(discussion_url, discussion_path, sha256=pinned.discussion_sha256))
             artifacts.append(Artifact(forecast_url, forecast_path, sha256=pinned.forecast_sha256))
             issuances.append(
-                _Issuance(issued_at=pinned.nominal_time, discussion_path=discussion_path, forecast_path=forecast_path)
+                _Issuance(
+                    nominal_time=pinned.nominal_time, discussion_path=discussion_path, forecast_path=forecast_path
+                )
             )
         # download_files streams each file to a .part path and renames it into place only on
         # success, so an interrupted run never leaves a truncated file behind to be trusted as
@@ -345,8 +365,8 @@ class SpaceWeatherCotConnector(BaseConnector[SpaceWeatherRaw]):
         await download_files(artifacts)
         return SpaceWeatherRaw(
             issuances=tuple(issuances),
-            xray_paths=tuple(xray_paths.values()),
-            omni_paths=tuple(omni_paths.values()),
+            xray_paths=tuple(xray_paths),
+            omni_paths=tuple(omni_paths),
         )
 
     def convert(self, raw: SpaceWeatherRaw) -> TimeFDataset:
@@ -374,7 +394,7 @@ class SpaceWeatherCotConnector(BaseConnector[SpaceWeatherRaw]):
                 self._add_issuance(dataset, prepared, xray, omni)
             except TimeNetConnectorError as exc:
                 raise TimeNetConnectorError(
-                    f"invalid SpaceWeather-CoT issuance {issuance.issued_at.isoformat()}: {exc}"
+                    f"invalid SpaceWeather-CoT issuance {issuance.nominal_time.isoformat()}: {exc}"
                 ) from exc
         return dataset
 
@@ -397,12 +417,14 @@ class SpaceWeatherCotConnector(BaseConnector[SpaceWeatherRaw]):
         """
         issued_at = prepared.issued_at
         window_start = issued_at - _LOOKBACK
-        xray_times, xray_values = xray.window(window_start, issued_at)
+        xray_window = xray.window(window_start, issued_at)
         omni_rows = omni.window(window_start, issued_at)
-        if xray_times.size == 0 or not omni_rows:
+        if xray_window.times.size == 0 or not omni_rows:
             raise TimeNetConnectorError("no GOES or OMNI2 samples fall in this issuance's 24-hour lookback window")
 
-        xray_moments = [moment.replace(tzinfo=UTC) for moment in xray_times.astype("datetime64[us]").astype(object)]
+        xray_moments = [
+            moment.replace(tzinfo=UTC) for moment in xray_window.times.astype("datetime64[us]").astype(object)
+        ]
         xray_offsets = time_offsets_from_datetimes(xray_moments, start_time=window_start)
         omni_offsets = time_offsets_from_datetimes(
             [row.start.replace(tzinfo=UTC) for row in omni_rows], start_time=window_start
@@ -412,7 +434,7 @@ class SpaceWeatherCotConnector(BaseConnector[SpaceWeatherRaw]):
         # time stamp per value. axis_for_offsets still falls back to an irregular axis if a gap ever
         # breaks the cadence, rather than silently misaligning the values.
         signals = [
-            _series(xray_values, np.asarray(xray_offsets), _ONE_MINUTE_US, _XRAY_SPEC, "xrsb_flux"),
+            _series(xray_window.values, np.asarray(xray_offsets), _ONE_MINUTE_US, _XRAY_SPEC, "xrsb_flux"),
             _series(
                 [row.bz_gsm_nanotesla for row in omni_rows], np.asarray(omni_offsets), _ONE_HOUR_US, _BZ_SPEC, "bz_gsm"
             ),
@@ -554,8 +576,10 @@ class SectionReport:
         parts = _FORECAST_MARKER.split(text, maxsplit=1)
         if len(parts) != _PARTS_PER_SECTION:
             raise TimeNetConnectorError(f"{section.value}: no '.Forecast...' marker")
-        summary, forecast = parts
-        return cls(section=section, summary=summary.strip(), forecast=forecast.strip())
+        summary, forecast = parts[0].strip(), parts[1].strip()
+        if not summary or not forecast:
+            raise TimeNetConnectorError(f"{section.value}: empty summary or forecast")
+        return cls(section=section, summary=summary, forecast=forecast)
 
 
 @dataclass(frozen=True)
@@ -672,18 +696,28 @@ _GOES_EPOCH = datetime(2000, 1, 1, 12, tzinfo=UTC)
 
 
 @dataclass(frozen=True)
+class _GoesWindow:
+    """One time-bounded slice of GOES-16 XRS-B flux samples."""
+
+    times: np.ndarray  # datetime64[us], ascending
+    values: list[float | None]  # W/m^2, None where flagged or non-finite
+
+
+@dataclass(frozen=True)
 class _GoesXray:
-    """GOES-16 XRS-B (0.1-0.8 nm) flux, electron-corrected, with bad samples nulled out."""
+    """GOES-16 XRS-B (0.1-0.8 nm) flux, electron-corrected, with flagged samples nulled out."""
 
     times: np.ndarray  # datetime64[us], ascending
     values: np.ndarray  # float32, NaN where flagged or missing
 
-    def window(self, start: datetime, end: datetime) -> tuple[np.ndarray, list[float | None]]:
-        """Return the samples in ``[start, end)``, as (datetime64 array, values with NaN -> None)."""
+    def window(self, start: datetime, end: datetime) -> _GoesWindow:
+        """Return the samples in ``[start, end)`` as a :class:`_GoesWindow`."""
         lo = np.searchsorted(self.times, np.datetime64(start.replace(tzinfo=None)), side="left")
         hi = np.searchsorted(self.times, np.datetime64(end.replace(tzinfo=None)), side="left")
         values = self.values[lo:hi]
-        return self.times[lo:hi], [None if np.isnan(value) else float(value) for value in values]
+        return _GoesWindow(
+            times=self.times[lo:hi], values=[None if np.isnan(value) else float(value) for value in values]
+        )
 
     def greatest_flux_between(self, start: datetime, end: datetime) -> float | None:
         """Return the greatest flux observed in ``[start, end)``, or ``None`` if coverage is partial.
@@ -744,7 +778,7 @@ def _read_goes_xray(path: Path) -> _GoesXray:
     # minute is NOAA's gap-filling estimate rather than an observation. All of them are nulled
     # out (about 1-2% eclipse, 1% bad, 0.1% interpolated across 2024-2025) so the series carries
     # real measurements only.
-    flux = np.where(flag == 0, flux, np.nan).astype("float32")
+    flux = np.where((flag == 0) & np.isfinite(flux), flux, np.nan).astype("float32")
     return _GoesXray(times=times, values=flux)
 
 
@@ -771,6 +805,7 @@ _OMNI_BZ_GSM_COL, _OMNI_BZ_GSM_FILL = 16, 999.9
 _OMNI_DENSITY_COL, _OMNI_DENSITY_FILL = 23, 999.9
 _OMNI_SPEED_COL, _OMNI_SPEED_FILL = 24, 9999.0
 _OMNI_KP_FILL = 99
+_OMNI_KP_MAX_CODE = 90  # Kp runs 0..9, encoded as 0..90 in steps of 0/3/7
 _OMNI_KP_COL = 38  # I3 code: tens digit is the Kp level, ones digit the third. NASA's omni2 format
 # doc: "(e.g. 3+ = 33, 6- = 57, 4 = 40, etc.)". "6-" is 6 minus a third, so a ones digit of 7 means
 # the level rounds UP to the next integer minus one third, i.e. tens + 2/3 — not tens - 1/3.
@@ -906,7 +941,7 @@ def _decode_omni_kp(code: int) -> float | None:
     if code == _OMNI_KP_FILL:
         return None
     tens, ones = divmod(code, 10)
-    if ones not in _OMNI_KP_THIRDS:
+    if not 0 <= code <= _OMNI_KP_MAX_CODE or ones not in _OMNI_KP_THIRDS:
         raise TimeNetConnectorError(f"unknown OMNI2 Kp code {code}")
     return tens + _OMNI_KP_THIRDS[ones]
 

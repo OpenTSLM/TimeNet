@@ -1,17 +1,25 @@
 from datetime import UTC, datetime, timedelta
+from fractions import Fraction
 from pathlib import Path
+import re
 
+import netCDF4
 import pytest
 
 from timenet.dataset import TimeFDataset
+from timenet.dataset.axis import RegularAxis
 from timenet.errors import TimeNetConnectorError
-from timenet.types import AnswerTask, ScalarPredictionTask, Split, read_value
+from timenet.types import AnswerTask, ScalarPredictionTask, Split, read_value, ureg
+from timenet.types.clock import unix_us
 from timenet_connectors.datasets.noaa.spaceweather_cot.connector import (
+    _PINNED_ISSUANCES,
     ForecastDiscussion,
     SpaceWeatherCotConnector,
     SpaceWeatherRaw,
     _decode_omni_kp,
     _Issuance,
+    _merge_goes_xray,
+    _merge_omni2,
     _Omni2,
     _OmniHour,
     _parse_issued_at,
@@ -128,6 +136,29 @@ def test_parse_discussion_tolerates_real_marker_variants():
         assert "Solar activity is likely to reach moderate levels" in discussion.sections[0].forecast
 
 
+def test_parse_discussion_handles_real_header_variants():
+    # Real archive variants: plural "Energetic Particles", missing "Solar Activity" header, and
+    # missing "Geospace" header. None of the header lines may leak into the extracted text.
+    plural = _DISCUSSION_TEMPLATE.replace("Energetic Particle\n", "Energetic Particles\n")
+    no_solar_header = _DISCUSSION_TEMPLATE.replace("Solar Activity\n\n", "")
+    no_geospace_header = _DISCUSSION_TEMPLATE.replace("Geospace\n\n", "")
+    for variant in (plural, no_solar_header, no_geospace_header):
+        discussion = ForecastDiscussion.from_report_text(variant)
+        assert len(discussion.sections) == 4
+        assert discussion.sections[0].summary.startswith("Only C-class events")
+        assert "Energetic Particle" not in discussion.sections[0].forecast
+        assert discussion.sections[3].summary.startswith("The geomagnetic field ranged")
+        assert "Geospace" not in discussion.sections[2].forecast
+
+
+def test_parse_discussion_rejects_empty_forecast():
+    text = _DISCUSSION_TEMPLATE.replace(
+        "The geomagnetic field is expected to be at quiet to unsettled levels on 17 Jun.\n", ""
+    )
+    with pytest.raises(TimeNetConnectorError, match="empty"):
+        ForecastDiscussion.from_report_text(text)
+
+
 def test_parse_three_day_forecast_extracts_numeric_fields():
     numeric = _ThreeDayForecast.from_report_text(_FORECAST_TEXT)
     assert numeric.greatest_expected_kp == pytest.approx(4.0)
@@ -142,10 +173,9 @@ def test_parse_three_day_forecast_rejects_missing_fields():
 
 def _write_goes_fixture(path: Path, *, start: datetime, minutes: list[int], flags: list[int]) -> None:
     """Write a tiny ``xrsf-l2-avg1m_science``-shaped NetCDF file with one sample per listed minute."""
-    netcdf4 = pytest.importorskip("netCDF4")
     epoch = datetime(2000, 1, 1, 12, tzinfo=UTC)
     seconds = [(start.replace(tzinfo=UTC) + timedelta(minutes=m) - epoch).total_seconds() for m in minutes]
-    with netcdf4.Dataset(path, "w") as dataset:
+    with netCDF4.Dataset(path, "w") as dataset:
         dataset.createDimension("time", len(seconds))
         time_var = dataset.createVariable("time", "f8", ("time",))
         time_var.units = "seconds since 2000-01-01 12:00:00 UTC"
@@ -161,11 +191,11 @@ def test_read_goes_xray_nulls_flagged_samples(tmp_path):
     path = tmp_path / "goes.nc"
     _write_goes_fixture(path, start=start, minutes=[0, 1, 2], flags=[0, 1, 0])
     xray = _read_goes_xray(path)
-    times, values = xray.window(start.replace(tzinfo=UTC), start.replace(tzinfo=UTC) + timedelta(minutes=3))
-    assert len(times) == 3
-    assert values[0] == pytest.approx(1e-7)
-    assert values[1] is None  # flagged sample is nulled, not passed through
-    assert values[2] == pytest.approx(3e-7)
+    window = xray.window(start.replace(tzinfo=UTC), start.replace(tzinfo=UTC) + timedelta(minutes=3))
+    assert len(window.times) == 3
+    assert window.values[0] == pytest.approx(1e-7)
+    assert window.values[1] is None  # flagged sample is nulled, not passed through
+    assert window.values[2] == pytest.approx(3e-7)
 
 
 def _omni_line(*, when: tuple[int, int, int], bz: float, speed: float, density: float, kp_code: int) -> str:
@@ -206,8 +236,9 @@ def test_decode_omni_kp_treats_99_as_the_fill_value():
 
 
 def test_decode_omni_kp_rejects_an_unknown_code_with_the_code_in_the_message():
-    with pytest.raises(TimeNetConnectorError, match="42"):
-        _decode_omni_kp(42)
+    for bad_code in (42, -7, 93):
+        with pytest.raises(TimeNetConnectorError, match=str(bad_code)):
+            _decode_omni_kp(bad_code)
 
 
 # The first row of the pinned omni2_2024.dat (2024-01-01 00:00 UTC), verbatim. Expected values
@@ -328,11 +359,11 @@ def _build_raw(tmp_path: Path, issued_at: datetime) -> SpaceWeatherRaw:
 
     xray_path = tmp_path / "goes.nc"
     window_start = issued_at - timedelta(hours=24)
-    _write_goes_fixture(xray_path, start=window_start, minutes=[0, 60, 120], flags=[0, 0, 0])
+    _write_goes_fixture(xray_path, start=window_start, minutes=[0, 1, 2], flags=[0, 0, 0])
 
     omni_path = tmp_path / "omni2_2024.dat"
-    # Rows at hours comfortably inside the lookback window: an hour is only usable once it has
-    # closed completely before the issuance, so rows near the window edges are excluded.
+    # Rows at consecutive hours comfortably inside the lookback window: an hour is only usable once
+    # it has closed completely before the issuance, so rows near the window edges are excluded.
     lines = [
         _omni_line(
             when=(window_start.year, window_start.timetuple().tm_yday, (window_start.hour + 3) % 24),
@@ -351,29 +382,48 @@ def _build_raw(tmp_path: Path, issued_at: datetime) -> SpaceWeatherRaw:
     ]
     omni_path.write_text("\n".join(lines) + "\n")
 
-    issuance = _Issuance(issued_at=issued_at, discussion_path=discussion_path, forecast_path=forecast_path)
+    issuance = _Issuance(nominal_time=issued_at, discussion_path=discussion_path, forecast_path=forecast_path)
     return SpaceWeatherRaw(issuances=(issuance,), xray_paths=(xray_path,), omni_paths=(omni_path,))
 
 
 def test_convert_builds_record_signals_and_tasks(tmp_path):
     issued_at = datetime(2024, 6, 17, 12, 30, tzinfo=UTC)
+    window_start = issued_at - timedelta(hours=24)
     dataset = SpaceWeatherCotConnector().convert(_build_raw(tmp_path, issued_at))
     assert isinstance(dataset, TimeFDataset)
 
     # One record: five signals anchored to the window start, plus the two annotations.
     (record,) = dataset.records
-    assert {signal.name for signal in record.signals} == {"xrsb_flux", "bz_gsm", "speed", "density", "kp"}
+    by_name = {signal.name: signal for signal in record.signals}
+    assert set(by_name) == {"xrsb_flux", "bz_gsm", "speed", "density", "kp"}
     assert {annotation.key for annotation in record.annotations} == {"issued_at", "satellite"}
-    assert record.start_time is not None and record.start_time.timestamp is not None
+    assert record.start_time is not None
+    assert record.start_time.timestamp == unix_us(window_start)
 
-    # The values are the fixture's, at the fixture's cadence: Bz -5 then -3 (fixture rows),
-    # Kp 3 1/3 then 4.0 (codes 33 and 40), one value per hourly row.
-    bz = next(signal for signal in record.signals if signal.name == "bz_gsm")
-    assert bz.to_arrow().to_pylist() == [-5.0, -3.0]
-    kp = next(signal for signal in record.signals if signal.name == "kp")
-    assert kp.to_arrow().to_pylist() == pytest.approx([3 + 1 / 3, 4.0])
-    speed = next(signal for signal in record.signals if signal.name == "speed")
-    assert speed.to_arrow().to_pylist() == [400.0, 420.0]
+    # Values, regular-axis cadence/offsets, and units for all five signals.
+    assert by_name["xrsb_flux"].to_arrow().to_pylist() == pytest.approx([1e-7, 2e-7, 3e-7])
+    assert by_name["xrsb_flux"].spec.unit_value == ureg.watt / ureg.meter**2
+    xray_axis = by_name["xrsb_flux"].time_axis
+    assert xray_axis == RegularAxis(period_us=Fraction(60_000_000), offset_us=0)
+    assert isinstance(xray_axis, RegularAxis)
+    assert [xray_axis.time_offset_us(i) for i in range(by_name["xrsb_flux"].n_values)] == [0, 60_000_000, 120_000_000]
+
+    # OMNI rows sit at 15:00 and 16:00 UTC, i.e. 2.5 h and 3.5 h after window_start (12:30 UTC).
+    expected_omni_axis = RegularAxis(period_us=Fraction(3_600_000_000), offset_us=9_000_000_000)
+    expected_omni_offsets = [9_000_000_000, 12_600_000_000]
+    assert by_name["bz_gsm"].to_arrow().to_pylist() == [-5.0, -3.0]
+    assert by_name["bz_gsm"].spec.unit_value == ureg.nanotesla
+    assert by_name["speed"].to_arrow().to_pylist() == [400.0, 420.0]
+    assert by_name["speed"].spec.unit_value == ureg.kilometer / ureg.second
+    assert by_name["density"].to_arrow().to_pylist() == [6.0, 5.0]
+    assert by_name["density"].spec.unit_value == ureg.centimeter**-3
+    assert by_name["kp"].to_arrow().to_pylist() == pytest.approx([3 + 1 / 3, 4.0])
+    assert by_name["kp"].spec.unit_value == ureg.dimensionless
+    for name in ("bz_gsm", "speed", "density", "kp"):
+        axis = by_name[name].time_axis
+        assert axis == expected_omni_axis
+        assert isinstance(axis, RegularAxis)
+        assert [axis.time_offset_us(i) for i in range(by_name[name].n_values)] == expected_omni_offsets
 
     # The answer task carries the forecaster's summary as rationale and forecast as target.
     (answer,) = [task for task in dataset.tasks if isinstance(task, AnswerTask)]
@@ -437,15 +487,48 @@ def test_convert_anchors_window_to_issued_header_not_file_name(tmp_path):
 
 
 def test_split_boundaries():
-    # Train ends before 2024-12-01; the 3-day gap keeps windows and forecast periods apart.
+    # Train ends before 2024-12-01; the 4-day gap (3-day forecast horizon + 24-hour lookback)
+    # ensures no earlier record's outcome window ever overlaps a later split's input lookback.
     assert _split_for(datetime(2024, 11, 30, 23, 59, tzinfo=UTC)) is Split.TRAIN
     assert _split_for(datetime(2024, 12, 1, 0, 30, tzinfo=UTC)) is None  # inside the train/validation gap
-    assert _split_for(datetime(2024, 12, 3, 23, 59, tzinfo=UTC)) is None
-    assert _split_for(datetime(2024, 12, 4, 0, 30, tzinfo=UTC)) is Split.VALIDATION
+    assert _split_for(datetime(2024, 12, 4, 23, 59, tzinfo=UTC)) is None
+    assert _split_for(datetime(2024, 12, 5, 0, 30, tzinfo=UTC)) is Split.VALIDATION
     assert _split_for(datetime(2024, 12, 31, 23, 59, tzinfo=UTC)) is Split.VALIDATION
     assert _split_for(datetime(2025, 1, 1, 0, 30, tzinfo=UTC)) is None  # inside the validation/test gap
-    assert _split_for(datetime(2025, 1, 4, 0, 30, tzinfo=UTC)) is Split.TEST
+    assert _split_for(datetime(2025, 1, 4, 23, 59, tzinfo=UTC)) is None
+    assert _split_for(datetime(2025, 1, 5, 0, 30, tzinfo=UTC)) is Split.TEST
     assert _split_for(datetime(2025, 4, 6, 12, 30, tzinfo=UTC)) is Split.TEST
+
+
+def test_year_boundary_crossing_merges_adjacent_year_files(tmp_path):
+    # Two separate yearly files (2024 and 2025) merged into one continuous reader must serve
+    # windows crossing midnight on 2024-12-31 -> 2025-01-01 without dropping either side.
+    goes_2024, goes_2025 = tmp_path / "goes_2024.nc", tmp_path / "goes_2025.nc"
+    _write_goes_fixture(goes_2024, start=datetime(2024, 12, 31, 23, 58), minutes=[0, 1], flags=[0, 0])
+    _write_goes_fixture(goes_2025, start=datetime(2025, 1, 1, 0, 0), minutes=[0, 1], flags=[0, 0])
+    xray = _merge_goes_xray([_read_goes_xray(goes_2024), _read_goes_xray(goes_2025)])
+    window = xray.window(datetime(2024, 12, 31, 23, 58, tzinfo=UTC), datetime(2025, 1, 1, 0, 2, tzinfo=UTC))
+    assert len(window.times) == 4
+    assert window.values == pytest.approx([1e-7, 2e-7, 1e-7, 2e-7])
+
+    omni_2024, omni_2025 = tmp_path / "omni_2024.dat", tmp_path / "omni_2025.dat"
+    omni_2024.write_text(_omni_line(when=(2024, 366, 23), bz=-4.0, speed=410.0, density=5.0, kp_code=30) + "\n")
+    omni_2025.write_text(_omni_line(when=(2025, 1, 0), bz=-6.0, speed=450.0, density=7.0, kp_code=43) + "\n")
+    omni = _merge_omni2([_read_omni2(omni_2024), _read_omni2(omni_2025)])
+    rows = omni.window(datetime(2024, 12, 31, 12, 30, tzinfo=UTC), datetime(2025, 1, 1, 3, 0, tzinfo=UTC))
+    assert [row.start for row in rows] == [datetime(2024, 12, 31, 23), datetime(2025, 1, 1, 0)]
+    assert [row.bz_gsm_nanotesla for row in rows] == [-4.0, -6.0]
+    assert [row.kp for row in rows] == pytest.approx([3.0, 4 + 1 / 3])
+
+
+def test_pinned_manifest_is_sorted_unique_and_valid_sha256():
+    assert len(_PINNED_ISSUANCES) == 656
+    times = [entry.nominal_time for entry in _PINNED_ISSUANCES]
+    assert times == sorted(set(times))
+    hex64 = re.compile(r"^[0-9a-f]{64}$")
+    for entry in _PINNED_ISSUANCES:
+        assert hex64.match(entry.discussion_sha256)
+        assert hex64.match(entry.forecast_sha256)
 
 
 def test_convert_excludes_issuances_in_split_gaps(tmp_path):
