@@ -7,7 +7,7 @@ from pathlib import Path
 from timenet.connectors import BaseConnector
 from timenet.dataset import Record, TimeFDataset
 from timenet.types import AnswerTask, Split
-from timenet_connectors.alignment.synthetic import SYNTHETIC_FAMILIES, LongSeriesRecording, SyntheticRecording
+from timenet_connectors.alignment.synthetic import SYNTHETIC_FAMILIES, BoundedSeriesRecording, SyntheticRecording
 
 
 class DirectAlignmentSyntheticConnector(BaseConnector[Iterable[SyntheticRecording]]):
@@ -35,7 +35,7 @@ class DirectAlignmentSyntheticConnector(BaseConnector[Iterable[SyntheticRecordin
             for ordinal, family in enumerate(SYNTHETIC_FAMILIES):
                 count = per_family + int(ordinal < remainder)
                 for index in range(count):
-                    yield LongSeriesRecording(family, split, index)
+                    yield BoundedSeriesRecording(family, split, index)
 
     def convert(self, recordings: Iterable[SyntheticRecording], /) -> TimeFDataset:
         """Create lazy records and references, using the normal TimeNet writer downstream.

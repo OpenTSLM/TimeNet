@@ -29,11 +29,12 @@ class AlignmentTextFormat(Enum):
 
     COMPACT = "compact"
     READABLE = "readable"
+    INDEXED = "indexed"
 
     @property
     def separator(self) -> str:
         """The delimiter between an address and its numeric value."""
-        return " = " if self is AlignmentTextFormat.COMPACT else " is: "
+        return " is: " if self is AlignmentTextFormat.READABLE else " = "
 
 
 class SourcePosition(BaseModel):
@@ -130,6 +131,14 @@ class AlignmentReference(BaseModel):
         return "; ".join(answer.description(self.text_format) for answer in self.answers)
 
     def as_readable(self, record: Record) -> "AlignmentReference":
+        """Return the verbose channel-address view, preserving source positions.
+
+        Returns:
+            The derived reference with verbose addresses.
+        """
+        return self.as_text_format(record, AlignmentTextFormat.READABLE)
+
+    def as_text_format(self, record: Record, text_format: AlignmentTextFormat) -> "AlignmentReference":
         """Render addresses using the input's channel order, preserving reference values.
 
         Returns:
@@ -138,8 +147,10 @@ class AlignmentReference(BaseModel):
         Raises:
             TimeFValidationError: If channel names cannot be bound unambiguously.
         """
-        if self.text_format is AlignmentTextFormat.READABLE:
+        if self.text_format is text_format:
             return self
+        if self.text_format is not AlignmentTextFormat.COMPACT or text_format is AlignmentTextFormat.COMPACT:
+            raise TimeFValidationError("Derive channel-address views from the original compact reference")
         channels = tuple(signal.name for signal in record.walk_signals())
         if len(set(channels)) != len(channels):
             raise TimeFValidationError("Readable alignment requires unique channel names")
@@ -151,8 +162,12 @@ class AlignmentReference(BaseModel):
                 if source.channel not in channels:
                     raise TimeFValidationError(f"Unknown alignment channel: {source.channel}")
                 number = channels.index(source.channel)
-                labels[source.label()] = f"Time series channel {number}, value {source.index}"
-                labels[source.channel] = f"Time series channel {number}"
+                if text_format is AlignmentTextFormat.READABLE:
+                    labels[source.label()] = f"Time series channel {number}, value {source.index}"
+                    labels[source.channel] = f"Time series channel {number}"
+                else:
+                    labels[source.label()] = f"Channel{number}[{source.index}]"
+                    labels[source.channel] = f"Channel{number}"
         # Match complete addresses before channel names; do not replace a substring
         # inside another channel name or rewrite text inserted by this substitution.
         rendered = dict(labels)
@@ -165,7 +180,7 @@ class AlignmentReference(BaseModel):
             )
             rendered.update({label: pattern.sub(lambda match: labels[match.group()], label) for label in facts})
         answers = tuple(answer.model_copy(update={"label": rendered[answer.label]}) for answer in self.answers)
-        return self.model_copy(update={"text_format": AlignmentTextFormat.READABLE, "answers": answers})
+        return self.model_copy(update={"text_format": text_format, "answers": answers})
 
     def target_spans(self) -> tuple[TargetSpan, ...]:
         """Locate numeric spans without searching for potentially repeated values."""
@@ -189,6 +204,11 @@ class AlignmentReference(BaseModel):
                 # channel once so the prompt leaves room for every readable answer.
                 indices = ", ".join(str(answer.sources[0].index) for answer in self.answers)
                 labels = f"Time series channel 0, value indices in this exact order: {indices}"
+        elif self.text_format is AlignmentTextFormat.INDEXED:
+            readable_syntax = "Write each value address as 'ChannelN[I]'. "
+            if self.family in {AlignmentFamily.FORWARD, AlignmentFamily.REORDERED}:
+                indices = ", ".join(str(answer.sources[0].index) for answer in self.answers)
+                labels = f"Channel0 indices in this exact order: {indices}"
         instruction = "What are the values of" if question else "Description addresses:"
         return (
             f"{instruction} {labels}\n"
