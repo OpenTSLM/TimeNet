@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import partial
-from typing import Literal
+from typing import ClassVar, Literal
 
 import numpy as np
 import pyarrow as pa
@@ -227,15 +227,25 @@ class LongSeriesRecording(SyntheticRecording):
     missingness, counterfactual and reference construction.
     """
 
+    generation: ClassVar[int] = 2
+    length_bands: ClassVar[tuple[tuple[int, int], ...]] = ((10, 31), (32, 127), (128, 511), (512, 1000))
+
     @property
     def group_id(self) -> str:
         """Identify version-two groups independently of the original corpus."""
-        return f"v2/{super().group_id}"
+        return f"v{self.generation}/{super().group_id}"
 
     def rng(self, purpose: int) -> np.random.Generator:
         """Separate version-two sources from all version-one random streams."""
         seed = np.random.SeedSequence(
-            [20261129, 2, _SPLIT_SEEDS[self.split], SYNTHETIC_FAMILIES.index(self.family), self.group_index, purpose]
+            [
+                20261129,
+                self.generation,
+                _SPLIT_SEEDS[self.split],
+                SYNTHETIC_FAMILIES.index(self.family),
+                self.group_index,
+                purpose,
+            ]
         )
         return np.random.default_rng(seed)
 
@@ -243,7 +253,7 @@ class LongSeriesRecording(SyntheticRecording):
         """Draw long-biased lengths, retaining the same shape across edited pairs."""
         rng = self.rng(0)
         band = int(rng.choice(4, p=[0.05, 0.15, 0.40, 0.40]))
-        minimum, maximum = ((10, 31), (32, 127), (128, 511), (512, 1000))[band]
+        minimum, maximum = self.length_bands[band]
         length = int(rng.integers(minimum, maximum + 1))
         channels = int(rng.integers(2, 7)) if self.family is AlignmentFamily.CHANNELS else 1
         if self.difficulty == "many_channels":
@@ -264,3 +274,11 @@ class LongSeriesRecording(SyntheticRecording):
         _, length = self.shape()
         index = int(self.rng(1).integers(length))
         return (SourcePosition(channel="channel_0", index=index),)
+
+
+@dataclass(frozen=True)
+class BoundedSeriesRecording(LongSeriesRecording):
+    """Version-three sources generated at 10-500 positions, without truncating data."""
+
+    generation: ClassVar[int] = 3
+    length_bands: ClassVar[tuple[tuple[int, int], ...]] = ((10, 31), (32, 127), (128, 255), (256, 500))
