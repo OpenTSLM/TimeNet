@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: leochen085/slip-pretrain
+dataset_version: 1.0.0
+name: SLIP Pretraining Corpus
+description: >-
+  Pretraining corpus from SLIP (Sensor Language-Informed Pretraining), containing over
+  600,000 paired univariate and multivariate sensor time series with hierarchical
+  statistical, structural, and semantic captions (one template caption plus three
+  Qwen2-7B-IT paraphrases per series) spanning health, energy, IoT, nature, web,
+  environment, and transport domains.
+license: MIT
+source_url: https://huggingface.co/datasets/leochen085/SlipDataset
+domains:
+  - general
+  - health
+  - energy
+  - environment
+  - transport
+tags:
+  - captioning
+  - alignment
+  - multimodal
+  - multivariate
+  - huggingface
