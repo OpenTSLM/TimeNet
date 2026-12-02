@@ -104,6 +104,10 @@ class PromptBuilder:
     def __init__(self) -> None:
         self._items: list[str | SignalPart] = []
 
+    def __iadd__(self, other: "PromptBuilder") -> Self:
+        self._items.extend(other._items)
+        return self
+
     def add_text(self, *lines: str) -> Self:
         """Add lines of text to the prompt."""
         self._items.extend(lines)

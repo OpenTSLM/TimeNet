@@ -52,6 +52,17 @@ def test_builder_lays_out_text_and_signal_parts(capture: Capture):
     )
 
 
+def test_builder_adds_another_builder_in_place(capture: Capture):
+    [x, *_] = build_view(capture.task).input_view.input_records[0].signals
+    prompt = PromptBuilder().add_text("one")
+    builder = prompt
+
+    prompt += PromptBuilder().add_text("two").add_signal(x)
+
+    assert prompt is builder
+    assert prompt.build() == (TextPart("one\ntwo"), SignalPart(x.scoped_signal))
+
+
 def test_render_builds_the_input_and_the_reply(capture: Capture):
     assert render(capture.task, _Question()) == RenderedPrompt(
         input=(TextPart("Question?"),), target=(TextPart("sleep"),)
