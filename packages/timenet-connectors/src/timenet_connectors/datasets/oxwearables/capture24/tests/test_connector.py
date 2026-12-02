@@ -1,6 +1,9 @@
+import asyncio
+import csv
 from datetime import datetime, timedelta
 import gzip
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import pytest
@@ -9,26 +12,52 @@ from timenet.errors import TimeNetConnectorError
 from timenet.reader import TimeFReader
 from timenet.registry import LocalRegistry, open_local_version
 from timenet.types.text import read_value
-from timenet_connectors.datasets.oxwearables.capture24 import Capture24Connector, source_data
+from timenet_connectors.datasets.oxwearables.capture24 import Capture24Connector, connector, source_data
 
 
+# Three of the 206 raw labels of the real release, as a recording's annotation column writes them:
+# an entry of the 2011 Compendium of Physical Activities and its MET value.
 _SLEEP = "7030 sleeping;MET 0.95"
 _SIT = "sitting;9060 sitting;MET 1.5"
 _WALK = "walking;17190 walking;MET 3.5"
-# The fixture dictionary, as the release writes it: a raw label, then its class in each of the six schemes.
-_DICTIONARY = (
-    "annotation,label:WillettsSpecific2018,label:WillettsMET2018,label:DohertySpecific2018,"
-    "label:Willetts2018,label:Doherty2018,label:Walmsley2020\n"
-    f"{_SLEEP},sleep,sleep,sleep,sleep,sleep,sleep\n"
-    f'"{_SIT}",sitting,sitting,sedentary-screen,sit-stand,sedentary,sedentary\n'
-    f'"{_WALK}",walking,walking,walking,walking,walking,light\n'
+# The six label schemes of the label dictionary.
+_SCHEMES = (
+    "WillettsSpecific2018",
+    "WillettsMET2018",
+    "DohertySpecific2018",
+    "Willetts2018",
+    "Doherty2018",
+    "Walmsley2020",
 )
+# The fixture's label dictionary: the class of each raw label in each scheme.
+_CLASSES = {
+    _SLEEP: dict.fromkeys(_SCHEMES, "sleep"),
+    _SIT: {
+        "WillettsSpecific2018": "sitting",
+        "WillettsMET2018": "sitting",
+        "DohertySpecific2018": "sedentary-screen",
+        "Willetts2018": "sit-stand",
+        "Doherty2018": "sedentary",
+        "Walmsley2020": "sedentary",
+    },
+    _WALK: {**dict.fromkeys(_SCHEMES, "walking"), "Walmsley2020": "light"},
+}
 _START = datetime(2016, 11, 13, 2, 18)
 # P101's second segment starts off the first segment's 10 s grid, after a gap of about an hour.
 _SECOND_SEGMENT_US = 3_615_685_000
+# 100 Hz: 10 ms between samples, and 1000 samples in one 10 s bin.
+_PERIOD_US = 10_000
+_BIN_SAMPLES = 1000
 
 
-def _write_recording(path: Path, rows: list[tuple[int, str]]) -> None:
+class _Row(NamedTuple):
+    """One row of a fixture recording: its time after the recording start, and its raw label."""
+
+    offset_us: int
+    label: str
+
+
+def _write_recording(path: Path, rows: list[_Row]) -> None:
     """Write one ``time,x,y,z,annotation`` row per ``(offset_us, label)``.
 
     The row index determines x and y. Every row uses the same z value."""
@@ -40,38 +69,46 @@ def _write_recording(path: Path, rows: list[tuple[int, str]]) -> None:
             handle.write(f"{stamp},{index * 0.001:.8f},{-index * 0.001:.8f},0.98765432,{quoted}\n")
 
 
-def _p001() -> list[tuple[int, str]]:
+def _p001() -> list[_Row]:
     """Four full bins and one half bin, sampled every 10 ms with no gap."""
     labels = (
-        [_SLEEP] * 1000  # bin 0: sleep in every scheme
-        + [_SIT] * 500
-        + [_WALK] * 500  # bin 1: a tie, which goes to the class first in string order
-        + [""] * 999
+        [_SLEEP] * _BIN_SAMPLES  # bin 0: sleep in every scheme
+        + [_SIT] * (_BIN_SAMPLES // 2)
+        + [_WALK] * (_BIN_SAMPLES // 2)  # bin 1: a tie, which goes to the class first in string order
+        + [""] * (_BIN_SAMPLES - 1)
         + [_WALK]  # bin 2: one labeled sample, whose class the window takes
-        + [""] * 1000  # bin 3: unlabeled, so dropped
-        + [_SLEEP] * 500  # bin 4: 500 samples, so dropped
+        + [""] * _BIN_SAMPLES  # bin 3: unlabeled, so dropped
+        + [_SLEEP] * (_BIN_SAMPLES // 2)  # bin 4: half a bin, so dropped
     )
-    return [(index * 10_000, label) for index, label in enumerate(labels)]
+    return [_Row(index * _PERIOD_US, label) for index, label in enumerate(labels)]
 
 
-def _p101() -> list[tuple[int, str]]:
+def _p101() -> list[_Row]:
     """Two segments separated by a gap: 1500 samples, then 1432.
 
     The last 1000 samples form one full bin."""
-    first = [(index * 10_000, _SIT) for index in range(1500)]
-    second = [(_SECOND_SEGMENT_US + index * 10_000, _WALK) for index in range(1432)]
+    first = [_Row(index * _PERIOD_US, _SIT) for index in range(1500)]
+    second = [_Row(_SECOND_SEGMENT_US + index * _PERIOD_US, _WALK) for index in range(1432)]
     return first + second
 
 
-def _p100() -> list[tuple[int, str]]:
+def _p100() -> list[_Row]:
     """One bin of sleep: the last participant of the train split."""
-    return [(index * 10_000, _SLEEP) for index in range(1000)]
+    return [_Row(index * _PERIOD_US, _SLEEP) for index in range(_BIN_SAMPLES)]
+
+
+def _write_dictionary(path: Path) -> None:
+    """Write the label dictionary as the release does: a raw label, then its class in each scheme."""
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(["annotation", *(f"label:{scheme}" for scheme in _SCHEMES)])
+        writer.writerows([raw, *classes.values()] for raw, classes in _CLASSES.items())
 
 
 def _release(tmp_path: Path) -> Path:
     root = tmp_path / "capture24"
     root.mkdir()
-    (root / "annotation-label-dictionary.csv").write_text(_DICTIONARY, encoding="utf-8")
+    _write_dictionary(root / "annotation-label-dictionary.csv")
     (root / "metadata.csv").write_text("pid,age,sex\nP001,38-52,F\nP100,30-37,F\nP101,18-29,M\n", encoding="utf-8")
     _write_recording(root / "P001.csv.gz", _p001())
     _write_recording(root / "P100.csv.gz", _p100())
@@ -95,6 +132,40 @@ def _name(label_set) -> str:
     return next(read_value(a.value) for a in label_set.annotations if a.key == "name")
 
 
+class _SpanAnnotation(NamedTuple):
+    """An annotation with a time span, as plain values."""
+
+    key: str
+    value: object
+    start_us: int
+    end_us: int
+    description: str | None
+
+
+class _SignalSummary(NamedTuple):
+    """A signal's length, start, unit and annotations."""
+
+    n_values: int
+    offset_us: int
+    unit: str
+    annotations: list[_SpanAnnotation]
+
+
+class _TaskSummary(NamedTuple):
+    """A task's input Record, scope, label set, targets and split."""
+
+    record: tuple[str, int]
+    start_us: int
+    end_us: int
+    # None: the scope names no signal, so the whole Record stays available, as the authors'
+    # RNN and HMM read it. The Record's Sources still carry the activity annotations, which
+    # hold the answer, so a consumer must drop them.
+    signals: object
+    label_set: str
+    targets: tuple
+    split: str
+
+
 def _output(dataset) -> dict:
     """Summarize the dataset structure, annotations, and tasks as plain values, with records keyed by participant and segment."""
     records = {}
@@ -108,16 +179,20 @@ def _output(dataset) -> dict:
                     "name": source.name,
                     "metadata": dict(source.metadata),
                     "annotations": [
-                        (a.key, read_value(a.value), a.span.start_us, a.span.exclusive_end, a.description)
+                        _SpanAnnotation(
+                            a.key, read_value(a.value), a.span.start_us, a.span.exclusive_end, a.description
+                        )
                         for a in source.annotations
                     ],
                     "signals": {
-                        s.name: (
+                        s.name: _SignalSummary(
                             s.n_values,
                             s.time_axis.offset_us,
                             str(s.spec.unit_value),
                             [
-                                (a.key, read_value(a.value), a.span.start_us, a.span.exclusive_end)
+                                _SpanAnnotation(
+                                    a.key, read_value(a.value), a.span.start_us, a.span.exclusive_end, a.description
+                                )
                                 for a in s.annotations
                             ],
                         )
@@ -128,13 +203,10 @@ def _output(dataset) -> dict:
             ],
         }
     tasks = [
-        (
+        _TaskSummary(
             _key(task.inputs[0]),
             task.scope.start_us,
             task.scope.exclusive_end,
-            # None: the scope names no signal, so the whole Record stays available, as the authors'
-            # RNN and HMM read it. The Record's Sources still carry the activity annotations, which
-            # hold the answer, so a consumer must drop them.
             task.scope.time_series,
             _name(task.label_set),
             task.targets,
@@ -150,28 +222,9 @@ def _output(dataset) -> dict:
     return {"annotations": annotations, "label_sets": label_sets, "records": records, "tasks": tasks}
 
 
-def _signals(n_values: int, offset_us: int) -> dict:
+def _signals(n_values: int, offset_us: int) -> dict[str, _SignalSummary]:
     # No signal carries an annotation: the raw labels are on the Source.
-    return dict.fromkeys(("x", "y", "z"), (n_values, offset_us, "standard_gravity", []))
-
-
-# Each fixture raw label's class in every scheme of the fixture dictionary.
-_SLEEP_CLASSES = dict.fromkeys(
-    ("WillettsSpecific2018", "WillettsMET2018", "DohertySpecific2018", "Willetts2018", "Doherty2018", "Walmsley2020"),
-    "sleep",
-)
-_SIT_CLASSES = {
-    "WillettsSpecific2018": "sitting",
-    "WillettsMET2018": "sitting",
-    "DohertySpecific2018": "sedentary-screen",
-    "Willetts2018": "sit-stand",
-    "Doherty2018": "sedentary",
-    "Walmsley2020": "sedentary",
-}
-_WALK_CLASSES = {**dict.fromkeys(_SLEEP_CLASSES, "walking"), "Walmsley2020": "light"}
-
-
-_CLASSES = {_SLEEP: _SLEEP_CLASSES, _SIT: _SIT_CLASSES, _WALK: _WALK_CLASSES}
+    return dict.fromkeys(("x", "y", "z"), _SignalSummary(n_values, offset_us, "standard_gravity", []))
 
 
 # The published annotation key of each scheme's class.
@@ -185,13 +238,14 @@ _SCHEME_KEYS = {
 }
 
 
-def _run(label: str, start_us: int, end_us: int) -> list[tuple]:
+def _run(label: str, start_us: int, end_us: int) -> list[_SpanAnnotation]:
     """The annotations of one run: its raw label, then its class in each scheme."""
+    description = "The run's activity class in the {} label scheme."
     classes = [
-        (_SCHEME_KEYS[scheme], name, start_us, end_us, f"The run's activity class in the {scheme} label scheme.")
+        _SpanAnnotation(_SCHEME_KEYS[scheme], name, start_us, end_us, description.format(scheme))
         for scheme, name in _CLASSES[label].items()
     ]
-    return [("activity", label, start_us, end_us, None), *classes]
+    return [_SpanAnnotation("activity", label, start_us, end_us, None), *classes]
 
 
 _WILLETTS = "willetts_specific_2018"
@@ -235,11 +289,22 @@ _EXPECTED = {
                 "walking",
             )
         ],
-        # Walmsley et al. define each class of their scheme.
+        # Each class of Walmsley2020 has a description.
         "walmsley_2020": [
-            ("light", "Waking behavior below 3 METs that is not sedentary behavior."),
-            ("moderate-vigorous", "All behavior at 3 METs or more."),
-            ("sedentary", "Waking behavior at 1.5 METs or less in a sitting, lying or reclining posture."),
+            (
+                "light",
+                "Waking behavior that is neither sedentary nor moderate-vigorous, such as standing, slow walking "
+                "or household chores. Most of it is below 3 METs.",
+            ),
+            (
+                "moderate-vigorous",
+                "Behavior with high energy use, such as brisk walking, cycling or sports. Most of it is above 3 METs.",
+            ),
+            (
+                "sedentary",
+                "Waking behavior in a sitting, lying or reclining posture with low energy use, such as sitting at a "
+                "desk, watching TV or driving.",
+            ),
             ("sleep", "Non-waking behavior."),
         ],
     },
@@ -320,21 +385,21 @@ _EXPECTED = {
     },
     # One benchmark per scheme, as benchmark.py runs them: every participant's windows in time order.
     "tasks": [
-        (("P001", 0), 0, 10_000_000, None, _WILLETTS, ("sleep",), "train"),
-        (("P001", 0), 10_000_000, 20_000_000, None, _WILLETTS, ("sitting",), "train"),
-        (("P001", 0), 20_000_000, 30_000_000, None, _WILLETTS, ("walking",), "train"),
+        _TaskSummary(("P001", 0), 0, 10_000_000, None, _WILLETTS, ("sleep",), "train"),
+        _TaskSummary(("P001", 0), 10_000_000, 20_000_000, None, _WILLETTS, ("sitting",), "train"),
+        _TaskSummary(("P001", 0), 20_000_000, 30_000_000, None, _WILLETTS, ("walking",), "train"),
         # P100 is the last train participant and P101 the first test one.
-        (("P100", 0), 0, 10_000_000, None, _WILLETTS, ("sleep",), "train"),
-        (("P101", 0), 0, 10_000_000, None, _WILLETTS, ("sitting",), "test"),
+        _TaskSummary(("P100", 0), 0, 10_000_000, None, _WILLETTS, ("sleep",), "train"),
+        _TaskSummary(("P101", 0), 0, 10_000_000, None, _WILLETTS, ("sitting",), "test"),
         # The bin [3620 s, 3630 s) of the first segment's grid. Its samples start 5 ms into it, so the
         # scope does too, and ends where the segment does.
-        (("P101", 1), 3_620_005_000, 3_630_005_000, None, _WILLETTS, ("walking",), "test"),
-        (("P001", 0), 0, 10_000_000, None, _WALMSLEY, ("sleep",), "train"),
-        (("P001", 0), 10_000_000, 20_000_000, None, _WALMSLEY, ("light",), "train"),
-        (("P001", 0), 20_000_000, 30_000_000, None, _WALMSLEY, ("light",), "train"),
-        (("P100", 0), 0, 10_000_000, None, _WALMSLEY, ("sleep",), "train"),
-        (("P101", 0), 0, 10_000_000, None, _WALMSLEY, ("sedentary",), "test"),
-        (("P101", 1), 3_620_005_000, 3_630_005_000, None, _WALMSLEY, ("light",), "test"),
+        _TaskSummary(("P101", 1), 3_620_005_000, 3_630_005_000, None, _WILLETTS, ("walking",), "test"),
+        _TaskSummary(("P001", 0), 0, 10_000_000, None, _WALMSLEY, ("sleep",), "train"),
+        _TaskSummary(("P001", 0), 10_000_000, 20_000_000, None, _WALMSLEY, ("light",), "train"),
+        _TaskSummary(("P001", 0), 20_000_000, 30_000_000, None, _WALMSLEY, ("light",), "train"),
+        _TaskSummary(("P100", 0), 0, 10_000_000, None, _WALMSLEY, ("sleep",), "train"),
+        _TaskSummary(("P101", 0), 0, 10_000_000, None, _WALMSLEY, ("sedentary",), "test"),
+        _TaskSummary(("P101", 1), 3_620_005_000, 3_630_005_000, None, _WALMSLEY, ("light",), "test"),
     ],
 }
 
@@ -384,10 +449,31 @@ def test_converts_the_fixture(tmp_path):
 def test_recording_start_keeps_one_format_when_it_has_microseconds(tmp_path):
     # isoformat() alone drops a zero fraction, which can give Records different timestamp formats.
     root = _release(tmp_path)
-    _write_recording(root / "P001.csv.gz", [(10_000 + index * 10_000, _SLEEP) for index in range(1000)])
+    rows = [_Row(_PERIOD_US + index * _PERIOD_US, _SLEEP) for index in range(_BIN_SAMPLES)]
+    _write_recording(root / "P001.csv.gz", rows)
     records = _output(Capture24Connector().convert(root))["records"]
     assert records["P001", 0]["annotations"]["recording_start_local"] == "2016-11-13T02:18:00.010000"
     assert records["P100", 0]["annotations"]["recording_start_local"] == "2016-11-13T02:18:00.000000"
+
+
+def test_a_recording_shorter_than_one_window_has_no_task(tmp_path):
+    root = _release(tmp_path)
+    _write_recording(root / "P100.csv.gz", [_Row(index * _PERIOD_US, _SLEEP) for index in range(_BIN_SAMPLES // 2)])
+    tasks = _output(Capture24Connector().convert(root))["tasks"]
+    assert [task for task in tasks if task.record == ("P100", 0)] == []
+
+
+def test_download_fails_when_the_extracted_release_lacks_a_participant(tmp_path, monkeypatch):
+    # The fixture holds 3 of the 151 participants, like an extracted copy that lost files.
+    (tmp_path / "extracted").mkdir()
+    _release(tmp_path / "extracted")
+
+    async def extracted_archive(*args, **kwargs) -> Path:
+        return tmp_path / "extracted"
+
+    monkeypatch.setattr(connector, "ensure_archive", extracted_archive)
+    with pytest.raises(TimeNetConnectorError, match=r"no recording of \['P002', 'P003', "):
+        asyncio.run(Capture24Connector().download_async(tmp_path / "cache"))
 
 
 def test_storage_round_trip_keeps_the_whole_conversion_and_reads_each_recording_once(tmp_path, monkeypatch):
@@ -400,8 +486,11 @@ def test_storage_round_trip_keeps_the_whole_conversion_and_reads_each_recording_
 
     monkeypatch.setattr(source_data, "read_acceleration", spy)
     original = Capture24Connector().convert(_release(tmp_path))
-    # A signal read before storing, as describe() does, still costs only one read of its recording.
-    _x_of(original, "P001").to_numpy()
+    # Signals read before storing, as describe() or a look at a few windows does, cost no extra read.
+    p001 = next(record for record in original.records if _pid(record) == "P001")
+    for _ in range(2):
+        for signal in p001.signals:
+            signal.to_numpy()
     registry = LocalRegistry(tmp_path / "registry")
     registry.put_dataset(original)
     assert reads == ["P001.csv.gz", "P100.csv.gz", "P101.csv.gz"]
@@ -487,8 +576,8 @@ def test_a_recording_that_metadata_does_not_list_fails(tmp_path):
         ),
         (
             "annotation-label-dictionary.csv",
-            '"walking;17190',
-            '"sitting;9060 sitting;MET 1.5",x,x,x,x,x,x\n"walking;17190',
+            "walking;17190",
+            "sitting;9060 sitting;MET 1.5,x,x,x,x,x,x\nwalking;17190",
             "a raw label is listed twice",
         ),
     ],
@@ -505,8 +594,8 @@ def test_malformed_tables_fail_with_their_path(tmp_path, table, old, new, messag
 def test_window_across_a_short_gap_fails(tmp_path):
     # A 15 ms step is a gap, yet the first 10 s bin still holds 1000 samples, 500 on each side of it.
     root = _release(tmp_path)
-    rows = [(index * 10_000, _SIT) for index in range(500)]
-    rows += [(4_990_000 + 15_000 + index * 10_000, _SIT) for index in range(500)]
+    rows = [_Row(index * _PERIOD_US, _SIT) for index in range(500)]
+    rows += [_Row(4_990_000 + 15_000 + index * _PERIOD_US, _SIT) for index in range(500)]
     _write_recording(root / "P001.csv.gz", rows)
     with pytest.raises(TimeNetConnectorError, match="across a gap") as error:
         Capture24Connector().convert(root)

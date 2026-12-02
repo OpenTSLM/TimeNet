@@ -69,12 +69,22 @@ _ACTIVITY_TYPES_WILLETTS_SPECIFIC_2018 = LabelSet(
         ),
     ],
 )
-# The class definitions of Walmsley et al., Br J Sports Med 2021.
-# MET is the energy use of an activity relative to quiet sitting.
+# The classes as the label dictionary assigns them, after Walmsley et al., Br J Sports Med 2021.
+# MET is the energy use of an activity relative to quiet sitting. The dictionary classes by MET
+# value and by posture, with exceptions: 34 of the 206 raw labels break the MET thresholds of the
+# paper, such as driving at 2.5 METs as sedentary and sweeping floors at 3.3 METs as light.
 _WALMSLEY_2020_DEFINITIONS = {
-    "light": "Waking behavior below 3 METs that is not sedentary behavior.",
-    "moderate-vigorous": "All behavior at 3 METs or more.",
-    "sedentary": "Waking behavior at 1.5 METs or less in a sitting, lying or reclining posture.",
+    "light": (
+        "Waking behavior that is neither sedentary nor moderate-vigorous, such as standing, slow walking "
+        "or household chores. Most of it is below 3 METs."
+    ),
+    "moderate-vigorous": (
+        "Behavior with high energy use, such as brisk walking, cycling or sports. Most of it is above 3 METs."
+    ),
+    "sedentary": (
+        "Waking behavior in a sitting, lying or reclining posture with low energy use, such as sitting at a "
+        "desk, watching TV or driving."
+    ),
     "sleep": "Non-waking behavior.",
 }
 _MOVEMENT_BEHAVIORS_WALMSLEY_2020 = LabelSet(
@@ -88,7 +98,8 @@ _MOVEMENT_BEHAVIORS_WALMSLEY_2020 = LabelSet(
             "description",
             value=(
                 "Movement behavior: sleep, sedentary, light or moderate-vigorous activity, as in the "
-                "Walmsley2020 scheme (Walmsley et al., 2020)."
+                "Walmsley2020 scheme (Walmsley et al., 2020). The MET values are a guide. The label "
+                "dictionary of the release gives the class of each raw label."
             ),
         ),
     ],
@@ -104,24 +115,21 @@ _TRAIN_PARTICIPANTS = range(1, 101)
 _TEST_PARTICIPANTS = range(101, 152)
 
 
-class _SignalKey(NamedTuple):
-    """One signal of a recording: the first row of its segment, and its axis index."""
+class _ReadRecording(NamedTuple):
+    """A recording file and its acceleration values."""
 
-    segment_first_row: int
-    axis: int
+    path: Path
+    values: source_data.AccelerationValues
 
 
 class _AccelerationReader:
     """Read the acceleration values of a segment for the signals that load lazily.
 
-    It keeps the last recording it read, to optimize sequential reads.
+    It keeps the last recording it read until a signal of another recording loads.
     """
 
     def __init__(self) -> None:
-        self._path: Path | None = None
-        self._values: source_data.AccelerationValues | None = None
-        self._loaded: set[_SignalKey] = set()
-        """The signals that loaded since the recording was read."""
+        self._last: _ReadRecording | None = None
 
     def read_segment(self, recording: Recording, segment: Segment, axis: int) -> pa.Array:
         """Return one segment's values on one axis.
@@ -129,16 +137,13 @@ class _AccelerationReader:
         Returns:
             The segment's float32 values as an Arrow array.
         """
-        if self._values is None or self._path != recording.participant.path:
+        last = self._last
+        if last is None or last.path != recording.participant.path:
             # Release the previous recording before reading the next.
-            self._path, self._values = None, None
-            self._values = source_data.read_acceleration(recording)
-            self._path = recording.participant.path
-            self._loaded = set()
-        values = self._values[axis]
-        self._loaded.add(_SignalKey(segment.first_row, axis))
-        if len(self._loaded) == len(source_data.AXES) * len(recording.segments):
-            self._path, self._values = None, None
+            last, self._last = None, None
+            last = _ReadRecording(recording.participant.path, source_data.read_acceleration(recording))
+            self._last = last
+        values = last.values[axis]
         return pa.array(values[segment.first_row : segment.first_row + segment.n_values], type=source_data.AXIS_TYPE)
 
 
@@ -259,14 +264,20 @@ class Capture24Connector(BaseConnector[Path]):
             The extracted ``capture24`` directory.
 
         Raises:
-            TimeNetConnectorError: If the card's ``source_revision`` is not ``sha256:`` and a digest.
+            TimeNetConnectorError: If the card's ``source_revision`` is not ``sha256:`` and a digest, or if
+                the extracted directory lacks the recording of a participant.
         """
         revision = self.metadata().source_revision or ""
         sha256 = revision.removeprefix("sha256:")
         if sha256 == revision:
             raise TimeNetConnectorError(f"the dataset card's source_revision must start with sha256:, got {revision!r}")
         root = await ensure_archive(ARCHIVE_URL, cache_dir, filename=_ARCHIVE_FILENAME, sha256=sha256)
-        return find_dir_containing(root, f"{_ARCHIVE_ROOT}/{source_data.METADATA_FILE}")
+        release = find_dir_containing(root, f"{_ARCHIVE_ROOT}/{source_data.METADATA_FILE}")
+        # The digest covers the archive, not a cached extraction that lost files. The conversion makes
+        # sure that metadata.csv lists exactly the recordings, so this covers the metadata too.
+        pids = [f"P{number:03d}" for number in (*_TRAIN_PARTICIPANTS, *_TEST_PARTICIPANTS)]
+        source_data.check_recordings_are_complete(release, pids)
+        return release
 
     def convert(self, root: Path, /) -> TimeFDataset:
         """Convert CAPTURE-24 recordings to records and window classification tasks.

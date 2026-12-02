@@ -1,5 +1,6 @@
 """Read and check the published CAPTURE-24 files, and select the windows of the authors' benchmark."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum, unique
 import gzip
@@ -11,6 +12,7 @@ from typing import Literal, NamedTuple
 import zlib
 
 import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
 import pyarrow as pa
 import pyarrow.csv as pa_csv
 from pydantic import Field
@@ -346,6 +348,17 @@ def read_participants(root: Path) -> list[Participant]:
     return sorted(participants, key=lambda participant: participant.pid)
 
 
+def check_recordings_are_complete(root: Path, pids: Iterable[str]) -> None:
+    """Make sure that the release directory holds a recording of each of these participants.
+
+    Raises:
+        TimeNetConnectorError: If a recording is missing.
+    """
+    missing = sorted(set(pids) - set(_recordings_by_pid(root)))
+    if missing:
+        raise TimeNetConnectorError(f"{root}: the release has no recording of {missing}")
+
+
 def _recordings_by_pid(root: Path) -> dict[str, Path]:
     """Find recordings by participant ID in the release directory.
 
@@ -580,8 +593,12 @@ def _make_windows(
     bin_starts = np.flatnonzero(np.diff(bins, prepend=bins[0] - 1))
     # Keep the bins that hold exactly 1000 samples: the rows up to the next bin's first row.
     full = bin_starts[np.diff(bin_starts, append=len(bins)) == _WINDOW_SAMPLES]
-    # One row of 1000 raw label codes per full bin. Keep the bins with at least one labeled sample.
-    window_codes = raw_codes[full[:, None] + np.arange(_WINDOW_SAMPLES)]
+    # One row of 1000 raw label codes per full bin, as a view of the codes. A recording shorter than one
+    # window has no full bin, and no view. Keep the bins with at least one labeled sample.
+    if len(raw_codes) < _WINDOW_SAMPLES:
+        window_codes = np.empty((0, _WINDOW_SAMPLES), dtype=raw_codes.dtype)
+    else:
+        window_codes = sliding_window_view(raw_codes, _WINDOW_SAMPLES)[full]
     labeled = (window_codes != _NO_LABEL).any(axis=1)
     first_rows, window_codes = full[labeled], window_codes[labeled]
     # No step is shorter than one period, so a window spans 999 periods only if no gap falls inside it.

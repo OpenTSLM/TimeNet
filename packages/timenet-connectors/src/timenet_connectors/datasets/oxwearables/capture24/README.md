@@ -19,10 +19,10 @@ The archive's `capture24/` directory holds:
 | `annotation-label-dictionary.csv` | Each of the 206 raw labels, and its class in six label schemes |
 
 An Axivity AX3 on the dominant wrist records acceleration along three axes, in g, at 100 Hz with a
-range of ±8 g. The published values are not raw device output. The authors resampled each recording
-to exactly 100 Hz with nearest-neighbor interpolation, which selects the nearest existing sample.
-They also applied gravity autocalibration, which corrects the sensor's calibration errors by using
-the periods when the device is still and measures only gravity.
+range of ±8 g. The authors resampled each recording to exactly 100 Hz with nearest-neighbor
+interpolation, which selects the nearest existing sample. They also applied gravity
+autocalibration, which corrects the sensor's calibration errors by using the periods when the device
+is still and measures only gravity.
 
 The source values have eight significant digits. The connector reads and stores them as float32,
 which keeps about seven, as the authors' own loader does. This rounding is far more precise than
@@ -35,10 +35,10 @@ amount. The paper names no time zone, so these timestamps do not give exact loca
 Consecutive samples are exactly 10 ms apart, except for one gap of 1 to 4 hours in each of eight
 recordings. These recordings are P008, P016, P017, P060, P077, P094, P097, and P142.
 
-The `annotation` column contains a [Compendium of Physical Activity][cpa] entry, such as
-`7030 sleeping;MET 0.95`, or an empty field. An empty field means that the sample has no label.
+The `annotation` column contains an entry of the [2011 Compendium of Physical Activities][cpa], such
+as `7030 sleeping;MET 0.95`, or an empty field. An empty field means that the sample has no label.
 
-[cpa]: https://sites.google.com/site/compendiumofphysicalactivities/home
+[cpa]: https://pubmed.ncbi.nlm.nih.gov/21681120/
 
 ## The TimeNet dataset
 
@@ -99,9 +99,11 @@ sets:
 | `willetts_specific_2018` | Activity type | `bicycling`, `household-chores`, `manual-work`, `mixed-activity`, `sitting`, `sleep`, `sports`, `standing`, `vehicle`, `walking` |
 | `walmsley_2020` | Movement behavior | `light`, `moderate-vigorous`, `sedentary`, `sleep` |
 
-Each label of `walmsley_2020` has the definition that Walmsley et al. (2021) give for it, by
-energy use in METs. The papers do not define the classes of `willetts_specific_2018`, so its labels
-have no description.
+The labels of `walmsley_2020` have descriptions. They follow how the label dictionary assigns the
+classes, which Walmsley et al. (2021) base on energy use in METs and on posture. The MET thresholds
+of the paper are a guide, not a rule: 34 of the 206 raw labels are exceptions. For example, driving
+at 2.5 METs is `sedentary`, and sweeping floors at 3.3 METs is `light`. The papers do not define the
+classes of `willetts_specific_2018`, so its labels have no description.
 
 The other four schemes have no tasks. Their classes are only in the activity annotations.
 
