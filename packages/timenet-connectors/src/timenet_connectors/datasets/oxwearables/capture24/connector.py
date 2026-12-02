@@ -51,6 +51,10 @@ _SPEC = TimeSeriesSpec(
 )
 
 
+_DEVICE = Annotation("device", value=source_data.DEVICE)
+"""The sensor, as a static annotation of each Source."""
+_PLACEMENT = Annotation("placement", value=source_data.PLACEMENT)
+"""Where the participant wore the sensor, as a static annotation of each Source. Each task selects it."""
 _AGE_BAND_DESCRIPTION = "The participant's age band in years."
 _RECORDING_START_DESCRIPTION = (
     "The first sample's timestamp as the authors published it, with no zone. For anonymity they randomized "
@@ -194,8 +198,8 @@ def _build_records(recording: Recording, labels: LabelDictionary, acceleration: 
         source = Source(
             source_data.DEVICE,
             signals=signals,
-            annotations=list(_activity_annotations(segment.runs, labels)),
-            metadata={"device": source_data.DEVICE, "placement": source_data.PLACEMENT},
+            # Metadata is never model input, so the facts that a model may see are annotations.
+            annotations=[_DEVICE, _PLACEMENT, *_activity_annotations(segment.runs, labels)],
         )
         records.append(
             Record(
@@ -238,8 +242,10 @@ def _make_classification_tasks(
     """Yield classification tasks for a participant's selected windows in one scheme.
 
     Yields:
-        A task with the window's time span and class in time order, on the Record of its segment.
+        A task with the window's time span and class in time order, on the Record of its segment. Each task
+        selects the placement of the sensor as model input.
     """
+    placements = [_placement(record) for record in records]
     segment_starts_us = [segment.offset_us for segment in recording.segments]
     segment_indices = np.searchsorted(segment_starts_us, recording.window_starts_us, side="right") - 1
     starts_us = recording.window_starts_us.tolist()
@@ -251,7 +257,14 @@ def _make_classification_tasks(
             targets=source_data.SCHEME_CLASSES[label_scheme][class_index],
             label_set=_BENCHMARK_LABEL_SETS[label_scheme],
             split=_split_of(recording.participant),
+            input_annotations=[placements[segment_index]],
         )
+
+
+def _placement(record: Record) -> Annotation:
+    """Return the placement annotation of a Record's Source, which each task of the Record selects."""
+    [source] = record.sources
+    return next(annotation for annotation in source.annotations if annotation.key == _PLACEMENT.key)
 
 
 class Capture24Connector(BaseConnector[Path]):
