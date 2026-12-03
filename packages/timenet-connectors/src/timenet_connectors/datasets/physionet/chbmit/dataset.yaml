@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: physionet/chbmit
+dataset_version: 1.0.0
+name: CHB-MIT Scalp EEG Database
+description: >-
+  Scalp EEG of 22 children with intractable seizures, recorded for days at Children's Hospital
+  Boston, with the onset and end of every seizure marked.
+license: ODC-By-1.0
+domains:
+  - health
+tags:
+  - eeg
+  - epilepsy
+  - seizure-detection
+  - physionet
+source_url: https://physionet.org/content/chbmit/1.0.0/
