@@ -87,8 +87,8 @@ def open_edf(path: Path) -> EdfFile:
         The open file, with its header.
 
     Raises:
-        TimeFFormatError: If the file is not readable as EDF, if it is shorter than the
-            records that its own header states, if it is discontinuous, or if it states no
+        TimeFFormatError: If the file is not readable as EDF, if it holds another count of
+            whole records than its own header states, if it is discontinuous, or if it states no
             start date.
     """
     with warnings.catch_warnings(record=True) as caught:
@@ -99,15 +99,15 @@ def open_edf(path: Path) -> EdfFile:
         except Exception as exc:
             raise TimeFFormatError(f"{path}: cannot read this file as EDF") from exc
 
-    _raise_on_a_short_file(path, caught)
+    _raise_on_a_wrong_record_count(path, caught)
     return EdfFile(path=path, header=_extract_header(edf, path), handle=edf)
 
 
-def _raise_on_a_short_file(path: Path, caught: list[warnings.WarningMessage]) -> None:
-    """Refuse a file that ends before its header says, and pass every other warning on.
+def _raise_on_a_wrong_record_count(path: Path, caught: list[warnings.WarningMessage]) -> None:
+    """Refuse a file that holds another count of records than its header, and pass other warnings on.
 
     Reading held the warnings of ``edfio`` back, thus this raises on the one that reports a
-    short file and raises every other one again. A release states a header field twice and
+    wrong record count and raises every other one again. A release states a header field twice and
     the two can disagree, and a caller wants to hear about that.
 
     A file can hold every record that its header states and then some bytes that make up no
@@ -125,7 +125,9 @@ def _raise_on_a_short_file(path: Path, caught: list[warnings.WarningMessage]) ->
     texts = [str(entry.message) for entry in caught]
     for text in texts:
         if _RECORD_COUNT_WARNING in text:
-            raise TimeFFormatError(f"{path}: ends before its own header says. {' '.join(texts)}")
+            raise TimeFFormatError(
+                f"{path}: holds another count of data records than its header states. {' '.join(texts)}"
+            )
 
     for entry, text in zip(caught, texts, strict=True):
         if _PARTIAL_RECORD_WARNING in text:
