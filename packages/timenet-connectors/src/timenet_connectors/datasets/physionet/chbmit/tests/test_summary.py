@@ -36,7 +36,7 @@ def test_a_seizure_count_that_disagrees_with_the_listed_seizures_is_refused(tmp_
         "File Name: chb90_01.edf\nNumber of Seizures in File: 2\n"
         "Seizure Start Time: 3 seconds\nSeizure End Time: 6 seconds\n",
     )
-    with pytest.raises(TimeFFormatError, match="states 2 seizures and lists 1 onsets and 1 ends"):
+    with pytest.raises(TimeFFormatError, match="states 2 seizures and lists 1"):
         CaseSummary.from_file(path)
 
 
@@ -54,3 +54,52 @@ def test_a_file_listed_before_any_channel_list_is_refused(tmp_path):
     path = _summary(tmp_path, "File Name: chb90_01.edf\nNumber of Seizures in File: 0\n")
     with pytest.raises(TimeFFormatError, match="before any channel list"):
         CaseSummary.from_file(path)
+
+
+_ENTRY_HEAD = "Channels in EDF Files:\nChannel 1: FP1-F7\n\nFile Name: chb90_01.edf\n"
+
+
+@pytest.mark.parametrize(
+    ("lines", "message"),
+    [
+        (
+            "Number of Seizures in File: 1\nNumber of Seizures in File: 0\n",
+            "states its number of seizures twice",
+        ),
+        (
+            "Number of Seizures in File: 1\nSeizure End Time: 6 seconds\nSeizure Start Time: 3 seconds\n",
+            "an end with no onset before it",
+        ),
+        (
+            "Number of Seizures in File: 2\nSeizure Start Time: 3 seconds\nSeizure Start Time: 5 seconds\n"
+            "Seizure End Time: 6 seconds\nSeizure End Time: 8 seconds\n",
+            "an onset before the end of the seizure before it",
+        ),
+        (
+            "Number of Seizures in File: 1\nSeizure 2 Start Time: 3 seconds\nSeizure 2 End Time: 6 seconds\n",
+            "numbers seizure 1 as 2",
+        ),
+        (
+            "Number of Seizures in File: 1\nSeizure Start Time: 3 seconds\n",
+            "an onset with no end",
+        ),
+    ],
+    ids=["count twice", "end first", "two onsets in a row", "onset misnumbered", "onset left open"],
+)
+def test_an_entry_that_contradicts_itself_is_refused(tmp_path, lines, message):
+    with pytest.raises(TimeFFormatError, match=message):
+        CaseSummary.from_file(_summary(tmp_path, _ENTRY_HEAD + lines))
+
+
+def test_an_end_pairs_with_the_onset_before_it_whatever_number_it_states(tmp_path):
+    # chb09_08 writes "Seizure 2 Start Time: 9196 seconds", then "Seizure 1 End Time: 9267 seconds".
+    path = _summary(
+        tmp_path,
+        _ENTRY_HEAD + "Number of Seizures in File: 2\n"
+        "Seizure 1 Start Time: 3 seconds\nSeizure 1 End Time: 6 seconds\n"
+        "Seizure 2 Start Time: 8 seconds\nSeizure 1 End Time: 10 seconds\n",
+    )
+    assert CaseSummary.from_file(path).entry_for("chb90_01.edf").seizures == (
+        SeizureInterval.from_whole_seconds(3, 6),
+        SeizureInterval.from_whole_seconds(8, 10),
+    )
