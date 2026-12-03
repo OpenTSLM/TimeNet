@@ -122,7 +122,7 @@ def test_open_edf_refuses_a_file_that_lost_whole_records(tmp_path):
     raw = path.read_bytes()
     record_bytes = (_FAST_RATE + _SLOW_RATE) * 2
     path.write_bytes(raw[: len(raw) - 3 * record_bytes])
-    with pytest.raises(TimeFFormatError, match="ends before its own header says"):
+    with pytest.raises(TimeFFormatError, match="another count of data records than its header states"):
         reader.open_edf(path)
 
 
@@ -130,7 +130,15 @@ def test_open_edf_refuses_a_file_that_lost_part_of_a_record(tmp_path):
     path = _write_psg(tmp_path)
     raw = path.read_bytes()
     path.write_bytes(raw[: len(raw) - 50])
-    with pytest.raises(TimeFFormatError, match="ends before its own header says"):
+    with pytest.raises(TimeFFormatError, match="another count of data records than its header states"):
+        reader.open_edf(path)
+
+
+def test_open_edf_refuses_a_file_with_a_whole_record_more_than_its_header_states(tmp_path):
+    path = _write_psg(tmp_path)
+    record_bytes = (_FAST_RATE + _SLOW_RATE) * 2
+    path.write_bytes(path.read_bytes() + bytes(record_bytes))
+    with pytest.raises(TimeFFormatError, match="another count of data records than its header states"):
         reader.open_edf(path)
 
 
