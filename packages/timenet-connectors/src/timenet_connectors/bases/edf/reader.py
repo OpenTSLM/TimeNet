@@ -253,6 +253,33 @@ def build_signal_loader(file: EdfFile, index: int) -> Callable[[], pa.Array]:
     return load
 
 
+def build_reopening_signal_loader(file: EdfFile, index: int) -> Callable[[], pa.Array]:
+    """Build the lazy loader of one signal that holds its file open only while it reads.
+
+    :func:`build_signal_loader` holds the open file, and each open file holds one file
+    descriptor and one memory map. A release of many files then runs out of descriptors before
+    the writer reads them: macOS allows 256 by default. This loader holds the path and the
+    header instead. Each call opens the file, reads the signal and lets the file go.
+
+    Args:
+        file: The open file, from :func:`open_edf`. Only its path and header are kept.
+        index: The signal, in the order of the header.
+
+    Returns:
+        A loader that takes no argument and gives the signal in physical units.
+    """
+    path, header = file.path, file.header
+
+    def load() -> pa.Array:
+        reopened = open_edf(path)
+        if reopened.header != header:
+            raise TimeFFormatError(f"{path}: its header changed after the build first read it")
+
+        return pa.array(read_signal(reopened, index))
+
+    return load
+
+
 def read_signal(file: EdfFile, index: int) -> np.ndarray:
     """Read one whole signal, from its first sample to its last.
 

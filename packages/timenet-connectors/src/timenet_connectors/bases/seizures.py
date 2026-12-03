@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from timenet.dataset import Record
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeFFormatError, TimeFValidationError
 from timenet.types import (
     US_PER_S,
     Annotation,
@@ -171,15 +171,26 @@ class RecordingSeizures:
             window_us: The window length, in microseconds.
             split: The partition of the tasks, or ``None`` when the dataset assigns none.
 
-        Yields:
-            One task for each whole window, in time order.
+        Returns:
+            One task for each whole window, in time order, built as the caller reads them.
 
         Raises:
-            TimeFFormatError: If the window length is not positive.
+            TimeFValidationError: If the window length is not positive. This is checked when the
+                method is called, not when the first task is read.
         """
         if window_us <= 0:
-            raise TimeFFormatError(f"a window of {window_us} us holds no time")
+            raise TimeFValidationError(f"a window of {window_us} us holds no time")
 
+        return self._iter_window_tasks(record, window_us=window_us, split=split)
+
+    def _iter_window_tasks(
+        self, record: Record, *, window_us: int, split: Split | None
+    ) -> Iterator[ClassificationTask]:
+        """Build the tasks of :meth:`iter_window_tasks`, whose arguments are already checked.
+
+        Yields:
+            One task for each whole window, in time order.
+        """
         for start_us in range(0, self.duration_us - window_us + 1, window_us):
             end_us = start_us + window_us
             yield ClassificationTask(
@@ -195,7 +206,16 @@ class RecordingSeizures:
 
         Returns:
             ``WindowLabel.SEIZURE`` when the window overlaps any marked seizure.
+
+        Raises:
+            TimeFValidationError: If the window holds no time or reaches outside the recording.
         """
+        if not 0 <= start_us < end_us <= self.duration_us:
+            raise TimeFValidationError(
+                f"{self.recording_id}: the window from {start_us} us to {end_us} us is empty or reaches outside the "
+                f"recording, which lasts {self.duration_us} us"
+            )
+
         if any(seizure.overlaps(start_us, end_us) for seizure in self.seizures):
             return WindowLabel.SEIZURE
 

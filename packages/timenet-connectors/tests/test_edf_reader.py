@@ -6,8 +6,9 @@ import edfio
 import numpy as np
 import pytest
 
-from timenet.errors import TimeFFormatError
-from timenet_connectors.bases.edf import reader
+from timenet.errors import TimeFFormatError, TimeFValidationError
+from timenet.types import TimeSeriesSpec, ureg
+from timenet_connectors.bases.edf import reader, timeseries
 
 
 _NUM_RECORDS = 10
@@ -17,6 +18,8 @@ _SLOW_RATE = 1
 _RESERVED_FIELD = slice(192, 236)
 # It states the recording identification in an 80-byte field that starts at byte 88.
 _RECORDING_FIELD_START = 88
+# It states the start clock as hh.mm.ss in an 8-byte field that starts at byte 176.
+_START_TIME_FIELD_START = 176
 
 
 def _signals() -> list[edfio.EdfSignal]:
@@ -260,6 +263,48 @@ def test_build_signal_loader_reads_the_signal_when_it_is_called(tmp_path):
     file = reader.open_edf(_write_psg(tmp_path))
     load = reader.build_signal_loader(file, 1)
     assert len(load()) == _SLOW_RATE * _NUM_RECORDS
+
+
+def _count_open_files() -> int:
+    return sum(1 for _ in Path("/dev/fd").iterdir())
+
+
+def test_build_reopening_signal_loader_holds_no_file_open_between_reads(tmp_path):
+    path = _write_psg(tmp_path)
+    expected = reader.read_signal(reader.open_edf(path), 1)
+    open_before = _count_open_files()
+
+    load = reader.build_reopening_signal_loader(reader.open_edf(path), 1)
+    assert _count_open_files() == open_before
+
+    np.testing.assert_array_equal(load().to_numpy(), expected)
+    assert _count_open_files() == open_before
+
+
+def test_build_reopening_signal_loader_refuses_a_file_whose_header_changed(tmp_path):
+    path = _write_psg(tmp_path)
+    load = reader.build_reopening_signal_loader(reader.open_edf(path), 0)
+    _patch(path, _START_TIME_FIELD_START, b"17.13.00")
+    with pytest.raises(TimeFFormatError, match="its header changed"):
+        load()
+
+
+_ANY_SPEC = TimeSeriesSpec(spec_type="eeg", name="Any", unit_value=ureg.microvolt)
+
+
+def test_build_gives_named_signals_in_header_order_whatever_the_order_of_names(tmp_path):
+    file = reader.open_edf(_write_psg(tmp_path))
+    specs = {"EEG Fpz-Cz": _ANY_SPEC, "Resp oro-nasal": _ANY_SPEC}
+    signals = timeseries.build(file, specs, loader=reader.build_signal_loader, names={1: "resp", 0: "eeg"})
+    assert [signal.name for signal in signals] == ["eeg", "resp"]
+    assert len(signals[1].to_numpy()) == _SLOW_RATE * _NUM_RECORDS
+
+
+@pytest.mark.parametrize("position", [2, -1])
+def test_build_refuses_a_position_the_header_does_not_have(tmp_path, position):
+    file = reader.open_edf(_write_psg(tmp_path))
+    with pytest.raises(TimeFValidationError, match="do not exist"):
+        timeseries.build(file, {}, loader=reader.build_signal_loader, names={position: "x"})
 
 
 def test_read_annotations_gives_each_labelled_entry_in_microseconds(tmp_path):

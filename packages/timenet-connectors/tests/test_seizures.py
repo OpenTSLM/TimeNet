@@ -1,7 +1,7 @@
 import pytest
 
 from timenet.dataset import OrdinalAxis, Record, Signal, Source
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeFFormatError, TimeFValidationError
 from timenet.types import US_PER_S, TimeInterval, TimeSeriesSpec, ureg
 from timenet_connectors.bases.seizures import RecordingSeizures, SeizureInterval, WindowLabel
 
@@ -48,3 +48,20 @@ def test_a_seizure_past_the_recording_end_is_refused():
 def test_a_seizure_that_ends_before_it_starts_is_refused():
     with pytest.raises(TimeFFormatError, match="end after it starts"):
         _seconds(6, 6)
+
+
+def test_a_window_length_that_is_not_positive_is_refused_when_the_tasks_are_asked_for():
+    seizures = RecordingSeizures(recording_id="r", duration_us=10 * US_PER_S, seizures=())
+    with pytest.raises(TimeFValidationError, match="holds no time"):
+        seizures.iter_window_tasks(_record(), window_us=0, split=None)
+
+
+@pytest.mark.parametrize(
+    ("start_s", "end_s"),
+    [(5, 5), (6, 5), (-1, 1), (9, 11)],
+    ids=["empty", "reversed", "before the start", "past the end"],
+)
+def test_a_window_that_is_empty_or_outside_the_recording_is_refused(start_s, end_s):
+    seizures = RecordingSeizures(recording_id="r", duration_us=10 * US_PER_S, seizures=(_seconds(4, 6),))
+    with pytest.raises(TimeFValidationError, match="empty or reaches outside"):
+        seizures.label_window(start_s * US_PER_S, end_s * US_PER_S)

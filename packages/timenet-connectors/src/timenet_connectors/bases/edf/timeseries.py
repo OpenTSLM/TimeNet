@@ -10,7 +10,7 @@ from fractions import Fraction
 import pyarrow as pa
 
 from timenet.dataset import RegularAxis, Signal
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeFFormatError, TimeFValidationError
 from timenet.types import TimeSeriesSpec
 from timenet_connectors.bases.edf import reader
 
@@ -34,17 +34,25 @@ def build(
             header label.
 
     Returns:
-        One time series for each signal it builds, in the order of the header.
+        One time series for each signal it builds, in the order of the header, whatever the
+        order of ``names``.
 
     Raises:
         TimeFFormatError: If the header names a signal that the spec table does not hold.
+        TimeFValidationError: If ``names`` holds a position that the header does not have.
     """
     header = file.header
     series = []
     if names is None:
         names = dict(enumerate(header.signals))
 
-    for index, name in names.items():
+    outside = sorted(index for index in names if not 0 <= index < len(header.signals))
+    if outside:
+        raise TimeFValidationError(
+            f"{file.path}: holds {len(header.signals)} signals, thus the positions {outside} do not exist"
+        )
+
+    for index, name in sorted(names.items()):
         signal = header.signals[index]
         spec = specs.get(signal)
         if spec is None:
