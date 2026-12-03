@@ -82,6 +82,7 @@ TimeNet has default renderers for classification and answer tasks. Your code cho
 | Renderer | Question |
 | --- | --- |
 | `BasicPromptRenderer` | The task's own prompt as it is. Without one, a classification task gets "Which label matches the input?" with the options on one line, and an answer task gets no question after its input. |
+| `VerbosePromptRenderer` | The duration of the scope, or its number of steps, then each Record with its Sources and Signals: quantity, unit, rate and the start and end of the values, such as `0-10 s`. Each annotation is indented below what it belongs to, with its span, such as `spike: big (1-2 s)`. Then the task's own prompt, or without one a question from the label set, the options with their descriptions and the answer instruction. `render_options=False` and `render_answer_instructions=False` leave them out, for example after a prompt that already lists the options or says how to answer. An answer task gets its own prompt only. |
 
 The renderers reply with the rationale and an empty line, if the task has a rationale, then one
 label or answer per line. A label with a line break fails with a `TimeFValidationError`, because it
@@ -116,7 +117,7 @@ text, a tuple with the items of a text list, a number, or `None` for a marker. `
 The interval views store microseconds since the Record's origin, and their `_s` properties give
 seconds. A selected annotation outside the scope fails with a `TimeFValidationError`.
 The view holds raw values only, so the renderer decides what to write and how, for example
-`age_band: 38-52`. The basic renderer does not write the span.
+`age_band: 38-52`. The basic renderer does not write the span, and the verbose renderer does.
 
 The input view of a classification task is a `ClassificationInputView`, which adds `label_set`. The
 input view of an answer task is an `AnswerInputView`. Both extend `TaskInputView`, which holds the
