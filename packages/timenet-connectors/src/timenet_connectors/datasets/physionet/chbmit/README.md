@@ -54,21 +54,22 @@ An unknown label stops the build.
 - The placeholders `-` and `.` become no signal. All 1791 of them hold only zeros *(measured over
   every file of chb01 to chb23)*.
 
-### `T8-P8` is written twice, and both become signals
+### `T8-P8` is often written twice, and both become signals
 
-Every file lists `T8-P8` twice. The first is in the right temporal chain of the double banana
-(FP2-F8, F8-T8, T8-P8, P8-O2). The second closes the extra chain through the low temporal
-electrodes (P7-T7, T7-FT9, FT9-FT10, FT10-T8, T8-P8).
+633 of the 664 files list `T8-P8` twice *(measured)*. The first is in the right temporal chain of
+the double banana (FP2-F8, F8-T8, T8-P8, P8-O2). The second closes the extra chain through the
+low temporal electrodes (P7-T7, T7-FT9, FT9-FT10, FT10-T8, T8-P8). 28 files list it once (22 of
+them in chb13), and 3 chb12 files with referential leads do not list it *(measured)*.
 
-In 583 of the 633 files the second is a byte-identical copy *(measured)*. In chb12_32 to chb12_42 and in
-the 39 chb15 files it differs *(measured)*. The gain differs (0.88 in chb12, 1.07 in chb15), and
-so does the signal above about 13 Hz (chb12) or 60 Hz (chb15). chb12 is also one sample late.
-Below those frequencies the two agree. This looks like a separate amplifier input that recorded
-the same electrode pair. The release does not say.
+In 583 of the 633 files the second is a byte-identical copy *(measured)*. In chb12_32 to chb12_42
+and in the 39 chb15 files it differs *(measured)*. The gain differs (0.88 in chb12, 1.07 in
+chb15), and so does the signal above about 13 Hz (chb12) or 60 Hz (chb15). chb12 is also one
+sample late. Below those frequencies the two agree. This looks like a separate amplifier input
+that recorded the same electrode pair. The release does not say.
 
 The connector keeps both. The first keeps the name `T8-P8`, so selecting `T8-P8` works the same in
-every file. The second is `T8-P8 (2)` in every montage. Its header position (23, 28 or 29) varies,
-so the name does not use it.
+every file that has it. The second is `T8-P8 (2)` in every montage. Its header position (23, 28 or
+29) varies, so the name does not use it.
 
 ### Tasks
 
@@ -114,6 +115,14 @@ It lists `chb07_18`, and the summary and the `.seizures` file both place that se
 `chb07_19` *(measured)*. The seizure starts at 13688 s, and chb07_18 lasts 12060 s. The connector
 reads the summary and does not read `RECORDS-WITH-SEIZURES`. For chb01 to chb23, the 129 `.seizures`
 files agree with the summary to the second *(measured)*.
+
+### `chb09_08` numbers the end of its second seizure as the first
+
+Its entry writes `Seizure 2 Start Time: 9196 seconds` and then `Seizure 1 End Time: 9267
+seconds`. Its `.seizures` file places that seizure at 9196 s to 9267 s *(measured)*. The parser
+pairs each onset with the end on the next seizure line and does not read the number of an end.
+It checks the number of each onset, and refuses a count stated twice, an end with no onset and
+two onsets in a row.
 
 ### `chb17b_69.edf` holds 256 bytes after its last record
 

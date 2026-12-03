@@ -227,6 +227,8 @@ def _add_case_records(dataset: TimeFDataset, case: ChbMitCase) -> list[_Converte
         raise TimeFFormatError(f"{case.case_id}: subject {case.subject_id} has no split")
 
     summary = CaseSummary.from_file(case.summary_path)
+    # The files of one case stay open only while this function runs. The loaders reopen each file
+    # when the writer reads it, so a build never holds the 664 files of the release open at once.
     files = [reader.open_edf(path) for path in case.edf_paths]
     # The first file in name order is not always the first in time: chb03_25 starts before
     # chb03_24. The earliest header clock starts the case.
@@ -239,7 +241,7 @@ def _add_case_records(dataset: TimeFDataset, case: ChbMitCase) -> list[_Converte
         series = timeseries.build(
             file,
             {channel.label: channel.spec for channel in channels},
-            loader=reader.build_signal_loader,
+            loader=reader.build_reopening_signal_loader,
             names={channel.index: channel.name for channel in channels},
         )
 
@@ -255,7 +257,7 @@ def _add_case_records(dataset: TimeFDataset, case: ChbMitCase) -> list[_Converte
                     "case_offset",
                     value=case_offset_s,
                     unit="second",
-                    description="Seconds from the start of the first file of this case to the start of this file.",
+                    description="Seconds from the start of the earliest file of this case to the start of this file.",
                 ),
                 *seizures.create_annotations(),
             ],

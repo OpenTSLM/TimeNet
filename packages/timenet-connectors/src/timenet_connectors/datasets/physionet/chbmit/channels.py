@@ -8,11 +8,12 @@ channels of each file from that file's own header and maps each label through th
 The placeholders ``-`` and ``.`` become no signal. They name no electrode, and all 1791 of them in
 chb01 to chb23 hold only zeros.
 
-Every file writes ``T8-P8`` twice: once in the right temporal chain of the double banana, and once
-to close the chain through FT9 and FT10. Both become signals. In 583 of 633 files the second
-is a byte-identical copy of the first, but in chb12_32 to chb12_42 and in every chb15 file with the
-pair, it differs in gain and above about 13 Hz, as if a separate amplifier input recorded it. The
-first keeps the label, and a repeat is named ``T8-P8 (2)``, the same in every montage.
+633 of the 664 files write ``T8-P8`` twice: once in the right temporal chain of the double banana,
+and once to close the chain through FT9 and FT10. Both become signals. In 583 of those 633 files
+the second is a byte-identical copy of the first, but in chb12_32 to chb12_42 and in every chb15
+file with the pair, it differs in gain and above about 13 Hz, as if a separate amplifier input
+recorded it. The first keeps the label, and a repeat is named ``T8-P8 (2)``, the same in every
+montage. 28 files write ``T8-P8`` once, and 3 chb12 files with referential leads not at all.
 
 A label this module does not know stops the build, rather than becoming a signal of a guessed kind.
 """
