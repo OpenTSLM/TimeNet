@@ -15,6 +15,7 @@ from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
 from fractions import Fraction
+import logging
 from pathlib import Path
 from typing import Any, NamedTuple
 import warnings
@@ -29,8 +30,17 @@ from timenet.types import US_PER_S
 
 # edfio repairs a short file instead of refusing it: it warns, lowers the record count of the
 # header it gives back, and reads on. A caller of a lazy loader never sees that warning, thus
-# this module matches the text of it. edfio writes one of these two for a file that ends early.
-_SHORT_FILE_WARNINGS = ("but file contains", "Data was truncated")
+# this module matches the text of it.
+#
+# edfio writes the first one when the file holds a different count of whole records than the
+# header states. It writes the second one when bytes are left over after the last whole record.
+# A file that ends early in the middle of a record gets both, because it also lost that record.
+# A file that holds every record its header states, plus some bytes after them, gets only the
+# second one.
+_RECORD_COUNT_WARNING = "but file contains"
+_PARTIAL_RECORD_WARNING = "Data was truncated"
+
+_LOG = logging.getLogger(__name__)
 
 
 class EdfHeader(NamedTuple):
@@ -77,8 +87,8 @@ def open_edf(path: Path) -> EdfFile:
         The open file, with its header.
 
     Raises:
-        TimeFFormatError: If the file is not readable as EDF, if it is shorter than the
-            records that its own header states, if it is discontinuous, or if it states no
+        TimeFFormatError: If the file is not readable as EDF, if it holds another count of
+            whole records than its own header states, if it is discontinuous, or if it states no
             start date.
     """
     with warnings.catch_warnings(record=True) as caught:
@@ -89,28 +99,42 @@ def open_edf(path: Path) -> EdfFile:
         except Exception as exc:
             raise TimeFFormatError(f"{path}: cannot read this file as EDF") from exc
 
-    _raise_on_a_short_file(path, caught)
+    _raise_on_a_wrong_record_count(path, caught)
     return EdfFile(path=path, header=_extract_header(edf, path), handle=edf)
 
 
-def _raise_on_a_short_file(path: Path, caught: list[warnings.WarningMessage]) -> None:
-    """Refuse a file that ends before its header says, and pass every other warning on.
+def _raise_on_a_wrong_record_count(path: Path, caught: list[warnings.WarningMessage]) -> None:
+    """Refuse a file that holds another count of records than its header, and pass other warnings on.
 
     Reading held the warnings of ``edfio`` back, thus this raises on the one that reports a
-    short file and raises every other one again. A release states a header field twice and
+    wrong record count and raises every other one again. A release states a header field twice and
     the two can disagree, and a caller wants to hear about that.
+
+    A file can hold every record that its header states and then some bytes that make up no
+    whole record. ``edfio`` reads the stated records and leaves those bytes out. Nothing is lost
+    and nothing is repaired, so this logs the bytes and keeps the file.
 
     Args:
         path: The file that was read.
         caught: The warnings that reading it raised.
 
     Raises:
-        TimeFFormatError: If ``edfio`` found fewer data records than the header states.
+        TimeFFormatError: If ``edfio`` found another count of data records than the header
+            states.
     """
-    for entry in caught:
-        text = str(entry.message)
-        if any(warning in text for warning in _SHORT_FILE_WARNINGS):
-            raise TimeFFormatError(f"{path}: ends before its own header says. {text}")
+    texts = [str(entry.message) for entry in caught]
+    for text in texts:
+        if _RECORD_COUNT_WARNING in text:
+            raise TimeFFormatError(
+                f"{path}: holds another count of data records than its header states. {' '.join(texts)}"
+            )
+
+    for entry, text in zip(caught, texts, strict=True):
+        if _PARTIAL_RECORD_WARNING in text:
+            _LOG.warning(
+                "%s: holds every record its header states, and bytes after the last one, which are not read", path
+            )
+            continue
 
         warnings.warn_explicit(entry.message, entry.category, entry.filename, entry.lineno)
 
