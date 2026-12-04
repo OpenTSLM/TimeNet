@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
 yaml_schema_version: 1
 dataset_id: oxwearables/capture24
-dataset_version: 1.0.0
+dataset_version: 1.1.0
 # The SHA-256 of the one archive file, which connector.py pins as ARCHIVE_SHA256.
 source_revision: sha256:69740c22d3e000367988373336dc6486c10fe3f3f929811fd66e4d84861e40e2
 name: CAPTURE-24
