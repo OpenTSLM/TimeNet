@@ -1,0 +1,15 @@
+# Tasks that the prompt snapshots render. See "Prompt snapshots" in docs/connectors.md.
+# Two per task family: the test rows that docs/examples.md shows.
+task_ids:
+  - 168118  # classification, test row 117
+  - 168186  # classification, test row 185
+  - 174001  # anomaly detection, test row 6000
+  - 174002  # anomaly detection, test row 6001
+  - 181022  # characterization, test row 13021
+  - 184836  # characterization, test row 16835
+  - 193244  # comparison, test row 25243
+  - 194779  # comparison, test row 26778
+  - 199823  # data transformation, test row 31822
+  - 200887  # data transformation, test row 32886
+  - 186001  # temporal relationship (ordering), test row 18000
+  - 186006  # temporal relationship, test row 18005
