@@ -1,8 +1,10 @@
 """Views on top of Tasks and task related data, filtered by what prompt rendering should be able to see."""
 
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
+import random
+from typing import Literal, NamedTuple, TypeAlias, assert_never
 
 import pint
 
@@ -11,7 +13,14 @@ from timenet.dataset.axis import IrregularAxis, RegularAxis, TimeAxis
 from timenet.errors import TimeFValidationError
 from timenet.types import (
     Annotation,
+    AnswerTask,
+    ClassificationTask,
+    Label,
+    LabelSet,
     Span,
+    StepInterval,
+    Task,
+    TextHandle,
     TimeInterval,
     TimePoint,
     TimeSeriesSpec,
@@ -319,3 +328,206 @@ def _non_blank(text: str, what: str) -> str:
     if not text.strip():
         raise TimeFValidationError(f"{what} is blank")
     return text
+
+
+@dataclass(frozen=True, slots=True)
+class StepIntervalView:
+    """A half-open range of value positions of an ordinal Signal."""
+
+    start: int
+    stop: int
+    """Exclusive."""
+
+    @property
+    def n_steps(self) -> int:
+        """The number of steps."""
+        return self.stop - self.start
+
+
+@dataclass(frozen=True, slots=True)
+class LabelSetView:
+    """The task's label set."""
+
+    name: str | None
+    """The label set's ``name`` annotation."""
+    description: str | None
+    """The label set's ``description`` annotation."""
+    multi_label: bool
+    labels: tuple[Label, ...]
+
+
+PromptTask: TypeAlias = ClassificationTask | AnswerTask
+"""The task types that prompt renderers support."""
+
+
+@dataclass(frozen=True, slots=True)
+class TaskInputView:
+    """What a renderer sees for the input of any task type. A subclass for each task type adds additional fields."""
+
+    scope: TimeIntervalView | StepIntervalView | None
+    """The task's scope, or ``None`` if the task sees its whole input Records."""
+    input_records: tuple[RecordView, ...]
+    """The input Records, in the task's order."""
+    dataset_annotations: tuple[AnnotationView, ...]
+    """Selected annotations on the dataset this task is from."""
+    prompt: str | None
+    """The task's own prompt."""
+
+
+@dataclass(frozen=True, slots=True)
+class ClassificationInputView(TaskInputView):
+    """What a renderer sees for the input of a classification task."""
+
+    label_set: LabelSetView
+
+
+@dataclass(frozen=True, slots=True)
+class AnswerInputView(TaskInputView):
+    """What a renderer sees for the input of an answer task. It has no fields beyond the shared ones."""
+
+
+@dataclass(frozen=True, slots=True)
+class TaskTargetView:
+    """What a renderer sees for the expected reply: the input view, the targets and the rationale."""
+
+    input_view: TaskInputView
+    targets: tuple[str, ...]
+    """The labels of a classification task, or the answers of an answer task."""
+    rationale: str | None
+
+
+class BuiltView(NamedTuple):
+    """The input view and the target view of a task."""
+
+    input_view: TaskInputView
+    """The input view of the task: a ``ClassificationInputView`` or an ``AnswerInputView``."""
+    target_view: TaskTargetView
+
+
+def build_view(task: Task, shuffle_seed: int | None = None) -> BuiltView:
+    """Build the input and target views of a classification task or an answer task.
+
+    Each input Record is built with :func:`build_record_view`. The selected annotations that no input Record holds
+    are the dataset's.
+
+    Args:
+        task: The task.
+        shuffle_seed: Shuffle the labels of a classification task's label set, in an order that the seed and
+            the task's ID fix. ``None`` keeps the label set's order.
+
+    Returns:
+        The input view and the target view.
+
+    Raises:
+        TimeFValidationError: If the task is of another type or not in a dataset, or breaks a rule of the view
+            that the dataset does not check.
+    """
+    if not isinstance(task, ClassificationTask | AnswerTask):
+        raise TimeFValidationError(f"prompt views support ClassificationTask and AnswerTask, got {type(task).__name__}")
+    if task._id is None:
+        raise TimeFValidationError(
+            "the view takes a task in a dataset, which checked the task when it was added; "
+            "add the task to a dataset first"
+        )
+    _check_task(task)
+    scope = task.scope
+    records = tuple(build_record_view(record, scope, task.input_annotations) for record in task.inputs)
+    if scope is not None and not any(record.signals for record in records):
+        raise TimeFValidationError(f"the task's scope {scope!r} covers no input signal")
+    shared_attributes = {
+        "scope": _build_interval_view(scope),
+        "input_records": records,
+        "dataset_annotations": _build_annotation_views(_dataset_annotations(task)),
+        "prompt": _read_text(task.prompt, "prompt"),
+    }
+    task_view: TaskInputView
+    if isinstance(task, ClassificationTask):
+        label_set = _build_label_set_view(task.label_set)
+        if shuffle_seed is not None:
+            label_set = _shuffled_labels(label_set, task, shuffle_seed)
+        task_view = ClassificationInputView(**shared_attributes, label_set=label_set)
+    elif isinstance(task, AnswerTask):
+        task_view = AnswerInputView(**shared_attributes)
+    else:
+        assert_never(task)
+    return BuiltView(input_view=task_view, target_view=_build_target_view(task, task_view))
+
+
+def _check_task(task: PromptTask) -> None:
+    """Reject a task without an input Record or a prompt."""
+    if not task.inputs and task.prompt is None:
+        raise TimeFValidationError("the task needs an input Record or a prompt")
+
+
+def _dataset_annotations(task: PromptTask) -> list[Annotation]:
+    """Return the selected annotations that no input Record holds: those of the dataset."""
+    held = {id(annotation) for record in task.inputs for annotation in record.walk_annotations()}
+    return [annotation for annotation in task.input_annotations if id(annotation) not in held]
+
+
+def _build_interval_view(scope: Span | None) -> TimeIntervalView | StepIntervalView | None:
+    """Build the view of the task's scope."""
+    if isinstance(scope, TimeInterval):
+        return TimeIntervalView(start_us=scope.start_us, end_us=scope.end_us)
+    if isinstance(scope, StepInterval):
+        return StepIntervalView(start=scope.start, stop=scope.stop)
+    return None
+
+
+def _build_target_view(task: PromptTask, input_view: TaskInputView) -> TaskTargetView:
+    """Add the task's targets and rationale to its input view."""
+    what = "label" if isinstance(task, ClassificationTask) else "answer"
+    return TaskTargetView(
+        input_view=input_view, targets=_target_texts(task, what), rationale=_read_text(task.rationale, "rationale")
+    )
+
+
+def _read_text(text: TextHandle | None, what: str) -> str | None:
+    """Read the task's prompt or rationale, if it has one."""
+    if text is None:
+        return None
+    return _non_blank(text.read(), f"the task's {what}")
+
+
+def _build_label_set_view(label_set: LabelSet) -> LabelSetView:
+    """Build the view of a label set, with the text of its ``name`` and ``description`` annotations."""
+    texts: dict[str, str] = {}
+    for annotation in label_set.annotations:
+        key = annotation.key
+        if key not in {"name", "description"}:
+            continue
+        if key in texts:
+            raise TimeFValidationError(f"the label set has more than one {key!r} annotation")
+        if not isinstance(annotation.value, TextHandle):
+            raise TimeFValidationError(
+                f"the label set's {key!r} annotation must hold text, got {type(annotation.value).__name__}"
+            )
+        texts[key] = _non_blank(annotation.value.read(), f"the label set's {key!r} annotation")
+    return LabelSetView(
+        name=texts.get("name"),
+        description=texts.get("description"),
+        multi_label=label_set.multi_label,
+        labels=tuple(label_set.labels),
+    )
+
+
+def _shuffled_labels(label_set: LabelSetView, task: ClassificationTask, shuffle_seed: int) -> LabelSetView:
+    """Shuffle the labels in an order that the seed and the task's ID fix."""
+    labels = list(label_set.labels)
+    # ruff: ignore[suspicious-non-cryptographic-random-usage] - an order for prompts, not a secret
+    random.Random(f"{shuffle_seed}:{task.id}").shuffle(labels)
+    return replace(label_set, labels=tuple(labels))
+
+
+def _target_texts(task: PromptTask, what: Literal["label", "answer"]) -> tuple[str, ...]:
+    """Read the task's targets or its target annotations as text."""
+    if task.targets is not None:
+        values = list(task.targets)
+    else:
+        values = [annotation.value for annotation in task.target_annotations]
+    texts = []
+    for value in values:
+        if not isinstance(value, TextHandle):
+            raise TimeFValidationError(f"each {what} must be text, got {type(value).__name__}")
+        texts.append(_non_blank(value.read(), f"an {what}" if what == "answer" else f"a {what}"))
+    return tuple(texts)
