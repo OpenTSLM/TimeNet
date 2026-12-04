@@ -5,7 +5,8 @@ repos:
       - id: check-added-large-files
       - id: end-of-file-fixer
       - id: trailing-whitespace
-        exclude: \.svg$
+        # A prompt snapshot shows rendered text exactly, including spaces at the end of a line.
+        exclude: \.svg$|/(prompt_)?snapshots/.+/prompt\.md$
       - id: mixed-line-ending
         args: ["--fix=lf"]
       - id: check-json
