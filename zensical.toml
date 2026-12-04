@@ -44,6 +44,7 @@ nav = [
       { "The client (SDK)" = "client.md" },
       { "Registries" = "registry.md" },
       { "Load into your stack" = "usage.md" },
+      { "Render prompts" = "prompts.md" },
     ] },
     { "Build datasets" = [
       { "Connectors" = "connectors.md" },

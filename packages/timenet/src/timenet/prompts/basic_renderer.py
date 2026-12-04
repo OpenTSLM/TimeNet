@@ -1,0 +1,90 @@
+"""The basic prompt renderer for classification and answer tasks."""
+
+from collections.abc import Iterable
+
+from typing_extensions import override
+
+from timenet.errors import TimeFValidationError
+from timenet.prompts.formatting import as_separate_lines, render_annotation_line, target_prompt, validate_label_set
+from timenet.prompts.render import PromptBuilder, PromptRenderer
+from timenet.prompts.views import (
+    AnnotationView,
+    ClassificationInputView,
+    LabelSetView,
+    RecordView,
+    TaskInputView,
+    TaskTargetView,
+)
+
+
+class BasicPromptRenderer(PromptRenderer):
+    """Baseline prompt renderer."""
+
+    @override
+    def render_input_prompt(self, task: TaskInputView) -> PromptBuilder:
+        """Reference implementation for building an input prompt."""
+        prompt = PromptBuilder()
+        for record in task.input_records:
+            prompt += signals_prompt(record)
+            prompt += annotations_prompt(record.annotations)
+            prompt += annotations_prompt(source_annotations(record))
+        prompt += annotations_prompt(task.dataset_annotations)
+        prompt += question_prompt(task)
+        return prompt
+
+    @override
+    def render_target_prompt(self, task: TaskTargetView) -> PromptBuilder:
+        """Build the expected reply: the rationale and an empty line, then one label or answer per line."""
+        return target_prompt(task)
+
+
+def signals_prompt(record: RecordView) -> PromptBuilder:
+    """Add each Signal of the Record, with its annotations as its caption."""
+    prompt = PromptBuilder()
+    for signal in record.signals:
+        caption = as_separate_lines(map(render_annotation_line, signal.annotations))
+        prompt.add_signal(signal, caption=caption or None)
+    return prompt
+
+
+def annotations_prompt(items: Iterable[AnnotationView]) -> PromptBuilder:
+    """Add each annotation as a line."""
+    return PromptBuilder().add_text(*map(render_annotation_line, items))
+
+
+def source_annotations(record: RecordView) -> list[AnnotationView]:
+    """Return the annotations of the Record's Sources, including those of child Sources."""
+    return [item for top in record.sources for source in top.walk_sources() for item in source.annotations]
+
+
+def question_prompt(task: TaskInputView) -> PromptBuilder:
+    """Ask the task's own prompt as it is. Without one, ask which label matches, with the options.
+
+    Returns:
+        The question, or an empty builder for an answer task without a prompt, which asks nothing beyond its input.
+    """
+    if task.prompt is not None:
+        return PromptBuilder().add_text(task.prompt)
+    if not isinstance(task, ClassificationInputView):
+        return PromptBuilder()
+    if task.label_set.multi_label:
+        answer_instructions = "Answer with every label that applies, one per line."
+    else:
+        answer_instructions = "Answer with one label."
+    return PromptBuilder().add_text(
+        f"Which label matches the input? Options: {render_options_line(task.label_set)}. {answer_instructions}"
+    )
+
+
+def render_options_line(label_set: LabelSetView) -> str:
+    """Return the label names on one line, separated by commas.
+
+    Raises:
+        TimeFValidationError: If a name holds a comma.
+    """
+    validate_label_set(label_set)
+    names = [label.name for label in label_set.labels]
+    for name in names:
+        if "," in name:
+            raise TimeFValidationError(f"label {name!r} holds a comma, so one line would list it as several options")
+    return ", ".join(names)

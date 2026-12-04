@@ -5,6 +5,7 @@ A renderer subclasses :class:`PromptRenderer` and builds the prompt of the input
 the parts of the input.
 """
 
+from timenet.prompts.basic_renderer import BasicPromptRenderer
 from timenet.prompts.render import (
     PromptBuilder,
     PromptPart,
@@ -18,6 +19,7 @@ from timenet.prompts.render import (
 
 
 __all__ = [
+    "BasicPromptRenderer",
     "PromptBuilder",
     "PromptPart",
     "PromptRenderer",
