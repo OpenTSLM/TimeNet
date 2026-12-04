@@ -16,6 +16,7 @@ from timenet.prompts.render import (
     TextPart,
     render,
 )
+from timenet.prompts.verbose_renderer import VerbosePromptRenderer
 
 
 __all__ = [
@@ -27,5 +28,6 @@ __all__ = [
     "SignalPart",
     "SignalTextFormatter",
     "TextPart",
+    "VerbosePromptRenderer",
     "render",
 ]
