@@ -1,5 +1,29 @@
 """Render TimeNet tasks into model-neutral prompts.
 
-:mod:`timenet.prompts.views` builds the view of a task that a prompt renderer sees. The view holds only what
-a model may see as input, respectively answer.
+A renderer subclasses :class:`PromptRenderer` and builds the prompt of the input and of the expected reply.
+:func:`render` renders both into parts that a model turns into its own format. For inference, a model uses only
+the parts of the input.
 """
+
+from timenet.prompts.render import (
+    PromptBuilder,
+    PromptPart,
+    PromptRenderer,
+    RenderedPrompt,
+    SignalPart,
+    SignalTextFormatter,
+    TextPart,
+    render,
+)
+
+
+__all__ = [
+    "PromptBuilder",
+    "PromptPart",
+    "PromptRenderer",
+    "RenderedPrompt",
+    "SignalPart",
+    "SignalTextFormatter",
+    "TextPart",
+    "render",
+]
