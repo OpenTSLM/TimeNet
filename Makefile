@@ -43,9 +43,9 @@ test-unit:
 	uv run pytest -n $(PYTEST_WORKERS) $(UNIT_TESTS)
 
 # Each connector's tests and type-check run in an environment built from that connector's own
-# requirements, the same way a build runs. See scripts/check_connectors.py.
+# requirements, the same way a build runs. See `timenet-build check --help`.
 test-connectors:
-	uv run scripts/check_connectors.py
+	uv run timenet-build check
 
 # Fail the build if a copyleft dependency (GPL/LGPL/AGPL/SSPL/EUPL/CDDL/OSL) enters the resolved
 # environment. Runs against the synced dev env, which pulls in every extra plus the connector deps in
@@ -54,8 +54,10 @@ test-connectors:
 # --allow-only trips on PEP 639 combined expressions (e.g. numpy's "BSD-3-Clause AND 0BSD AND ..."),
 # while --partial-match --fail-on only fires when a copyleft token actually appears. A dep whose
 # metadata declares no license reports UNKNOWN and is not gated; scan the printed table if one shows up.
+# pip-licenses 6 reads the free-text License field before the classifiers. Some packages, such as
+# matplotlib and pandas, put their whole license text there, and "GPL" matches inside it.
 license-check:
-	uv run --with "pip-licenses>=5.0" pip-licenses --partial-match \
+	uv run --with "pip-licenses>=5.0,<6" pip-licenses --partial-match \
 		--fail-on="GPL;LGPL;AGPL;SSPL;EUPL;CDDL;OSL" \
 		--format=markdown
 

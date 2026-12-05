@@ -1,401 +1,337 @@
 from collections import Counter
-from dataclasses import replace
 import json
 from pathlib import Path
 import re
-import shutil
-from typing import Any
 
+import numpy as np
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from timenet.dataset import TimeFDataset
-from timenet.errors import TimeFFormatError, TimeFValidationError
-from timenet.json import JsonValue
+from timenet.dataset import OrdinalAxis, Signal, TimeFDataset
+from timenet.errors import TimeFValidationError, TimeNetConnectorError
 from timenet.reader import TimeFReader
 from timenet.registry import LocalRegistry, open_local_version
-from timenet.types import AnswerTask, ClassificationTask, Split
-from timenet_connectors.datasets.tsaqa.tsaqa_benchmark import connector
-from timenet_connectors.datasets.tsaqa.tsaqa_benchmark.connector import (
-    SourceIssue,
-    TSAQAConnector,
-    without_source_issues,
+from timenet.types import AnswerTask, ClassificationTask, Task, TextHandle
+from timenet_connectors.datasets.tsaqa.tsaqa_benchmark import CONNECTOR, TSAQAConnector
+from timenet_connectors.datasets.tsaqa.tsaqa_benchmark.source import TSAQAMetadata, TSAQARow
+from timenet_connectors.datasets.tsaqa.tsaqa_benchmark.tests.source_fixtures import (
+    SPLITS,
+    published,
+    write_source_files,
 )
+from timenet_connectors.discovery import resolve
 
 
-_FIXTURES = Path(__file__).parent / "fixtures"
-_SPLITS = {"train": Split.TRAIN, "val": Split.VALIDATION, "test": Split.TEST}
-# Each fixture row's issues, by file and row, written out from tests/README.md.
-_EXPECTED_ISSUES = {
-    # Rows 10 and 12 ask the same question about the same series, and only row 12 has another question_type.
-    ("train.parquet", 10): ["repeated_question"],
-    ("train.parquet", 12): ["question_type_mismatch", "repeated_question"],
-    ("train.parquet", 13): ["question_type_mismatch"],
-    # Four equal flat patches, so every order of them is right.
-    ("train.parquet", 14): ["ambiguous_answer"],
-    ("train.parquet", 15): ["repeated_across_splits", "repeated_question"],
-    ("train.parquet", 16): ["ambiguous_answer", "conflicting_answer", "repeated_across_splits"],
-    ("val.parquet", 0): ["repeated_across_splits", "repeated_question"],
-    ("test.parquet", 0): ["ambiguous_answer", "conflicting_answer", "repeated_across_splits"],
-    # The input and the sequence are all zeros, so the sequence is the first-order difference: not "F".
-    ("train.parquet", 17): ["wrong_transform_target"],
-}
-_PRINTED_SERIES = re.compile(r"^(?:[A-D]: )?(\[[-0-9., e]*\])$", re.MULTILINE)
+@pytest.fixture
+def source_files(tmp_path: Path) -> dict[str, Path]:
+    return write_source_files(tmp_path)
 
 
-class _FixtureConnector(TSAQAConnector):
-    """The connector with the card of this dataset, which the base reads."""
-
-    CARD = Path(__file__).parents[1] / "dataset.yaml"
-
-
-def _refs(directory: Path = _FIXTURES) -> dict[str, Path]:
-    return {split: directory / f"{split}.parquet" for split in _SPLITS}
+def raw_series(row):
+    values = json.loads(row["raw_ts"])
+    return values if isinstance(values[0], list) else [values]
 
 
-def _published() -> dict[tuple[str, int], dict[str, Any]]:
-    """Every fixture row as the release publishes it, read with pyarrow alone, by file and row."""
-    return {
-        (f"{split}.parquet", position): row
-        for split in _SPLITS
-        for position, row in enumerate(pq.read_table(_FIXTURES / f"{split}.parquet").to_pylist())
-    }
+def answer(task: Task) -> str:
+    assert task.targets is not None
+    (value,) = task.targets
+    assert isinstance(value, TextHandle)
+    return value.read()
 
 
-def _row_of(task) -> tuple[str, int]:
-    return task.metadata["file"], task.metadata["row"]
-
-
-def _published_series(row: dict[str, Any]) -> list[list[float]]:
-    """A row's series in the order a model reads them: ``input_ts``, then each list the question prints."""
-    inputs = json.loads(row["input_ts"])
-    series = inputs if row["task"] == "comparison" else [inputs]
-    if row["task"] in {"data_transformation", "temporal_relationship"}:
-        series += [json.loads(text) for text in _PRINTED_SERIES.findall(row["question"])]
-    return [[float(value) for value in values] for values in series]
-
-
-def _check_task(task, row: dict[str, Any]) -> None:
-    """Require a task to hold its published row: question, answer, series, context and provenance."""
-    true_or_false = row["answer"] in {"T", "F"} and "T: True.\nF: False.\n" in row["question"]
-    assert isinstance(task, ClassificationTask if true_or_false else AnswerTask)
-    assert task.targets == (row["answer"],)
-    assert task.split is _SPLITS[task.metadata["file"].removesuffix(".parquet")]
-    series = _published_series(row)
-    assert [record.signals[0].to_numpy().tolist() for record in task.inputs] == series
-    prompt = task.prompt.read()
-    first_printed = 3 if row["task"] == "comparison" else 2
-    assert re.findall(r"<series (\d+)>", prompt) == [str(n) for n in range(first_printed, len(series) + 1)]
-    assert "[" not in prompt or row["task"] not in {"data_transformation", "temporal_relationship"}
-    for record in task.inputs:
-        assert (record.metadata["file"], record.metadata["row"]) == _row_of(task)
-    keys = ("meta_info", "domain", "dataset")
-    published = [("task", row["task"]), ("question_type", row["question_type"])]
-    # The model reads the context, then the published task and question_type.
-    context = [(a.key, a.value) for a in task.input_annotations]
-    if row["task"] in {"comparison", "data_transformation", "temporal_relationship"}:
-        # No source says what each entry describes, so the lists stay whole, under published_* keys.
-        context_values = [(f"published_{key}", json.loads(row[key])) for key in keys]
-    else:
-        context_values = [(key, row[key]) for key in keys]
-    assert context == context_values + published
-    # The context is on the first input Record only, and nothing is left on the task.
-    first, *others = task.inputs
-    assert [(a.key, a.value) for a in first.annotations] == context_values
-    assert all(not record.annotations for record in others)
-    assert not task.annotations
-    assert task.metadata["task"] == row["task"]
-    assert task.metadata["question_type"] == row["question_type"]
-    assert task.metadata["source_issues"] == _EXPECTED_ISSUES.get(_row_of(task), [])
-    if isinstance(task, ClassificationTask):
-        assert task.label_set.names == ("T", "F")
-        assert [(a.key, a.value) for a in task.label_set.annotations] == [("name", "true_or_false")]
-
-
-def test_every_task_holds_its_published_row():
-    dataset = _FixtureConnector().convert(_refs())
-    published = _published()
-    tasks = list(dataset.iter_tasks())
-    assert sorted(_row_of(task) for task in tasks) == sorted(published)
-    for task in tasks:
-        _check_task(task, published[_row_of(task)])
-    assert len(dataset.records) == sum(len(_published_series(row)) for row in published.values())
-
-
-def test_storage_round_trip_keeps_the_whole_conversion(tmp_path):
-    original = _FixtureConnector().convert(_refs())
-    registry = LocalRegistry(tmp_path / "registry")
-    registry.put_dataset(original)
-    published = _published()
-    with TimeFReader(open_local_version(registry.root / "tsaqa/tsaqa-benchmark/1.0.0")) as reader:
-        restored = reader.read()
-        assert all(a.key in {"task", "question_type"} for a in restored.annotations)
-        assert restored.metadata.source_url == "https://huggingface.co/datasets/TSAQA/TSAQA-Benchmark"
-        assert restored.metadata.source_revision == "883dcb0f96e0d1c8fd3806f35548ff1f2058a9cd"
-        labels = [(a.key, a.value) for a in restored.annotations if a.key in {"task", "question_type"}]
-        expected = {("task", row["task"]) for row in published.values()}
-        expected |= {("question_type", row["question_type"]) for row in published.values()}
-        assert len(labels) == len(expected)
-        assert all(label in labels for label in expected)
-        tasks = list(restored.iter_tasks())
-        assert len(tasks) == len(published)
-        for task in tasks:
-            _check_task(task, published[_row_of(task)])
-        specs = Counter(record.signals[0].spec.spec_type for record in restored.records)
-    # 20 inputs and the comparisons' second ones, and the temporal relationship series; then the
-    # sequences of one Fourier, one wavelet and one first-order difference question, and the four
-    # choices of the first-order difference multiple-choice question.
-    assert specs == {
-        "tsaqa_series": 44,
-        "tsaqa_fourier_transform": 1,
-        "tsaqa_wavelet_transform": 1,
-        "tsaqa_first_order_difference": 6,
-    }
-
-
-def test_each_question_format_has_its_task_type():
-    dataset = _FixtureConnector().convert(_refs())
-    kinds = Counter((type(task).__name__, task.metadata["question_format"]) for task in dataset.iter_tasks())
-    assert kinds == {
-        ("ClassificationTask", "true_or_false"): 9,
-        ("AnswerTask", "multiple_choice"): 8,
-        ("AnswerTask", "puzzling"): 3,
-    }
-
-
-def test_issue_filter_leaves_out_the_tasks_with_the_named_issues():
-    dataset = _FixtureConnector().convert(_refs())
-    clean = list(without_source_issues(dataset.iter_tasks(), issues=[SourceIssue.REPEATED_ACROSS_SPLITS]))
-    assert len(clean) == 16
-
-
-@pytest.mark.parametrize(
-    ("metadata", "message"),
-    [
-        ({}, "has no 'source_issues' list"),
-        ({"source_issues": "repeated_question"}, "must list issue names, got 'repeated_question'"),
-        ({"source_issues": ["unknown"]}, r"must list issue names, got \['unknown'\]"),
-    ],
-)
-def test_issue_filter_rejects_a_task_whose_issues_are_unknown(metadata, message):
-    task = next(iter(_FixtureConnector().convert(_refs()).iter_tasks()))
-    clean = without_source_issues([replace(task, metadata=metadata)])
-    with pytest.raises(TimeFValidationError, match=message):
-        list(clean)
-
-
-@pytest.mark.parametrize(
-    ("issues", "message"),
-    [
-        ("repeated_question", "got the text 'repeated_question'"),
-        # An empty text would otherwise exclude nothing.
-        ("", "got the text ''"),
-        # An empty YAML value, or a number, is not a collection at all.
-        (None, "issues is a collection of issue names, got None"),
-        (5, "issues is a collection of issue names, got 5"),
-        (["unknown"], "unknown source issue 'unknown'"),
-        # One level of nesting too many, as from a config file: not a name, and not hashable.
-        ([["repeated_question"]], r"unknown source issue \['repeated_question'\]"),
-    ],
-)
-def test_issue_filter_rejects_issues_that_are_not_issue_names_at_the_call(issues, message):
-    with pytest.raises(TimeFValidationError, match=message):
-        without_source_issues([], issues=issues)
-
-
-def _issues_after_rewrite(tmp_path: Path, position: int, printed: str, replacement: str) -> JsonValue:
-    """Replace one text in a train row's question, convert the fixtures, and return that row's issues."""
-    shutil.copytree(_FIXTURES, tmp_path, dirs_exist_ok=True)
-    question = pq.read_table(tmp_path / "train.parquet").column("question")[position].as_py()
-    assert printed in question
-    _rewrite(tmp_path / "train.parquet", position, question=question.replace(printed, replacement))
-    tasks = _FixtureConnector().convert(_refs(tmp_path)).iter_tasks()
-    return next(task for task in tasks if _row_of(task) == ("train.parquet", position)).metadata["source_issues"]
-
-
-@pytest.mark.parametrize(
-    ("printed", "replacement", "issues"),
-    [
-        # D prints the right choice B's series, so D is as right as B.
-        ("D: [1.0069, 0.1787, 1.3382, 0.6093, 1.3713, 0.2449]", "D: [0, 0, 0, 0, 0, 0]", ["ambiguous_answer"]),
-        # A prints C's series, but both are wrong, so only B is right.
-        (
-            "A: [0.4973, 0.1671, -0.2276, -0.7165, -1.2239, -1.7123]",
-            "A: [-0.873, -0.4457, 0.8337, 2.7393, 0.8221, -0.3572]",
-            [],
-        ),
-    ],
-)
-def test_a_series_choice_makes_the_answer_ambiguous_only_when_it_equals_the_right_one(
-    tmp_path, printed, replacement, issues
-):
-    # Train row 11 is a multiple-choice temporal relationship question whose answer B is a flat series.
-    assert _issues_after_rewrite(tmp_path, 11, printed, replacement) == issues
-
-
-def test_a_text_choice_equal_to_the_right_one_makes_the_answer_ambiguous(tmp_path):
-    # Train row 5 is a multiple-choice comparison question whose answer is A.
-    printed = "B: Lag persistence is high and consistent."
-    assert _issues_after_rewrite(tmp_path, 5, printed, "B: There is no persistence in lags.") == ["ambiguous_answer"]
-
-
-_FLAT_PATCHES = "\n".join(f"{letter}: [0, 0, 0, 0, 0, 0]" for letter in "ABCD")
-
-
-@pytest.mark.parametrize(
-    ("patches", "issues"),
-    [
-        # Four different patches: only the published order rebuilds the sequence.
-        (("1.0", "2.0", "3.0", "4.0"), []),
-        # Only A and C are equal: swapping them is a second right order.
-        (("1.0", "2.0", "1.0", "4.0"), ["ambiguous_answer"]),
-    ],
-)
-def test_a_puzzle_is_ambiguous_only_when_two_patches_are_equal(tmp_path, patches, issues):
-    # Train row 14 is a puzzle whose four patches are all the flat series.
-    replacement = "\n".join(
-        f"{letter}: [{value}, 0, 0, 0, 0, 0]" for letter, value in zip("ABCD", patches, strict=True)
+def check_temporal_inputs(task):
+    names = (
+        ["Given series", "Candidate series"]
+        if len(task.inputs[0].signals) == 2
+        else ["Given series", "Time series A", "Time series B", "Time series C", "Time series D"]
     )
-    assert _issues_after_rewrite(tmp_path, 14, _FLAT_PATCHES, replacement) == issues
+    for signal, name in zip(task.inputs[0].signals, names, strict=True):
+        (annotation,) = [a for a in signal.annotations if a.key == "series_label"]
+        assert annotation.key == "series_label"
+        assert annotation.value.read() == name
+    assert [a.value.read() for a in task.input_annotations if a.key == "series_label"] == names
+    assert not re.search(r"\[[^\n]*\]", task.prompt.read())
+    assert all(name in task.prompt.read() for name in names[1:])
+    assert task.metadata["question_representation"] == "raw_candidate_references"
 
 
-def test_reading_the_records_in_order_reads_each_split_file_once(monkeypatch):
-    reads = Counter()
-    read = connector.pq.read_table
+def check_signal_context(task, row):
+    (record,) = task.inputs
+    signals = record.signals
+    context = [annotation for annotation in task.input_annotations if annotation.key == "meta_info"]
+    descriptions = json.loads(row["meta_info"]) if row["meta_info"].startswith("[") else [row["meta_info"]]
+    if "ambiguous_series_context" in task.metadata["source_issues"]:
+        assert [annotation.value.read() for annotation in context] == [row["meta_info"]]
+        assert len(record.annotations) == 1
+        assert record.annotations[0] is context[0]
+        assert all(
+            a.key != "meta_info" for record in task.inputs for signal in record.signals for a in signal.annotations
+        )
+    else:
+        assert not record.annotations
+        if task.metadata["question_format"] == "ordering":
+            descriptions *= len(signals)
+        assert [annotation.value.read() for annotation in context] == descriptions[: len(signals)]
+        for signal, annotation in zip(signals, context, strict=True):
+            assert [a for a in signal.annotations if a.key == "meta_info"] == [annotation]
+            assert any(a is annotation for a in signal.annotations)
 
-    def counted(path, *args, **kwargs):
-        reads[path.name] += 1
-        return read(path, *args, **kwargs)
 
-    monkeypatch.setattr(connector.pq, "read_table", counted)
-    dataset = _FixtureConnector().convert(_refs())
+def check_dataset(dataset, original):
+    assert not dataset.annotations
+    actual_identities = []
     for record in dataset.records:
-        record.signals[0].to_numpy()
-    assert reads == {"train.parquet": 1, "val.parquet": 1, "test.parquet": 1}
+        row_identity = record.metadata["file"], record.metadata["row"]
+        row = original[row_identity]
+        input_count = 2 if row["task"] == "comparison" else 1
+        if row["task"] == "temporal_relationship":
+            input_count = len(raw_series(row))
+        for signal in record.signals:
+            series_index = signal.metadata["raw_series_index"]
+            actual_identities.append((*row_identity, series_index))
+            values = raw_series(row)[series_index]
+            actual = signal.to_numpy()
+            assert actual.dtype == np.dtype("float64")
+            assert actual.tobytes() == np.asarray(values, dtype=np.float64).tobytes()
+            assert signal.n_values == len(values)
+            assert isinstance(signal.time_axis, OrdinalAxis)
+            assert signal.spec.unit_value is None
+            assert signal.spec.spec_type == "tsaqa_raw_series"
+            assert record.metadata["is_task_input"] == (series_index < input_count)
+    assert actual_identities == [
+        (*identity, index) for identity, row in original.items() for index in range(len(raw_series(row)))
+    ]
+    tasks = list(dataset.iter_tasks())
+    assert len(tasks) == len(original)
+    assert [(t.metadata["file"], t.metadata["row"]) for t in tasks] == list(original)
+    for task in tasks:
+        row = original[task.metadata["file"], task.metadata["row"]]
+        assert task.metadata["original_question"] == row["question"]
+        assert task.prompt.read().splitlines()[0] == row["question"].splitlines()[0]
+        if row["task"] != "temporal_relationship":
+            assert task.prompt.read() == row["question"]
+        check_signal_context(task, row)
+        assert task.targets[0].read() == row["answer"]
+        assert task.split == SPLITS[Path(task.metadata["file"]).stem]
+        expected_inputs = 2 if row["task"] == "comparison" else 1
+        if row["task"] == "temporal_relationship":
+            expected_inputs = len(raw_series(row))
+        assert len(task.inputs) == 1
+        assert len(task.inputs[0].signals) == expected_inputs
+        assert [signal.metadata["raw_series_index"] for signal in task.inputs[0].signals] == list(
+            range(expected_inputs)
+        )
+        assert all(record.metadata["is_task_input"] for record in task.inputs)
+        if row["task"] == "temporal_relationship":
+            check_temporal_inputs(task)
+        else:
+            assert task.metadata["question_representation"] == "published"
+        metadata = TSAQAMetadata.model_validate(task.metadata)
+        assert metadata.meta_info == row["meta_info"]
+        assert metadata.domain == row["domain"]
+        assert metadata.dataset == row["dataset"]
+        assert metadata.to_timenet_metadata() == task.metadata
+        assert task.metadata["series_representation"] == "raw_ts"
+        assert task.metadata["task"] == row["task"]
+        assert task.metadata["question_type"] == row["question_type"]
+    assert Counter(type(t) for t in tasks) == {ClassificationTask: 9, AnswerTask: 11}
 
 
-def test_declares_the_pinned_release():
-    assert TSAQAConnector.HF_REPO == "TSAQA/TSAQA-Benchmark"
-    assert TSAQAConnector.SOURCE_REVISION == "883dcb0f96e0d1c8fd3806f35548ff1f2058a9cd"
-    assert dict(TSAQAConnector.SOURCE_FILES) == {
-        "train": "train.parquet",
-        "val": "val.parquet",
-        "test": "test.parquet",
-    }
+def test_all_raw_values_questions_and_targets_survive_conversion(source_files):
+    check_dataset(TSAQAConnector().convert(source_files), published())
 
 
-def _rewrite(path: Path, position: int, **columns: str) -> None:
-    """Rewrite one row of a fixture file in place, keeping its schema."""
+def test_storage_round_trip_keeps_raw_values_and_provenance_separate(tmp_path, source_files):
+    dataset = TSAQAConnector().convert(source_files)
+    registry = LocalRegistry(tmp_path / "registry")
+    registry.put_dataset(dataset)
+    with TimeFReader(open_local_version(registry.root / "tsaqa/tsaqa-benchmark/1.1.0")) as reader:
+        restored = reader.read()
+        check_dataset(restored, published())
+        assert restored.metadata.source_revision == TSAQAConnector.SOURCE_REVISION
+
+
+def test_question_format_mismatch_keeps_original_label_prompt_and_answer(source_files):
+    tasks = list(TSAQAConnector().convert(source_files).iter_tasks())
+    for index, task_type, actual_format in [
+        (12, ClassificationTask, "true_or_false"),
+        (13, AnswerTask, "multiple_choices"),
+    ]:
+        task = tasks[index]
+        assert isinstance(task, task_type)
+        assert task.metadata["question_type"] == "ordering"
+        assert task.metadata["question_format"] == actual_format
+        assert "question_type_mismatch" in TSAQAMetadata.model_validate(task.metadata).source_issues
+    # Contradictory/duplicate source labels are retained, not deduplicated or repaired.
+    assert answer(tasks[17]) == "F"
+    assert answer(tasks[16]) != answer(tasks[-1])
+
+
+@pytest.mark.parametrize(
+    ("index", "question_type"),
+    [(0, "multiple_choices"), (1, "true_or_false"), (0, "ordering"), (14, "multiple_choices")],
+)
+def test_other_question_type_conflicts_are_not_inferred(tmp_path, index, question_type, source_files):
+    rewrite(tmp_path / "train.parquet", index, question_type=question_type)
+    with pytest.raises(TimeNetConnectorError, match=rf"train\.parquet: row {index + 1}:"):
+        TSAQAConnector().convert(source_files)
+
+
+def test_registry_registers_the_existing_tasks_and_records(source_files):
+    connector = TSAQAConnector()
+    registry = connector.read_tasks(source_files)
+    source_tasks = list(registry)
+    converted = [task.to_timenet_task() for task in source_tasks]
+    assert all(task.to_timenet_task() is existing for task, existing in zip(source_tasks, converted, strict=True))
+    dataset = TimeFDataset(metadata=connector.metadata())
+    registry.register_in_timenet_dataset(dataset)
+    assert all(actual is existing for actual, existing in zip(dataset.iter_tasks(), converted, strict=True))
+    check_dataset(dataset, published())
+
+
+def test_conversion_builds_materialized_signals(monkeypatch, source_files):
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("conversion created a lazy signal")
+
+    monkeypatch.setattr(Signal, "from_loader", unexpected_read)
+    dataset = TSAQAConnector().convert(source_files)
+    check_dataset(dataset, published())
+
+
+def rewrite(path, index, **fields):
     table = pq.read_table(path)
     rows = table.to_pylist()
-    rows[position].update(columns)
-    pq.write_table(type(table).from_pylist(rows, schema=table.schema), path)
+    rows[index].update(fields)
+    pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
 
 
-def _bump_first_value(series: str) -> str:
-    """Return a series with its first value changed and its length kept."""
-    values = json.loads(series)
-    values[0] += 1.0
-    return json.dumps(values)
+def test_input_ts_is_not_read_or_used(tmp_path, source_files):
+    for path in source_files.values():
+        table = pq.read_table(path).drop(["input_ts"])
+        pq.write_table(table, path)
+    check_dataset(TSAQAConnector().convert(source_files), published())
 
 
-def _bump_first_printed_value(question: str) -> str:
-    """Return a question whose first printed series has its first value changed and its length kept."""
-    match = _PRINTED_SERIES.search(question)
-    assert match is not None
-    return question[: match.start(1)] + _bump_first_value(match[1]) + question[match.end(1) :]
+def test_materialized_series_preserve_values_in_any_read_order(tmp_path, source_files):
+    # Cross multiple source row groups and retain each sample's distinct values.
+    rows = []
+    original = pq.read_table(tmp_path / "train.parquet").to_pylist()[0]
+    for index in range(600):
+        rows.append({**original, "raw_ts": json.dumps([float(index), index + 0.5])})
+    pq.write_table(pa.Table.from_pylist(rows), tmp_path / "train.parquet", row_group_size=199)
+    dataset = TSAQAConnector().convert(source_files)
+    for index in [599, 0, 199, 198, 400, 0]:
+        expected = np.asarray([float(index), index + 0.5], dtype=np.float64)
+        assert dataset.records[index].signals[0].to_numpy().tobytes() == expected.tobytes()
+
+
+def test_unequal_raw_lengths_and_high_precision_are_not_changed(tmp_path, source_files):
+    values = [[0.12345678901234566, -0.0, 1e-30], [1e20, 9.125]]
+    rewrite(tmp_path / "train.parquet", 4, raw_ts=json.dumps(values))
+    task = list(TSAQAConnector().convert(source_files).iter_tasks())[4]
+    for signal, expected in zip(task.inputs[0].signals, values, strict=True):
+        assert signal.to_numpy().tobytes() == np.asarray(expected, dtype=np.float64).tobytes()
+
+
+@pytest.mark.parametrize("field", ["raw_ts", "question", "meta_info"])
+def test_materialized_values_do_not_depend_on_original_files(tmp_path, field, source_files):
+    original_rows = published()
+    dataset = TSAQAConnector().convert(source_files)
+    original = original_rows["train.parquet", 0][field]
+    replacement = "[1.0, 2.0]" if field == "raw_ts" else "changed " + original
+    rewrite(tmp_path / "train.parquet", 0, **{field: replacement})
+    check_dataset(dataset, original_rows)
 
 
 @pytest.mark.parametrize(
-    ("position", "rewrite"),
+    ("fields", "message"),
     [
-        (0, lambda row: {"input_ts": "[1.0, 2.0]"}),
-        # The lengths stay, so only the values tell the file changed.
-        (0, lambda row: {"input_ts": _bump_first_value(row["input_ts"])}),
-        (6, lambda row: {"question": _bump_first_printed_value(row["question"])}),
+        ({"raw_ts": "[]"}, "raw_ts"),
+        ({"raw_ts": "[null, 1]"}, "raw_ts"),
+        ({"raw_ts": "[true, 1]"}, "raw_ts"),
+        ({"raw_ts": '["1", 2]'}, "raw_ts"),
+        ({"raw_ts": "[NaN, 1]"}, "finite"),
+        ({"raw_ts": "[Infinity, 1]"}, "finite"),
+        ({"raw_ts": "[[1], []]"}, "raw_ts"),
+        ({"raw_ts": "[[1], [2]]"}, "requires 1 raw series"),
+        ({"task": "unknown"}, "task"),
+        ({"answer": "Z"}, "answer must name"),
+        ({"question": "No choices"}, "question must offer"),
     ],
-    ids=["shorter-series", "changed-input-value", "changed-printed-value"],
 )
-def test_a_reread_that_no_longer_matches_its_row_fails(tmp_path, position, rewrite):
-    shutil.copytree(_FIXTURES, tmp_path, dirs_exist_ok=True)
-    dataset: TimeFDataset = _FixtureConnector().convert(_refs(tmp_path))
-    _rewrite(tmp_path / "train.parquet", position, **rewrite(_published()["train.parquet", position]))
-    first = next(
-        record
-        for record in dataset.records
-        if (record.metadata["file"], record.metadata["row"]) == ("train.parquet", position)
-    )
-    with pytest.raises(TimeFFormatError, match=rf"train.parquet row {position}: the series differ"):
-        first.signals[0].to_numpy()
+def test_invalid_source_fails_with_file_and_row(tmp_path, fields, message, source_files):
+    rewrite(tmp_path / "train.parquet", 0, **fields)
+    with pytest.raises(TimeNetConnectorError, match=rf"(?s)train\.parquet: row 1:.*{message}"):
+        TSAQAConnector().convert(source_files)
+
+
+def test_missing_split_fails_explicitly(source_files):
+    with pytest.raises(TimeFValidationError, match="requires splits"):
+        TSAQAConnector().convert({"test": source_files["test"]})
+
+
+def test_missing_raw_values_do_not_fall_back_to_input_ts(tmp_path, source_files):
+    path = tmp_path / "train.parquet"
+    pq.write_table(pq.read_table(path).drop(["raw_ts"]), path)
+    with pytest.raises(TimeNetConnectorError, match=r"train\.parquet: missing columns.*raw_ts"):
+        TSAQAConnector().convert(source_files)
+
+
+def test_ordering_answer_requires_each_patch_exactly_once(tmp_path, source_files):
+    rewrite(tmp_path / "train.parquet", 14, answer="A,B,B,D")
+    with pytest.raises(TimeNetConnectorError, match="permutation"):
+        TSAQAConnector().convert(source_files)
+
+
+def test_discovery_and_release_identity():
+    assert CONNECTOR is TSAQAConnector
+    assert resolve("tsaqa/tsaqa-benchmark") is TSAQAConnector
+    metadata = TSAQAConnector().metadata()
+    assert str(metadata.dataset_version) == "1.1.0"
+    assert metadata.source_revision == "883dcb0f96e0d1c8fd3806f35548ff1f2058a9cd"
+
+
+@pytest.mark.parametrize("context", ['["one description"]', '["valid", 7]', '["unfinished"'])
+def test_comparison_rejects_invalid_signal_context(context):
+    row = next(row for row in published().values() if row["task"] == "comparison")
+    row = {name: row[name] for name in TSAQARow.model_fields}
+    row["meta_info"] = context
+    with pytest.raises(TimeFValidationError, match="meta_info"):
+        _ = TSAQARow.model_validate(row).series_descriptions
 
 
 @pytest.mark.parametrize(
-    ("position", "columns", "message"),
+    ("fixture_row", "expected_indices"),
     [
-        (0, {"answer": "Z"}, "does not fit the question's letters"),
-        (0, {"task": "forecasting"}, "unknown task"),
-        (0, {"input_ts": "[1.0, NaN]"}, "finite numbers"),
-        (4, {"meta_info": '["only one entry"]'}, "JSON list of 2 texts"),
-        (9, {"domain": '["energy"]'}, "context lists differ in length"),
-        (14, {"answer": "A,B,C"}, "does not fit"),
-        (6, {"question": "Is it?\n"}, "offers A to D in order"),
+        pytest.param(4, ((0,), (1,)), id="comparison-describes-each-series"),
+        pytest.param(14, ((0, 1, 2, 3, 4),), id="ordering-shares-one-description"),
+        pytest.param(11, (None, None, None, None), id="continuation-keeps-unresolved-descriptions"),
     ],
 )
-def test_malformed_rows_name_their_file_and_row(tmp_path, position, columns, message):
-    shutil.copytree(_FIXTURES, tmp_path, dirs_exist_ok=True)
-    _rewrite(tmp_path / "train.parquet", position, **columns)
-    with pytest.raises(TimeFValidationError, match=rf"train.parquet row {position}: .*{message}"):
-        _FixtureConnector().convert(_refs(tmp_path))
+def test_source_descriptions_preserve_text_and_series_associations(fixture_row, expected_indices):
+    source = published()["train.parquet", fixture_row]
+    row = TSAQARow.model_validate({name: source[name] for name in TSAQARow.model_fields})
+    descriptions = row.series_descriptions
+    source_texts = json.loads(row.meta_info) if row.meta_info.lstrip().startswith("[") else [row.meta_info]
+    assert [description.text for description in descriptions] == source_texts
+    assert tuple(description.series_indices for description in descriptions) == expected_indices
 
 
-def test_a_text_choice_that_looks_like_a_series_stays_in_the_prompt(tmp_path):
-    # Four characterization questions of the release have choices such as "[13, 17]": intervals, not series.
-    shutil.copytree(_FIXTURES, tmp_path, dirs_exist_ok=True)
-    rows = pq.read_table(tmp_path / "train.parquet").to_pylist()
-    position = next(i for i, row in enumerate(rows) if row["task"] == "characterization" and "\nB: " in row["question"])
-    question = re.sub(r"\nB: .*", "\nB: [13, 17]", rows[position]["question"])
-    _rewrite(tmp_path / "train.parquet", position, question=question)
-    tasks = _FixtureConnector().convert(_refs(tmp_path)).iter_tasks()
-    task = next(task for task in tasks if _row_of(task) == ("train.parquet", position))
-    assert task.prompt is not None
-    assert task.prompt.read() == question
-    assert len(task.inputs) == 1
-
-
-def _position(tmp_path: Path, wanted) -> tuple[int, dict[str, Any]]:
-    """Copy the fixtures and return the position and row of the first train row that ``wanted`` accepts."""
-    shutil.copytree(_FIXTURES, tmp_path, dirs_exist_ok=True)
-    rows = pq.read_table(tmp_path / "train.parquet").to_pylist()
-    return next((i, row) for i, row in enumerate(rows) if wanted(row))
-
-
-def test_a_true_or_false_question_without_its_final_newline_fails(tmp_path):
-    position, row = _position(tmp_path, lambda row: row["task"] == "characterization" and "T: True." in row["question"])
-    _rewrite(tmp_path / "train.parquet", position, question=row["question"].removesuffix("\n"))
-    with pytest.raises(TimeFValidationError, match=rf"train.parquet row {position}: .*offers A to D in order"):
-        _FixtureConnector().convert(_refs(tmp_path))
-
-
-def test_a_printed_series_that_loses_its_line_fails_naming_the_labels(tmp_path):
-    position, row = _position(
-        tmp_path, lambda row: row["task"] == "temporal_relationship" and "\nB: [" in row["question"]
-    )
-    # A trailing space makes the line something else than a printed series.
-    question = re.sub(r"(\nB: \[[^\n]*\])", r"\1 ", row["question"])
-    _rewrite(tmp_path / "train.parquet", position, question=question)
-    with pytest.raises(TimeFValidationError, match=rf"train.parquet row {position}: .*prints series labelled"):
-        _FixtureConnector().convert(_refs(tmp_path))
-
-
-def test_a_file_that_is_not_parquet_fails_as_a_format_error(tmp_path):
-    shutil.copytree(_FIXTURES, tmp_path, dirs_exist_ok=True)
-    (tmp_path / "test.parquet").write_text("not parquet")
-    with pytest.raises(TimeFFormatError, match=r"test\.parquet"):
-        _FixtureConnector().convert(_refs(tmp_path))
-
-
-def test_a_zero_input_whose_zero_sequence_is_called_the_transform_is_not_flagged(tmp_path):
-    shutil.copytree(_FIXTURES, tmp_path, dirs_exist_ok=True)
-    _rewrite(tmp_path / "train.parquet", 17, answer="T")
-    tasks = _FixtureConnector().convert(_refs(tmp_path)).iter_tasks()
-    assert next(task for task in tasks if _row_of(task) == ("train.parquet", 17)).metadata["source_issues"] == []
+def test_tasks_are_complete_before_dataset_registration(source_files):
+    connector = TSAQAConnector()
+    source_tasks = list(connector.read_tasks(source_files))
+    native_tasks = [task.to_timenet_task() for task in source_tasks]
+    original_annotations = [tuple(task.input_annotations) for task in native_tasks]
+    for task in native_tasks:
+        (record,) = task.inputs
+        owned_annotations = tuple(record.walk_annotations())
+        assert all(any(selected is owned for owned in owned_annotations) for selected in task.input_annotations)
+    dataset = TimeFDataset(metadata=connector.metadata())
+    for task in source_tasks:
+        for record in task.records:
+            dataset.add_record(record)
+    dataset.add_tasks(native_tasks)
+    for task, original in zip(native_tasks, original_annotations, strict=True):
+        assert all(current is before for current, before in zip(task.input_annotations, original, strict=True))
+    check_dataset(dataset, published())
