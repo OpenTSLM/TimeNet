@@ -3,7 +3,11 @@ repos:
     rev: v6.0.0
     hooks:
       - id: check-added-large-files
+        # A prompt fixture's DuckDB file is about 4 MB on disk but mostly empty blocks, about 15 KB in git.
+        exclude: /prompt_fixture/.+/control\.duckdb$
       - id: end-of-file-fixer
+        # A prompt fixture is a release as the writer wrote it.
+        exclude: /prompt_fixture/
       - id: trailing-whitespace
         # A prompt snapshot shows rendered text exactly, including spaces at the end of a line.
         exclude: \.svg$|/(prompt_)?snapshots/.+/prompt\.md$

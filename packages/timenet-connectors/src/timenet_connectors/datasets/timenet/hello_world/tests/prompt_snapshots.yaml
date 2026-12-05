@@ -1,0 +1,2 @@
+# Tasks that the prompt snapshots render. See "Prompt snapshots" in docs/connectors.md.
+task_ids: [1, 2, 5]
