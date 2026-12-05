@@ -190,7 +190,7 @@ both. Check the type of the input view to handle each task type, as the example 
 
 ## Snapshot a renderer
 
-A prompt snapshot shows what a renderer makes of a task. It is a folder with `prompt.md` and one SVG
+A prompt snapshot shows what a renderer makes of a task. It is a folder with `prompt.md` and one
 plot per Signal that the Markdown links to. In `prompt.md`, each text part is a code block, and each
 Signal part is its plot. An HTML comment above the plot names the Signal's Record, Source, span and
 number of values. GitHub shows the Markdown with the plots in a pull request, and it shows a changed
@@ -222,6 +222,11 @@ def test_short_renderer(task, update_prompt_snapshots):
         update=update_prompt_snapshots,
     )
 ```
+
+The plots are SVG files by default. Pass `plot_format="png"` to both functions for PNG files at
+100 dpi. SVG is text, and git stores it in about a sixth of the space of a PNG. But GitHub counts
+each line of an SVG as a changed line, and some tools, such as Linear, do not show SVG images. When
+the format changes, the update removes the plots of the old format.
 
 The plots need matplotlib, from the extra `timenet[plot]`. A Signal that holds text, categories, or
 more than one value dimension, such as an image, gets a line in `prompt.md` instead of a plot. A

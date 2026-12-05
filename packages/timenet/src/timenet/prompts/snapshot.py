@@ -1,8 +1,9 @@
-"""Write and check prompt snapshots: a task rendered into Markdown, with an SVG plot per Signal.
+"""Write and check prompt snapshots: a task rendered into Markdown, with a plot per Signal.
 
-A snapshot is a folder with ``prompt.md`` and one SVG per Signal that the Markdown links to. GitHub
-shows both in a pull request, so a reviewer sees the rendered prompt and the plots. A test compares
-``prompt.md`` with the committed one. It does not compare the SVGs, which are for people to look at.
+A snapshot is a folder with ``prompt.md`` and one plot per Signal that the Markdown links to, as SVG
+or PNG. GitHub shows both in a pull request, so a reviewer sees the rendered prompt and the plots. A
+test compares ``prompt.md`` with the committed one. It does not compare the plots, which are for
+people to look at.
 """
 
 from collections.abc import Mapping
@@ -12,6 +13,7 @@ from itertools import count
 from pathlib import Path
 import re
 from types import MappingProxyType
+from typing import Literal, get_args
 
 import numpy as np
 import pyarrow as pa
@@ -25,6 +27,9 @@ from timenet.prompts.views import BuiltView, SignalView, SourceView, build_view
 from timenet.types import Task
 
 
+PlotFormat = Literal["svg", "png"]
+"""The file format of the plots: SVG is text and small in git, PNG shows in more places, such as Linear."""
+
 SNAPSHOT_RENDERERS: Mapping[str, PromptRenderer] = MappingProxyType({"basic": BasicPromptRenderer()})
 """The renderers that render the prompt snapshots of connectors, by the name of their snapshot folder."""
 
@@ -32,9 +37,10 @@ MAX_PLOT_POINTS = 2000
 """Above this many values, a plot shows the minimum and maximum of each of ``_PLOT_BUCKETS`` buckets."""
 
 _PLOT_BUCKETS = 1000
+_PNG_DPI = 100
 _UPDATE_FLAG = "--update-prompt-snapshots"
 _SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
-_PLOT_GLOB = "signal-*.svg"
+_PLOT_FILE = re.compile(r"signal-.+\.(?:svg|png)")
 _CARRIAGE_RETURN = "\u240d"
 """Stands for a carriage return in ``prompt.md``, which keeps only line feeds so that it shows the same everywhere."""
 
@@ -48,30 +54,44 @@ class _SignalPlace:
     view: SignalView
 
 
-def write_prompt_snapshot(task: Task, renderer: PromptRenderer, directory: Path, *, dataset: str | None = None) -> None:
-    """Render the task and write its snapshot: ``prompt.md`` and an SVG plot per Signal.
+def write_prompt_snapshot(
+    task: Task,
+    renderer: PromptRenderer,
+    directory: Path,
+    *,
+    dataset: str | None = None,
+    plot_format: PlotFormat = "svg",
+) -> None:
+    """Render the task and write its snapshot: ``prompt.md`` and a plot per Signal.
 
-    The call creates ``directory`` and removes the SVGs in it that the new ``prompt.md`` does not
-    link. Plots need matplotlib, from the extra ``timenet[plot]``.
+    The call creates ``directory`` and removes the plots in it, of either format, that the new
+    ``prompt.md`` does not link. Plots need matplotlib, from the extra ``timenet[plot]``.
 
     Args:
         task: A classification task or an answer task in a dataset.
         renderer: The renderer.
         directory: The snapshot folder.
         dataset: The dataset and version to name in the header, such as ``timenet/hello-world@1.0.0``.
+        plot_format: The file format of the plots.
     """
-    markdown, plots = _snapshot(task, renderer, dataset)
+    markdown, plots = _snapshot(task, renderer, dataset, plot_format)
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "prompt.md").write_bytes(markdown.encode("utf-8"))
     for name, signal in plots.items():
-        _write_svg(signal, directory / name)
-    for path in directory.glob(_PLOT_GLOB):
+        _write_plot(signal, directory / name, plot_format)
+    for path in _plot_files(directory):
         if path.name not in plots:
             path.unlink()
 
 
-def assert_prompt_snapshot(
-    task: Task, renderer: PromptRenderer, directory: Path, *, update: bool, dataset: str | None = None
+def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the arguments of write_prompt_snapshot and update
+    task: Task,
+    renderer: PromptRenderer,
+    directory: Path,
+    *,
+    update: bool,
+    dataset: str | None = None,
+    plot_format: PlotFormat = "svg",
 ) -> None:
     """Check the committed snapshot of the task, or write it with ``update``.
 
@@ -84,18 +104,19 @@ def assert_prompt_snapshot(
         directory: The snapshot folder.
         update: Write the snapshot instead of checking it, as ``--update-prompt-snapshots`` asks.
         dataset: The dataset and version to name in the header, as for :func:`write_prompt_snapshot`.
+        plot_format: The file format of the plots.
 
     Raises:
         AssertionError: If ``prompt.md`` is missing or differs, a linked plot is missing, or a plot is not
             linked.
     """
     if update:
-        write_prompt_snapshot(task, renderer, directory, dataset=dataset)
+        write_prompt_snapshot(task, renderer, directory, dataset=dataset, plot_format=plot_format)
         return
     path = directory / "prompt.md"
     if not path.is_file():
         raise AssertionError(f"no prompt snapshot at {path}; run pytest with {_UPDATE_FLAG} to write it")
-    markdown, plots = _snapshot(task, renderer, dataset)
+    markdown, plots = _snapshot(task, renderer, dataset, plot_format)
     committed = path.read_bytes().decode("utf-8")
     if committed != markdown:
         diff = difflib.unified_diff(
@@ -108,15 +129,23 @@ def assert_prompt_snapshot(
     missing = [name for name in plots if not (directory / name).is_file()]
     if missing:
         raise AssertionError(f"prompt snapshot {path} links missing plots {missing}; run pytest with {_UPDATE_FLAG}")
-    unlinked = sorted(plot.name for plot in directory.glob(_PLOT_GLOB) if plot.name not in plots)
+    unlinked = sorted(plot.name for plot in _plot_files(directory) if plot.name not in plots)
     if unlinked:
         raise AssertionError(
             f"prompt snapshot {path} does not link the plots {unlinked}; run pytest with {_UPDATE_FLAG}"
         )
 
 
-def _snapshot(task: Task, renderer: PromptRenderer, dataset: str | None) -> tuple[str, dict[str, Signal]]:
-    """Return the Markdown of the snapshot, and the Signal to plot for each SVG file name."""
+def _snapshot(
+    task: Task, renderer: PromptRenderer, dataset: str | None, plot_format: PlotFormat
+) -> tuple[str, dict[str, Signal]]:
+    """Return the Markdown of the snapshot, and the Signal to plot for each plot file name.
+
+    Raises:
+        TimeFValidationError: If the plot format is unknown.
+    """
+    if plot_format not in get_args(PlotFormat):
+        raise TimeFValidationError(f"unknown plot format {plot_format!r}; expected one of {list(get_args(PlotFormat))}")
     view = build_view(task)
     sections = (
         ("Input", renderer.render_input_prompt(view.input_view).build()),
@@ -130,12 +159,16 @@ def _snapshot(task: Task, renderer: PromptRenderer, dataset: str | None) -> tupl
     for title, parts in sections:
         lines += [f"## {title}", ""]
         for part in parts:
-            lines += [*_part_lines(part, places, numbers, plots), ""]
+            lines += [*_part_lines(part, places, numbers, plots, plot_format), ""]
     return "\n".join(lines).rstrip("\n") + "\n", plots
 
 
 def _part_lines(
-    part: PromptPart, places: Mapping[int, _SignalPlace], numbers: count, plots: dict[str, Signal]
+    part: PromptPart,
+    places: Mapping[int, _SignalPlace],
+    numbers: count,
+    plots: dict[str, Signal],
+    plot_format: PlotFormat,
 ) -> list[str]:
     """Return the lines of one part. A Signal part adds its plot to ``plots``.
 
@@ -158,7 +191,7 @@ def _part_lines(
     spec = signal_view.spec
     if _plottable(part.signal):
         name = signal_view.name if _SAFE_NAME.fullmatch(signal_view.name) else None
-        file_name = f"signal-{number}-{name}.svg" if name else f"signal-{number}.svg"
+        file_name = f"signal-{number}-{name}.{plot_format}" if name else f"signal-{number}.{plot_format}"
         plots[file_name] = part.signal
         lines.append(f"![{signal_view.name}]({file_name})")
     else:
@@ -166,6 +199,11 @@ def _part_lines(
     if part.caption:
         lines += ["", *_fenced(part.caption)]
     return lines
+
+
+def _plot_files(directory: Path) -> list[Path]:
+    """Return the plot files in the snapshot folder, of either format."""
+    return [path for path in directory.glob("signal-*") if _PLOT_FILE.fullmatch(path.name)]
 
 
 def _signal_places(view: BuiltView) -> dict[int, _SignalPlace]:
@@ -252,8 +290,8 @@ def _downsampled(x: np.ndarray, values: np.ndarray) -> tuple[np.ndarray, np.ndar
     return bucket_x, bucket_values
 
 
-def _write_svg(signal: Signal, path: Path) -> None:
-    """Plot the Signal into an SVG file whose bytes depend only on the values and the matplotlib version.
+def _write_plot(signal: Signal, path: Path, plot_format: PlotFormat) -> None:
+    """Plot the Signal into a file whose bytes depend only on the values and the matplotlib version.
 
     Raises:
         ImportError: If matplotlib is not installed.
@@ -279,4 +317,7 @@ def _write_svg(signal: Signal, path: Path) -> None:
         axes.set_title(f"{signal.name}: {signal.n_values} values", loc="left")
         axes.grid(alpha=0.3)
         figure.tight_layout()
-        figure.savefig(path, format="svg", metadata={"Date": None})
+        if plot_format == "svg":
+            figure.savefig(path, format="svg", metadata={"Date": None})
+        else:
+            figure.savefig(path, format="png", dpi=_PNG_DPI, metadata={"Software": None})

@@ -11,6 +11,7 @@ from typing_extensions import override
 
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import OrdinalAxis, RegularAxis
+from timenet.errors import TimeFValidationError
 from timenet.prompts import (
     BasicPromptRenderer,
     PromptBuilder,
@@ -67,9 +68,10 @@ def test_caption_follows_the_image(capture: Capture, tmp_path: Path):
     )
 
 
-def test_snapshot_files_are_the_same_on_every_write(capture: Capture, tmp_path: Path):
-    write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path / "one")
-    write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path / "two")
+@pytest.mark.parametrize("plot_format", ["svg", "png"])
+def test_snapshot_files_are_the_same_on_every_write(capture: Capture, tmp_path: Path, plot_format):
+    write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path / "one", plot_format=plot_format)
+    write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path / "two", plot_format=plot_format)
 
     assert _files(tmp_path / "one") == _files(tmp_path / "two")
 
@@ -246,3 +248,40 @@ def test_the_span_keeps_every_microsecond(capture: Capture, tmp_path: Path):
     write_prompt_snapshot(task, BasicPromptRenderer(), tmp_path)
 
     assert "v, 86400.25-86401 s, 3 values" in (tmp_path / "prompt.md").read_text(encoding="utf-8")
+
+
+def test_png_plots_are_written_linked_and_checked(capture: Capture, tmp_path: Path):
+    write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, plot_format="png")
+
+    assert "![x](signal-1-x.png)\n" in (tmp_path / "prompt.md").read_text(encoding="utf-8")
+    assert sorted(path.name for path in tmp_path.glob("signal-*")) == [
+        "signal-1-x.png",
+        "signal-2-y.png",
+        "signal-3-z.png",
+    ]
+    assert (tmp_path / "signal-1-x.png").read_bytes().startswith(b"\x89PNG")
+    assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False, plot_format="png")
+
+
+def test_update_to_another_plot_format_removes_the_old_plots(capture: Capture, tmp_path: Path):
+    write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, plot_format="svg")
+
+    assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=True, plot_format="png")
+
+    assert list(tmp_path.glob("*.svg")) == []
+    assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False, plot_format="png")
+
+
+def test_assert_fails_on_a_plot_of_the_other_format(capture: Capture, tmp_path: Path):
+    write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, plot_format="png")
+    (tmp_path / "signal-1-x.svg").write_text("<svg/>")
+
+    with pytest.raises(AssertionError, match=re.escape("signal-1-x.svg")):
+        assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False, plot_format="png")
+
+
+def test_an_unknown_plot_format_raises(capture: Capture, tmp_path: Path):
+    with pytest.raises(TimeFValidationError, match="'jpg'"):
+        write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, plot_format="jpg")  # ty: ignore[invalid-argument-type]
+
+    assert not tmp_path.joinpath("prompt.md").exists()
