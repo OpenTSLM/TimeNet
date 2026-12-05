@@ -5,7 +5,7 @@
 ## Input
 
 <!-- signal: record 1 / raw_ts_0 / raw_ts, 33 steps, 33 values -->
-![raw_ts](signal-1-raw_ts.svg)
+![raw_ts](signal-1-raw_ts.png)
 
 ```text
 meta_info: A time series of hourly electricity load measurements (in kW) for a single zone.

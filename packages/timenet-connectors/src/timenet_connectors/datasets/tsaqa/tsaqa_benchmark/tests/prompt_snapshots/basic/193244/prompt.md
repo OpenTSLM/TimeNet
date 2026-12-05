@@ -5,14 +5,14 @@
 ## Input
 
 <!-- signal: record 1 / raw_ts_0 / raw_ts, 70 steps, 70 values -->
-![raw_ts](signal-1-raw_ts.svg)
+![raw_ts](signal-1-raw_ts.png)
 
 ```text
 meta_info: A time series of daily page‐view counts for a single English Wikipedia article.
 ```
 
 <!-- signal: record 1 / raw_ts_1 / raw_ts, 70 steps, 70 values -->
-![raw_ts](signal-2-raw_ts.svg)
+![raw_ts](signal-2-raw_ts.png)
 
 ```text
 meta_info: A time series of daily page‐view counts for a single English Wikipedia article.

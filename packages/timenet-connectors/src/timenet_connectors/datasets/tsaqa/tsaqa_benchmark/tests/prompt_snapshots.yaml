@@ -13,3 +13,5 @@ task_ids:
   - 200887  # data transformation, test row 32886
   - 186001  # temporal relationship (ordering), test row 18000
   - 186006  # temporal relationship, test row 18005
+# PNG, so that Linear shows the plots too.
+plot_format: png
