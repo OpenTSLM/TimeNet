@@ -5,14 +5,14 @@ an attack, every run of flagged seconds of the loop inside the window. It holds 
 :class:`Example` parses and checks one row, and creates the example's tasks.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterator, Mapping
 import csv
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
+from enum import Enum
 import gzip
 from pathlib import Path
-from typing import IO, Self
+from typing import Self
 
 from timenet.dataset import Record, Signal
 from timenet.errors import TimeNetConnectorError
@@ -61,14 +61,14 @@ WINDOW_SECONDS = 300
 """Every example covers 300 rows, one per second."""
 
 
-class LoopState(StrEnum):
+class LoopState(Enum):
     """The label of an example: whether its loop was under attack in the window."""
 
     NORMAL = "normal"
     ATTACK = "attack"
 
 
-class SeriesRole(StrEnum):
+class SeriesRole(Enum):
     """The part a series plays in its control loop."""
 
     TARGET = "target"
@@ -76,7 +76,7 @@ class SeriesRole(StrEnum):
     COMMAND = "command"
 
 
-class MatchedFrom(StrEnum):
+class MatchedFrom(Enum):
     """How a version's column was matched to its 22.04 tag."""
 
     SAME_NAME = "same_name"
@@ -87,6 +87,21 @@ class MatchedFrom(StrEnum):
     """The column has another name, and its behaviour in the data matches the point. A guess."""
     NAME = "name"
     """The column has a similar name only, such as ``P3_LH`` for ``P3_LH01``. A guess."""
+
+
+# Match the Night Shift rationale vocabulary by 22.04 tag. The renderer sorts by source column name.
+_SERIES_NAMES = {
+    "P1_B4022": "demand target",
+    "P1_B4002": "outlet target",
+    "P1_PCV01D": "first valve command",
+    "P1_PCV02D": "second valve command",
+    "P1_FCV01D": "first valve command",
+    "P1_FCV02D": "second valve command",
+    "P3_LH01": "high-level target",
+    "P3_LL01": "low-level target",
+    "P3_LCP01D": "pump command",
+    "P3_LCV01D": "valve command",
+}
 
 
 LOOP_STATE = LabelSet(
@@ -134,25 +149,37 @@ class SeriesTag:
             "tag_matched_from": self.matched_from.value,
         }
 
+    def caption(self) -> Annotation:
+        """Name the channel using the same wording as the rationale."""
+        name = _SERIES_NAMES.get(self.tag, self.role.value)
+        return Annotation("channel", value=f"{name} ({self.tag})")
+
+
+@dataclass(frozen=True)
+class FlaggedRun:
+    """A continuous run of flagged seconds, relative to the window start."""
+
+    first_second: int
+    last_second: int
+    """Inclusive. It can lie after the end of the window."""
+
 
 @dataclass(frozen=True)
 class FlaggedAttack:
     """The attack on the loop of an example. The seconds count from the window start."""
 
     attack_ids: tuple[str, ...]
-    runs: tuple[tuple[int, int], ...]
-    """Each run of flagged seconds, its first and last second, inclusive. The last run can end after
-    the window."""
+    runs: tuple[FlaggedRun, ...]
 
     @property
     def first_second(self) -> int:
         """The first flagged second."""
-        return self.runs[0][0]
+        return self.runs[0].first_second
 
     @property
     def last_second(self) -> int:
         """The last flagged second, inclusive. It can lie after the end of the window."""
-        return self.runs[-1][1]
+        return self.runs[-1].last_second
 
     def is_cut_at_window_end(self) -> bool:
         """Return whether the attack is still flagged when the window ends.
@@ -173,8 +200,10 @@ class FlaggedAttack:
             One interval per run.
         """
         return tuple(
-            TimeInterval.seconds(offset + first, offset + min(last + 1, WINDOW_SECONDS), time_series=series)
-            for first, last in self.runs
+            TimeInterval.seconds(
+                offset + run.first_second, offset + min(run.last_second + 1, WINDOW_SECONDS), time_series=series
+            )
+            for run in self.runs
         )
 
 
@@ -184,6 +213,7 @@ class FileRecord:
 
     record: Record
     signals: Mapping[str, Signal]
+    captions: Mapping[str, Annotation]
 
     def offset_of(self, example: "Example") -> int:
         """Return the row of the record where an example's window starts.
@@ -240,7 +270,7 @@ def _parse_int(value: str, column: str) -> int:
         raise TimeNetConnectorError(f"{column} {value!r} is not a whole number") from exc
 
 
-def _parse_runs(value: str) -> tuple[tuple[int, int], ...]:
+def _parse_runs(value: str) -> tuple[FlaggedRun, ...]:
     """Parse the ``attack_runs`` cell, such as ``"35-63 120-180"``.
 
     Returns:
@@ -249,7 +279,7 @@ def _parse_runs(value: str) -> tuple[tuple[int, int], ...]:
     runs = []
     for part in value.split():
         first, _, last = part.partition("-")
-        runs.append((_parse_int(first, "attack_runs"), _parse_int(last, "attack_runs")))
+        runs.append(FlaggedRun(_parse_int(first, "attack_runs"), _parse_int(last, "attack_runs")))
     return tuple(runs)
 
 
@@ -274,8 +304,12 @@ def _parse_attack(row: Mapping[str, str], label: LoopState) -> FlaggedAttack | N
         return None
     if not ids or not runs:
         raise TimeNetConnectorError("an attack example names no attack or no flagged run")
-    for (first, last), after in zip(runs, (*runs[1:], None), strict=True):
-        if not 0 <= first < WINDOW_SECONDS or last < first or (after is not None and after[0] <= last + 1):
+    for run, after in zip(runs, (*runs[1:], None), strict=True):
+        if (
+            not 0 <= run.first_second < WINDOW_SECONDS
+            or run.last_second < run.first_second
+            or (after is not None and after.first_second <= run.last_second + 1)
+        ):
             raise TimeNetConnectorError(f"attack_runs {row['attack_runs']!r} are not separate runs inside the window")
     attack = FlaggedAttack(attack_ids=ids, runs=runs)
     if (start, end) != (attack.first_second, attack.last_second):
@@ -327,8 +361,7 @@ class Example:
     train_use: bool
     series: tuple[SeriesTag, ...]
     rationale: str | None
-    """The rule-written text that reads the series and ends with the label. ``None`` for an attack
-    example whose series show no visible change."""
+    """The rule-written explanation, without the CSV's classification suffix."""
 
     @property
     def key(self) -> FileKey:
@@ -380,10 +413,16 @@ class Example:
         if train_use and (no_visible_change or reacting):
             raise TimeNetConnectorError("train_use is set on a no_visible_change or reacting example")
         answer = row["answer"]
-        if no_visible_change and answer:
-            raise TimeNetConnectorError("a no_visible_change example has an answer")
-        if not no_visible_change and not answer.endswith(f"Answer: {label}"):
-            raise TimeNetConnectorError(f"answer does not end with 'Answer: {label}'")
+        rationale = None
+        if no_visible_change:
+            if answer:
+                raise TimeNetConnectorError("a no_visible_change example has an answer")
+        else:
+            suffix = f"Answer: {label.value}"
+            body = answer.removesuffix(suffix)
+            if body == answer or (body and not body[-1].isspace()):
+                raise TimeNetConnectorError(f"answer does not end with {suffix!r}")
+            rationale = body.rstrip() or None
         return cls(
             example_id=row["example_id"],
             window_id=window_id,
@@ -402,14 +441,13 @@ class Example:
             reacting=reacting,
             train_use=train_use,
             series=_parse_series(row),
-            rationale=answer or None,
+            rationale=rationale,
         )
 
     def classification_metadata(self) -> JsonMapping:
         """Return the metadata of the classification task.
 
-        It names the example and its series, and nothing that depends on the label: no attack, no
-        window kind, and no flag that is set only on one label.
+        It identifies the example without exposing label-dependent fields.
 
         Returns:
             The JSON-compatible metadata.
@@ -417,13 +455,7 @@ class Example:
         return {
             "example_id": self.example_id,
             "window_id": self.window_id,
-            "version": self.version.value,
-            "file": self.file,
             "loop": self.loop,
-            "tags": [one.tag for one in self.series],
-            "source_tags": [one.source_tag for one in self.series],
-            "roles": [one.role.value for one in self.series],
-            "tag_matched_from": [one.matched_from.value for one in self.series],
         }
 
     def localization_metadata(self, attack: FlaggedAttack) -> JsonMapping:
@@ -437,7 +469,7 @@ class Example:
             "attack_ids": list(attack.attack_ids),
             "attack_start_s": attack.first_second,
             "attack_end_s": attack.last_second,
-            "attack_runs": [list(run) for run in attack.runs],
+            "attack_runs": [[run.first_second, run.last_second] for run in attack.runs],
             "cut_at_window_end": attack.is_cut_at_window_end(),
             "window_kind": self.window_kind,
             "anchor": self.anchor,
@@ -463,6 +495,7 @@ class Example:
             scope=TimeInterval.seconds(offset, offset + WINDOW_SECONDS, time_series=file_record.series_of(self)),
             split=self.split,
             rationale=self.rationale,
+            input_annotations=tuple(file_record.captions[one.tag] for one in self.series),
             metadata=self.classification_metadata(),
         )
 
@@ -495,61 +528,98 @@ class Example:
         )
 
 
-def _open_text(path: Path) -> IO[str]:
-    """Open the gzip-compressed table as text, keeping its line ends for the csv module.
+class ExamplesTable:
+    """The parsed examples and the files and channels needed to compose their tasks."""
 
-    Returns:
-        The open text stream.
-    """
-    return gzip.open(path, "rt", encoding="utf-8", newline="")
+    def __init__(self, examples: tuple[Example, ...]) -> None:
+        self._examples = examples
+        self.files = frozenset(one.key for one in examples)
+        self._series = self._index_series()
 
+    def __iter__(self) -> Iterator[Example]:
+        return iter(self._examples)
 
-def read_examples(path: Path) -> list[Example]:
-    """Read every example of the table, in file order.
+    @classmethod
+    def read(cls, path: Path) -> Self:
+        """Read and validate the gzip table in CSV order.
 
-    Returns:
-        The examples.
+        Returns:
+            The table and its indexes.
 
-    Raises:
-        TimeNetConnectorError: If the header is not the expected one, a row is malformed, or an
-            example id repeats. The message names the data row.
-    """
-    with _open_text(path) as stream:
-        reader = csv.DictReader(stream)
-        if tuple(reader.fieldnames or ()) != EXAMPLE_COLUMNS:
-            raise TimeNetConnectorError(f"{path.name} has columns {reader.fieldnames}, not {list(EXAMPLE_COLUMNS)}")
-        examples, seen = [], set()
-        for number, row in enumerate(reader, start=1):
-            try:
-                example = Example.from_row(row)
-                if example.example_id in seen:
-                    raise TimeNetConnectorError(f"example_id {example.example_id!r} repeats")
-            except TimeNetConnectorError as exc:
-                raise TimeNetConnectorError(f"{path.name} data row {number}: {exc}") from exc
-            seen.add(example.example_id)
-            examples.append(example)
-    return examples
+        Raises:
+            TimeNetConnectorError: If the header is unexpected, a row is malformed, or an example id repeats.
+        """
+        with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
+            reader = csv.DictReader(stream)
+            if tuple(reader.fieldnames or ()) != EXAMPLE_COLUMNS:
+                raise TimeNetConnectorError(f"{path.name} has columns {reader.fieldnames}, not {list(EXAMPLE_COLUMNS)}")
+            examples, seen = [], set()
+            for number, row in enumerate(reader, start=1):
+                try:
+                    if None in row or None in row.values():
+                        raise TimeNetConnectorError("the row has a different number of cells than the header")
+                    example = Example.from_row(row)
+                    if example.example_id in seen:
+                        raise TimeNetConnectorError(f"example_id {example.example_id!r} repeats")
+                except TimeNetConnectorError as exc:
+                    raise TimeNetConnectorError(f"{path.name} data row {number}: {exc}") from exc
+                seen.add(example.example_id)
+                examples.append(example)
+        return cls(tuple(examples))
 
+    def series_for(self, version: HaiVersion) -> tuple[SeriesTag, ...]:
+        """Return the channels in a version, in the order the examples first name them."""
+        return self._series[version]
 
-def series_by_version(examples: Iterable[Example]) -> dict[HaiVersion, dict[str, SeriesTag]]:
-    """Collect the series each version uses, in the order the examples first name them.
+    def _index_series(self) -> dict[HaiVersion, tuple[SeriesTag, ...]]:
+        """Index each version's channels and check that their mappings agree."""
+        found: dict[HaiVersion, dict[str, SeriesTag]] = {}
+        for example in self:
+            tags = found.setdefault(example.version, {})
+            for one in example.series:
+                known = tags.setdefault(one.tag, one)
+                if known != one:
+                    raise TimeNetConnectorError(f"{example.example_id}: {one} disagrees with {known}")
+        for version, tags in found.items():
+            columns = [one.source_tag for one in tags.values()]
+            if len(set(columns)) != len(columns):
+                raise TimeNetConnectorError(f"version {version}: two tags share one source column")
+        return {version: tuple(tags.values()) for version, tags in found.items()}
 
-    Returns:
-        For each version, its series by 22.04 tag.
+    def selection_annotations(self) -> list[Annotation]:
+        """Return the dataset annotations that name the examples of the evaluation protocol.
 
-    Raises:
-        TimeNetConnectorError: If two examples of one version give one tag another column, loop,
-            role or match, or two tags share one column.
-    """
-    found: dict[HaiVersion, dict[str, SeriesTag]] = {}
-    for example in examples:
-        tags = found.setdefault(example.version, {})
-        for one in example.series:
-            known = tags.setdefault(one.tag, one)
-            if known != one:
-                raise TimeNetConnectorError(f"{example.example_id}: {one} disagrees with {known}")
-    for version, tags in found.items():
-        columns = [one.source_tag for one in tags.values()]
-        if len(set(columns)) != len(columns):
-            raise TimeNetConnectorError(f"version {version}: two tags share one source column")
-    return found
+        These lists are for selection, scoring and auditing. Classification tasks do not select them
+        as input annotations.
+
+        Returns:
+            The annotations.
+        """
+        return [
+            Annotation(
+                "training_sample",
+                value=[one.example_id for one in self if one.train_use],
+                description=(
+                    "The example ids of the class-balanced training sample: every train attack example with a visible"
+                    " change, plus two normal examples from attack windows and two from normal windows for each."
+                ),
+            ),
+            Annotation(
+                "scored_windows",
+                value=sorted({one.window_id for one in self if one.scored}),
+                description="The window ids of the one window per attack, picked at random, that scoring counts.",
+            ),
+            Annotation(
+                "reacting_examples",
+                value=[one.example_id for one in self if one.reacting],
+                description=(
+                    "The example ids of normal boiler-loop examples whose series start or stop swinging when another"
+                    " loop of the same process is attacked. A mark, not a label."
+                ),
+            ),
+            Annotation(
+                "loop_uncertain_windows",
+                value=sorted({one.window_id for one in self if one.loop_uncertain}),
+                description="The window ids where the HAI manual names different loops in the scenario and points.",
+            ),
+        ]

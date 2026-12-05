@@ -3,6 +3,7 @@ yaml_schema_version: 1
 dataset_id: icsdataset/hai-loop-attacks
 dataset_version: 1.0.0
 name: HAI loop attacks
+source_url: https://huggingface.co/datasets/night-shift-data/hai-loop-attacks
 description: >-
   24,132 examples from the HAI security dataset: 4,022 windows of 300 seconds, each seen through
   the six control loops of the testbed and labelled attack or normal. Each example is a

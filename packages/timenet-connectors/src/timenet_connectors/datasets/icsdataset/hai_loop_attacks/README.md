@@ -8,7 +8,7 @@ has a localization task for the seconds in which the attack is flagged.
 ## Source
 
 The series come from the [`icsdataset/hai`](../hai/README.md) parent, which holds every HAI data
-file as published, with all columns, HAI's own attack flags and the units of the HAI manual. The
+file as published, with all columns, HAI's own attack flags and manual units where supported. The
 card declares it under `parents`, and the connector imports from it in `compose()`, as
 `physionet/ecg-qa-cot` does with `physionet/ptb-xl`. A build needs the parent release in the local
 registry. If it is missing, `timenet-build` fetches it from the remote registry or, by default,
@@ -24,8 +24,8 @@ repo. `sources.py` pins it by commit and SHA-256, in one place: `EXAMPLES_REPO`,
 The examples use 17 of HAI's 28 data files. For each of them the connector imports a copy of its
 parent record that holds only the series of the six loops: 21 to 23 signals per file, 379 in all.
 The signals keep their column name in that version, their `float64` values and the spec of the
-parent, which gives the quantity and the unit from the HAI manual. HAI's attack flags stay in the
-parent: no record of this dataset holds them.
+parent, which identifies the quantity and gives a unit where supported. HAI's attack flags stay
+in the parent.
 
 | Loop | Target | Measurement | Command |
 | --- | --- | --- | --- |
@@ -34,13 +34,16 @@ parent: no record of this dataset holds them.
 | Boiler flow (P1-FC) | `P1_B3005` (l/h) | `P1_FT03` (mmH2O) | `P1_FCV03D` (%) |
 | Boiler temperature (P1-TC) | `P1_B4022`, `P1_B4002` (°C) | `P1_TIT01` (°C) | `P1_FCV01D`, `P1_FCV02D` (%) |
 | Turbine speed (P2-SC) | `P2_AutoSD` (RPM) | `P2_SIT01` (RPM) | `P2_SCO` (no unit) |
-| Water level (P3-LC) | `P3_LH01`, `P3_LL01` (%) | `P3_LIT01` (%) | `P3_LCP01D`, `P3_LCV01D` (no unit) |
+| Water level (P3-LC) | `P3_LH01`, `P3_LL01` (%) | `P3_LIT01` (20.07 alias in %, later versions unit unset) | `P3_LCP01D`, `P3_LCV01D` (no unit) |
 
-These are the 22.04 names and the units the manual gives for them. "No unit" means the manual
-prints `-`. In the flow loop the target is a flow in l/h, but the measurement `P1_FT03` is a
+These are the 22.04 names. "No unit" means the manual prints `-`.
+In the flow loop the target is a flow in l/h, but the measurement `P1_FT03` is a
 differential pressure in mmH2O, so the two cannot be compared as numbers. `P1_FT03Z` is the same
 flow in l/h and is in the parent. The loop keeps `P1_FT03`: HAI's attack table names it in 17 flow
-attacks and `P1_FT03Z` in none, and no rule of the table compares two series as numbers.
+attacks and `P1_FT03Z` in none. In 21.03, 22.04 and 23.05, `P3_LIT01` appears to use a raw
+0–27,648 count scale, while the water-level targets remain in percent. The parent leaves the
+measurement unit unset in these releases. The water-level target and measurement are on different
+scales in 14 of the 17 records. The rationale rules look at changes within each series.
 
 Older and newer versions name some columns differently. Each signal's metadata gives its 22.04 name
 (`tag`), its loop, its role, and how its column was matched to the tag (`tag_matched_from`):
@@ -70,6 +73,13 @@ Older and newer versions name some columns differently. Each signal's metadata g
   the parent leaves their unit unset.
 - **`name`:** a guess from a similar name. The manual does not list `P3_LH` and `P3_LL`.
 
+The pinned boiler DCS graphs show an operator setpoint (`SP`) edge from `HMI` to each of blocks
+1002.7, 1002.8 and 1003.18. Block 1003.24 takes outputs from both 1003.18 and 1003.23, consistent
+with the `SUM_OUT` column name. This supports the roles of the four columns, while their matches
+to specific older tags still rely on the data and retain `tag_matched_from: data`.
+[`dcs_1002h.json`](https://github.com/icsdataset/hai/blob/2a814cebc9a66b06c9e5cd545e2d72e65d383737/graph/boiler/dcs_1002h.json),
+[`dcs_1003h.json`](https://github.com/icsdataset/hai/blob/2a814cebc9a66b06c9e5cd545e2d72e65d383737/graph/boiler/dcs_1003h.json).
+
 `P2_AutoSD` is left out of 20.07 and 21.03: the manual confirms `P2_SD01` as its 20.07 name, but it
 is constant in each file, and 21.03 `P2_ASD` is 0 in every row. 20.07 has no speed-controller
 output. So a loop has one to five series.
@@ -83,8 +93,8 @@ The table comes from a separate pipeline, Night Shift
 ([vid-t/night-shift](https://github.com/vid-t/night-shift)). It reads the attack tables of the HAI
 manual, checks them against the flags in the data files, maps every version's column names to the
 22.04 names, draws the windows with fixed seeds and writes the rationales by rule.
-`uv run hai-build --table v2`, then `uv run hai-export --table v2`, writes this table again, byte
-for byte. The export then audits the table against the raw files and fails if a check fails: the
+`uv run hai-build --table v2`, then `uv run hai-export --table v2`, reproduces the v2 export for
+the chosen producer revision. The export then audits the table against the raw files: the
 17 file hashes, one-second steps, every label and run against HAI's flags, every run sitting
 exactly on its flag inside its window, and every normal window at least 600 s from any flagged
 second. It also checks every attack against the pipeline's attack table: one flag run that starts
@@ -131,10 +141,11 @@ metadata says `cut_at_window_end: true`. The task derives from its classificatio
 
 ### Rationales
 
-Each classification task, except the 102 below, carries a rationale of one to five sentences,
-written by rules, that ends with `Answer: attack` or `Answer: normal`. It is a rationale, not a
-separate `AnswerTask`, because it explains the label rather than answering a different question. The
-texts were read against the charts for 24 examples only.
+Each classification task, except the 102 below, carries a rule-written explanation. The CSV
+appends `Answer: attack` or `Answer: normal`. The connector checks that suffix against the label
+and strips it from the TimeF rationale so the prompt renderer can append the target once. Signal
+captions use the same channel names as the explanation and are attached to their signals by tag.
+The rationale texts were read against charts for 24 examples.
 
 The rationale reads each series with two rules: in an attack example, the 60 seconds before the
 first flagged second against the seconds after it; in a normal example, the first half of the window
@@ -148,32 +159,34 @@ against the second half.
   That holds for every loop except boiler temperature (P1-TC), whose texts never use the swing
   words.
 
-The second in "Change starts near second N", which ends every attack rationale, is the first
-flagged second. It comes from HAI's flag, not from the series.
+The currently pinned table includes "Change starts near second N" in visible attack explanations,
+with N taken from HAI's flag. The regenerated v2 table drops that sentence and keeps the
+rule-written series observations. The pin will change once the regenerated table has an
+immutable Hub revision.
 
 102 attack examples show neither a level shift nor a swing change in any series
-(`no_visible_change`). They have no rationale: a text could only name a second that the series do
-not show.
+(`no_visible_change`). They have no rationale.
 
 ### Metadata
 
-The classification task's metadata names the example and its series: `example_id`, `window_id`,
-`version`, `file`, `loop`, `tags`, `source_tags`, `roles` and `tag_matched_from`. It holds nothing
-that depends on the label.
+Classification task metadata holds `example_id`, `window_id` and `loop`. Version and file are
+on the input record. The scoped signals give the source column in their names and carry the
+canonical tag, role and match provenance in their metadata. The task selects only the scoped
+signals' caption annotations for prompt input.
 
 The localization task's metadata holds the attack: `attack_ids`, `attack_start_s` and
 `attack_end_s` (the first and last flagged second, counted from the window start), `attack_runs`,
 `cut_at_window_end`, `window_kind`, `anchor`, `scored`, `loop_uncertain` (the manual names one loop
 in the scenario and another in the points) and `no_visible_change`.
 
-Three flags of the evaluation protocol also apply to normal examples, and each correlates with the
-label, so no task carries them. The dataset lists them instead, as annotations:
+The dataset holds four annotations for selecting, scoring and auditing examples.
 
 | Annotation | Lists | Use |
 | --- | --- | --- |
 | `training_sample` | the 3,850 example ids of the training sample | Train on these: the full train split is 96% normal |
 | `scored_windows` | the 181 window ids, one per attack, picked at random | Score per attack on these windows only |
 | `reacting_examples` | the 323 example ids of normal boiler-loop examples whose series start or stop swinging when another loop of the same process is attacked | Count on their own line, neither for nor against the model |
+| `loop_uncertain_windows` | the 24 distinct 22.04 window ids where the manual's scenario and points name different loops | Find all 144 examples with uncertain loop attribution, including 108 labelled normal |
 
 The lists depend on the label: every reacting example is normal, and every scored window is an
 attack window. Use them to select and score examples, and never show them to a model.
@@ -216,7 +229,7 @@ Validation holds only 15 attacks. 20.07 and 23.05 have no validation file.
 - Reacting examples are judged on the whole attack, so a loop can be marked for a swing that begins
   well after the attack starts.
 - 22.04 A301, A304, A305 and A306 name one loop in the scenario and another in the points. They keep
-  the scenario's loop and are marked `loop_uncertain`.
+  the scenario's loop. The `loop_uncertain_windows` annotation covers every view of those windows.
 - Some points that do not fit their scenario are kept as printed, for example 22.04 A303 and 20.07
   A211 to A213 (`P3_SP02`, not a 20.07 column). The loop label is not affected.
 - 20.07 attack durations come from the attack flags: the manual's 20.07 durations disagree with the

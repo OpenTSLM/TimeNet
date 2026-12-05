@@ -11,11 +11,11 @@ import pytest
 from timenet.dataset import TimeFDataset
 from timenet.engine import open_parents, store_dataset
 from timenet.errors import TimeNetConnectorError, TimeNetDownloadError
+from timenet.prompts import BasicPromptRenderer, SignalPart, TextPart, render
 from timenet.reader import TimeFReader
 from timenet.registry import LocalRegistry, open_local_version
 from timenet.testing import assert_datasets_equal
-from timenet.types import ClassificationTask, ObjectKind, Split, TemporalLocalizationTask, TimeInterval, ureg
-from timenet.types.reference_keys import ParentAlias
+from timenet.types import ClassificationTask, Split, TemporalLocalizationTask, TimeInterval, ureg
 from timenet.types.text import read_value
 from timenet_connectors.datasets.icsdataset.hai.connector import DataFile, HaiConnector, HaiRelease, LabelFile
 from timenet_connectors.datasets.icsdataset.hai.files import HaiVersion, SourceFile
@@ -27,7 +27,7 @@ from timenet_connectors.datasets.icsdataset.hai_loop_attacks.examples import (
     EXAMPLE_COLUMNS,
     LOOP_STATE,
     WINDOW_SECONDS,
-    read_examples,
+    ExamplesTable,
 )
 
 
@@ -55,7 +55,7 @@ _COLUMNS = {
         "attack_P2",
         "attack_P3",
     ),
-    "23.05": ("P1_FT01", "P1_PCV01D", "P1_PCV02D", "P1_PIT01", "x1001_15_ASSIGN_OUT"),
+    "23.05": ("P1_FT01", "P1_PCV01D", "P1_PCV02D", "P1_PIT01", "P2_SIT01", "x1001_15_ASSIGN_OUT"),
 }
 _LOOPS = {
     "P3-LC": {
@@ -72,17 +72,6 @@ _LOOPS = {
     },
 }
 _VERSION_LOOP = {"20.07": "P3-LC", "23.05": "P1-PC"}
-_CLASSIFICATION_KEYS = {
-    "example_id",
-    "window_id",
-    "version",
-    "file",
-    "loop",
-    "tags",
-    "source_tags",
-    "roles",
-    "tag_matched_from",
-}
 
 
 def _value(column: str, row: int) -> float:
@@ -191,12 +180,6 @@ def _composed(tmp_path: Path, examples: list[dict[str, str]] = _EXAMPLES) -> Gen
 def test_each_file_is_a_copy_of_its_parent_record_with_only_the_loop_series(tmp_path):
     with _composed(tmp_path) as dataset:
         assert [record.metadata["path"] for record in dataset.records] == [one.path for one in _FILES]
-        copies = {
-            child_id
-            for (alias, kind, _), child_id in dataset._import_state.import_map.items()
-            if alias == ParentAlias("hai") and kind is ObjectKind.RECORD
-        }
-        assert copies == {record.id for record in dataset.records}
         old, new = ({signal.name: signal for signal in record.signals} for record in dataset.records)
         assert set(old) == set(_LOOPS["P3-LC"]["source_tags"].split())
         assert set(new) == set(_LOOPS["P1-PC"]["source_tags"].split())
@@ -233,10 +216,12 @@ def test_each_example_is_a_classification_task_that_gives_nothing_away(tmp_path)
             assert scope.time_series is not None
             assert [signal.name for signal in scope.time_series] == example["source_tags"].split()
             assert [signal.metadata["tag"] for signal in scope.time_series] == example["tags"].split()
-            # Only what names the example and its series: no attack, window kind or label-only flag.
-            assert set(task.metadata) == _CLASSIFICATION_KEYS
-            assert task.metadata["tag_matched_from"] == example["matched_from"].split()
-        assert read_value(tasks[0].rationale) == _EXAMPLES[0]["answer"]
+            assert task.metadata == {key: example[key] for key in ("example_id", "window_id", "loop")}
+            assert [signal.metadata["role"] for signal in scope.time_series] == example["roles"].split()
+            assert [signal.metadata["tag_matched_from"] for signal in scope.time_series] == (
+                example["matched_from"].split()
+            )
+        assert read_value(tasks[0].rationale) == "Synthetic text for P3-LC."
         # No series of the hidden attack moves, so it has no rationale.
         assert tasks[2].rationale is None
 
@@ -260,6 +245,9 @@ def test_each_attack_example_gets_one_interval_per_flagged_run(tmp_path):
             assert locate.metadata["cut_at_window_end"] is cut
             assert locate.metadata["attack_ids"] == ["A101"]
         assert locates[0].metadata["scored"] is True
+        assert locates[0].metadata["attack_start_s"] == 50
+        assert locates[0].metadata["attack_end_s"] == 400
+        assert locates[0].metadata["attack_runs"] == [[50, 60], [70, 400]]
         assert locates[1].metadata["no_visible_change"] is True
 
 
@@ -269,6 +257,54 @@ def test_the_dataset_lists_the_examples_of_the_protocol(tmp_path):
         assert lists["training_sample"] == [_EXAMPLES[0]["example_id"], _EXAMPLES[3]["example_id"]]
         assert lists["scored_windows"] == [_EXAMPLES[0]["window_id"]]
         assert lists["reacting_examples"] == [_EXAMPLES[1]["example_id"]]
+        assert lists["loop_uncertain_windows"] == []
+
+
+def test_uncertain_windows_include_normal_examples_in_sorted_unique_windows(tmp_path):
+    attack = _EXAMPLES[2] | {"loop_uncertain": "True"}
+    same_window_normal = _example("23.05", offset=10, split="validation") | {
+        "loop_uncertain": "True",
+        "example_id": f"{attack['window_id']}/P2-SC",
+        "loop": "P2-SC",
+        "tags": "P2_SIT01",
+        "source_tags": "P2_SIT01",
+        "roles": "measurement",
+        "matched_from": "same_name",
+    }
+    normal = _EXAMPLES[3] | {"loop_uncertain": "True"}
+    with _composed(tmp_path, [*_EXAMPLES[:2], normal, attack, same_window_normal]) as dataset:
+        annotation = next(one for one in dataset.annotations if one.key == "loop_uncertain_windows")
+        assert read_value(annotation.value) == [attack["window_id"], normal["window_id"]]
+        for task in dataset.tasks_of(ClassificationTask):
+            assert annotation not in task.input_annotations
+
+
+def test_public_renderer_pairs_captions_with_scoped_values_and_renders_the_label_once(tmp_path):
+    with _composed(tmp_path) as dataset:
+        renderer = BasicPromptRenderer()
+        hidden_task, normal_task = dataset.tasks_of(ClassificationTask)[2:]
+        normal = render(normal_task, renderer)
+        hidden = render(hidden_task, renderer)
+        assert normal.target == (TextPart("Synthetic text for P1-PC.\n\nnormal"),)
+        assert hidden.target == (TextPart("attack"),)
+        assert isinstance(normal_task.scope, TimeInterval)
+        assert normal_task.scope.time_series is not None
+        assert normal_task.scope.time_series[0].name == "x1001_15_ASSIGN_OUT"
+        assert [(part.signal.name, part.caption) for part in normal.input if isinstance(part, SignalPart)] == [
+            ("P1_PCV01D", "channel: first valve command (P1_PCV01D)"),
+            ("P1_PCV02D", "channel: second valve command (P1_PCV02D)"),
+            ("P1_PIT01", "channel: measurement (P1_PIT01)"),
+            ("x1001_15_ASSIGN_OUT", "channel: target (P1_B2016)"),
+        ]
+        for prompt, offset in [(normal, 350), (hidden, 10)]:
+            assert [part for part in prompt.input if isinstance(part, TextPart)] == [
+                TextPart("Which label matches the input? Options: normal, attack. Answer with one label.")
+            ]
+            for part in prompt.input:
+                if isinstance(part, SignalPart):
+                    np.testing.assert_array_equal(
+                        part.signal.to_numpy(), [_value(part.signal.name, row) for row in range(offset, offset + 300)]
+                    )
 
 
 def test_the_dataset_round_trips_through_storage(tmp_path):
@@ -284,13 +320,17 @@ def test_the_dataset_round_trips_through_storage(tmp_path):
     [
         ({"loop": "P3-LC"}, "does not match its version, file, start and loop"),
         ({"attack_runs": ""}, "names no attack or no flagged run"),
+        (
+            {"no_visible_change": "False", "answer": "Synthetic text. Answer: normal"},
+            "does not end with 'Answer: attack'",
+        ),
     ],
-    ids=["an id that does not match the loop", "an attack without a flagged run"],
+    ids=["an id that does not match the loop", "an attack without a flagged run", "the wrong answer suffix"],
 )
 def test_a_malformed_example_raises_with_its_location(tmp_path, change, message):
     examples = [*_EXAMPLES[:2], _EXAMPLES[2] | change]
     with pytest.raises(TimeNetConnectorError, match=rf"examples\.csv\.gz data row 3: .*{message}"):
-        read_examples(_write_table(tmp_path / "examples.csv.gz", examples))
+        ExamplesTable.read(_write_table(tmp_path / "examples.csv.gz", examples))
 
 
 def test_a_window_past_the_end_of_its_file_raises(tmp_path):

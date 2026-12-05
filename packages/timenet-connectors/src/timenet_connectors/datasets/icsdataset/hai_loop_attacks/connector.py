@@ -11,7 +11,7 @@ The table derives from HAI, so it is licensed CC BY-SA 4.0 like HAI and is not p
 package.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 import hashlib
 from pathlib import Path
 
@@ -25,10 +25,9 @@ from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
 from timenet_connectors.datasets.icsdataset.hai.files import FileKey, HaiVersion
 from timenet_connectors.datasets.icsdataset.hai_loop_attacks.examples import (
     Example,
+    ExamplesTable,
     FileRecord,
     SeriesTag,
-    read_examples,
-    series_by_version,
 )
 from timenet_connectors.datasets.icsdataset.hai_loop_attacks.sources import (
     EXAMPLES_FILENAME,
@@ -65,8 +64,7 @@ class FileRecords:
         cls,
         dataset: TimeFDataset,
         parent: TimeFReader,
-        series: Mapping[HaiVersion, Mapping[str, SeriesTag]],
-        files: Iterable[FileKey],
+        table: ExamplesTable,
     ) -> "FileRecords":
         """Import the series of each file from the parent, each file as a copy of its record.
 
@@ -77,8 +75,7 @@ class FileRecords:
         Args:
             dataset: The dataset that imports.
             parent: The opened ``icsdataset/hai`` parent.
-            series: The series of each version, by 22.04 tag.
-            files: The files that hold examples.
+            table: The examples table that names the files and their channels.
 
         Returns:
             The imported records.
@@ -87,7 +84,6 @@ class FileRecords:
             TimeNetConnectorError: If the parent has no record of a file, or the record has no column
                 that a series needs.
         """
-        wanted = set(files)
         found: dict[FileKey, Record] = {}
         for record in parent.iter_records(with_annotations=False):
             try:
@@ -95,29 +91,31 @@ class FileRecords:
             except ValueError:
                 continue
             key = FileKey(version, str(record.metadata.get("file")))
-            if key in wanted:
+            if key in table.files:
                 found[key] = record
-        missing = sorted(f"{key.version}/{key.stem}" for key in wanted - found.keys())
+        missing = sorted(f"{key.version}/{key.stem}" for key in table.files - found.keys())
         if missing:
             raise TimeNetConnectorError(f"the HAI parent has no record of the files {missing}")
         chosen: dict[int, tuple[FileKey, SeriesTag]] = {}
         for key, record in sorted(found.items(), key=lambda item: (item[0].version, item[0].stem)):
             by_name = {signal.name: signal.id for signal in record.signals}
-            for one in series[key.version].values():
+            for one in table.series_for(key.version):
                 if one.source_tag not in by_name:
                     raise TimeNetConnectorError(f"hai-{key.version}/{key.stem} has no column {one.source_tag!r}")
                 chosen[by_name[one.source_tag]] = (key, one)
         imported = dataset.import_from(parent, alias=HAI, signals=list(chosen))
         signals: dict[FileKey, dict[str, Signal]] = {}
+        captions: dict[FileKey, dict[str, Annotation]] = {}
         for parent_id, (key, one) in chosen.items():
             signal = imported.signals[parent_id]
             # The copy is this dataset's own object, so its metadata can change without the parent's.
             signal.metadata.update(one.signal_metadata())
             signals.setdefault(key, {})[one.tag] = signal
+            captions.setdefault(key, {})[one.tag] = signal.annotate(one.caption())
         records: dict[FileKey, FileRecord] = {}
         for record in dataset.records:
             key = FileKey(HaiVersion(record.metadata["version"]), str(record.metadata["file"]))
-            records[key] = FileRecord(record=record, signals=signals[key])
+            records[key] = FileRecord(record=record, signals=signals[key], captions=captions[key])
         return cls(records)
 
     def of_example(self, example: Example) -> FileRecord:
@@ -133,40 +131,6 @@ class FileRecords:
         if found is None:
             raise TimeNetConnectorError(f"{example.example_id}: no record holds the file {example.file!r}")
         return found
-
-
-def selection_annotations(examples: list[Example]) -> list[Annotation]:
-    """Return the dataset annotations that name the examples of the evaluation protocol.
-
-    Each of these flags depends on the label, so no task carries it. The dataset lists the examples
-    instead.
-
-    Returns:
-        The annotations.
-    """
-    return [
-        Annotation(
-            "training_sample",
-            value=[one.example_id for one in examples if one.train_use],
-            description=(
-                "The example ids of the class-balanced training sample: every train attack example with a visible"
-                " change, plus two normal examples from attack windows and two from normal windows for each."
-            ),
-        ),
-        Annotation(
-            "scored_windows",
-            value=sorted({one.window_id for one in examples if one.scored}),
-            description="The window ids of the one window per attack, picked at random, that scoring counts.",
-        ),
-        Annotation(
-            "reacting_examples",
-            value=[one.example_id for one in examples if one.reacting],
-            description=(
-                "The example ids of normal boiler-loop examples whose series start or stop swinging when another"
-                " loop of the same process is attacked. A mark, not a label."
-            ),
-        ),
-    ]
 
 
 class HaiLoopAttacksConnector(
@@ -200,13 +164,11 @@ class HaiLoopAttacksConnector(
         Returns:
             The populated dataset.
         """
-        examples = read_examples(files["examples"])
-        dataset = TimeFDataset(metadata=self.metadata(), annotations=selection_annotations(examples))
-        records = FileRecords.import_from(
-            dataset, context.parents[HAI], series_by_version(examples), {one.key for one in examples}
-        )
+        table = ExamplesTable.read(files["examples"])
+        dataset = TimeFDataset(metadata=self.metadata(), annotations=table.selection_annotations())
+        records = FileRecords.import_from(dataset, context.parents[HAI], table)
         tasks: list[Task] = []
-        for example in examples:
+        for example in table:
             file_record = records.of_example(example)
             classify = example.create_classification_task(file_record)
             tasks.append(classify)
