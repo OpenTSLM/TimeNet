@@ -1,7 +1,8 @@
 """Check the prompt fixture and the prompt snapshots of each connector that lists snapshot tasks.
 
-Run ``pytest --update-prompt-snapshots`` to rewrite the snapshots from the fixtures. After a new
-``dataset_version``, run ``timenet-build prompt-snapshots CONNECTOR_DIR`` to freeze the tasks again.
+Run ``pytest --update-prompt-snapshots`` or ``timenet-build prompt-snapshots CONNECTOR_DIR`` to
+rewrite the snapshots from the fixtures. After a new ``dataset_version``, add ``--refresh-fixture`` to
+the command to freeze the tasks again.
 """
 
 from pathlib import Path
@@ -29,7 +30,7 @@ def test_fixture_matches_the_card_version(connector: SnapshotConnector):
     assert fixture_version == connector.card().dataset_version, (
         f"the prompt fixture of {connector.name} comes from {fixture_version}, but the card is at "
         f"{connector.card().dataset_version}; build the new version and run "
-        f"`timenet-build prompt-snapshots {connector.directory}`"
+        f"`timenet-build prompt-snapshots {connector.directory} --refresh-fixture`"
     )
 
 
@@ -44,13 +45,16 @@ def test_fixture_holds_exactly_the_listed_tasks(connector: SnapshotConnector):
 @each_connector
 def test_prompt_snapshots(connector: SnapshotConnector, update_prompt_snapshots: bool):
     task_ids = connector.task_ids()
+    plot_format = connector.plot_format()
     with connector.open_fixture() as reader:
         label = f"{reader.metadata.dataset_id}@{reader.metadata.dataset_version}"
         tasks = reader.get_many(Task, task_ids, load=LoadPlan.ALL_EAGER)
         for key, renderer in SNAPSHOT_RENDERERS.items():
             for task_id, task in zip(task_ids, tasks, strict=True):
                 directory = connector.tests / SNAPSHOTS_DIR / key / str(task_id)
-                assert_prompt_snapshot(task, renderer, directory, update=update_prompt_snapshots, dataset=label)
+                assert_prompt_snapshot(
+                    task, renderer, directory, update=update_prompt_snapshots, dataset=label, plot_format=plot_format
+                )
 
     snapshots = connector.tests / SNAPSHOTS_DIR
     expected = {f"{key}/{task_id}" for key in SNAPSHOT_RENDERERS for task_id in task_ids}
