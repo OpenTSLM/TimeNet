@@ -22,9 +22,9 @@ from timenet.reader import TimeFReader
 from timenet.types import Annotation, Task
 from timenet.types.reference_keys import ParentAlias
 from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
+from timenet_connectors.datasets.icsdataset.hai.files import FileKey, HaiVersion
 from timenet_connectors.datasets.icsdataset.hai_loop_attacks.examples import (
     Example,
-    FileKey,
     FileRecord,
     SeriesTag,
     read_examples,
@@ -65,7 +65,7 @@ class FileRecords:
         cls,
         dataset: TimeFDataset,
         parent: TimeFReader,
-        series: Mapping[str, Mapping[str, SeriesTag]],
+        series: Mapping[HaiVersion, Mapping[str, SeriesTag]],
         files: Iterable[FileKey],
     ) -> "FileRecords":
         """Import the series of each file from the parent, each file as a copy of its record.
@@ -90,7 +90,11 @@ class FileRecords:
         wanted = set(files)
         found: dict[FileKey, Record] = {}
         for record in parent.iter_records(with_annotations=False):
-            key = FileKey(str(record.metadata.get("version")), str(record.metadata.get("file")))
+            try:
+                version = HaiVersion(record.metadata.get("version"))
+            except ValueError:
+                continue
+            key = FileKey(version, str(record.metadata.get("file")))
             if key in wanted:
                 found[key] = record
         missing = sorted(f"{key.version}/{key.stem}" for key in wanted - found.keys())
@@ -112,7 +116,7 @@ class FileRecords:
             signals.setdefault(key, {})[one.tag] = signal
         records: dict[FileKey, FileRecord] = {}
         for record in dataset.records:
-            key = FileKey(str(record.metadata["version"]), str(record.metadata["file"]))
+            key = FileKey(HaiVersion(record.metadata["version"]), str(record.metadata["file"]))
             records[key] = FileRecord(record=record, signals=signals[key])
         return cls(records)
 

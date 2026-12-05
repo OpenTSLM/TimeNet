@@ -18,7 +18,7 @@ from timenet.types import ClassificationTask, ObjectKind, Split, TemporalLocaliz
 from timenet.types.reference_keys import ParentAlias
 from timenet.types.text import read_value
 from timenet_connectors.datasets.icsdataset.hai.connector import DataFile, HaiConnector, HaiRelease, LabelFile
-from timenet_connectors.datasets.icsdataset.hai.files import SourceFile
+from timenet_connectors.datasets.icsdataset.hai.files import HaiVersion, SourceFile
 from timenet_connectors.datasets.icsdataset.hai_loop_attacks.connector import (
     HaiLoopAttacksConnector,
     check_examples_table,
@@ -38,7 +38,10 @@ _START = {"20.07": datetime(2019, 10, 29, 11, 0, 0), "23.05": datetime(2022, 8, 
 # P3_LH, P3_LL and P3_LT01, which are P3_LH01, P3_LL01 and P3_LIT01 in 22.04. 23.05 names the boiler
 # pressure target x1001_15_ASSIGN_OUT, which is P1_B2016 in 22.04. Each file has a column that no loop
 # uses, so the tests see that the child imports only the loop series.
-_FILES = (SourceFile("20.07", "test1.csv.gz", "0" * 64), SourceFile("23.05", "hai-test1.csv", "0" * 64))
+_FILES = (
+    SourceFile(HaiVersion.V20_07, "test1.csv.gz", "0" * 64),
+    SourceFile(HaiVersion.V23_05, "hai-test1.csv", "0" * 64),
+)
 _COLUMNS = {
     "20.07": (
         "P1_FT01",
@@ -111,8 +114,8 @@ def _write_parent_files(directory: Path) -> HaiRelease:
     labels = directory / "hai-23.05" / "label-test1.csv"
     stamps = (f"{_START['23.05'] + timedelta(seconds=row):%Y-%m-%d %H:%M:%S},0" for row in range(_N_ROWS))
     labels.write_text("\r\n".join(["timestamp,label", *stamps]) + "\r\n", encoding="utf-8", newline="")
-    label = LabelFile(SourceFile("23.05", "label-test1.csv", "0" * 64), labels)
-    return HaiRelease(files=tuple(files), labels={"hai-test1": label})
+    label = LabelFile(SourceFile(HaiVersion.V23_05, "label-test1.csv", "0" * 64), labels)
+    return HaiRelease(files=tuple(files), labels={_FILES[1].key: label})
 
 
 def _example(  # ruff: ignore[too-many-arguments] - one argument per table column the tests vary

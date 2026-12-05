@@ -35,7 +35,7 @@ from timenet.dataset import Record, Signal, Source, TimeFDataset
 from timenet.dataset.axis import RegularAxis
 from timenet.errors import TimeNetConnectorError
 from timenet.json import JsonMapping
-from timenet_connectors.datasets.icsdataset.hai.files import DATA_FILES, LABEL_FILES, SourceFile
+from timenet_connectors.datasets.icsdataset.hai.files import DATA_FILES, LABEL_FILES, FileKey, SourceFile
 from timenet_connectors.datasets.icsdataset.hai.points import ATTACK_FLAG, manual_point, spec_of
 from timenet_connectors.download import Artifact, download_files
 
@@ -273,7 +273,7 @@ def create_record(
         metadata: JsonMapping = {"manual_point": None if point is None else point.name}
         signals.append(
             Signal.from_loader(
-                spec=spec_of(name),
+                spec=spec_of(name, data_file.source.version),
                 time_axis=EVERY_SECOND,
                 name=name,
                 loader=lazy(name),
@@ -297,11 +297,11 @@ def create_record(
     if flags:
         sources.append(Source(name=FLAGS_SOURCE, signals=flags))
     record_metadata: JsonMapping = {
-        "version": data_file.source.version,
+        "version": data_file.source.version.value,
         "file": data_file.source.stem,
         "path": where,
         # HAI prints local wall-clock times and states no time zone, so the record keeps the text.
-        "start_time": timeline.first.strftime(TIME_FORMAT),
+        "start_time_local": timeline.first.strftime(TIME_FORMAT),
         "n_seconds": n_rows,
     }
     if label_file is not None:
@@ -311,10 +311,10 @@ def create_record(
 
 @dataclass(frozen=True)
 class HaiRelease:
-    """The downloaded data files, and the label files by the stem of the data file they label."""
+    """The downloaded data files and the labels keyed by the data file they label."""
 
     files: tuple[DataFile, ...]
-    labels: Mapping[str, LabelFile]
+    labels: Mapping[FileKey, LabelFile]
 
 
 class HaiConnector(BaseConnector[HaiRelease]):
@@ -336,7 +336,7 @@ class HaiConnector(BaseConnector[HaiRelease]):
             Artifact(one.url, cache_dir / one.path, sha256=one.sha256) for one in DATA_FILES
         )
         labels = {
-            stem: LabelFile(source, path) for (stem, source), path in zip(LABEL_FILES.items(), label_paths, strict=True)
+            key: LabelFile(source, path) for (key, source), path in zip(LABEL_FILES.items(), label_paths, strict=True)
         }
         files = tuple(DataFile(one, path) for one, path in zip(DATA_FILES, data_paths, strict=True))
         return HaiRelease(files=files, labels=labels)
@@ -356,14 +356,14 @@ class HaiConnector(BaseConnector[HaiRelease]):
         """
         dataset = TimeFDataset(metadata=self.metadata())
         reader = _ColumnReader()
-        stems = {(one.source.version, one.source.stem) for one in release.files}
-        if len(stems) != len(release.files):
+        keys = {one.source.key for one in release.files}
+        if len(keys) != len(release.files):
             raise TimeNetConnectorError("a data file appears twice in the release")
-        unknown = sorted(stem for stem in release.labels if (release.labels[stem].source.version, stem) not in stems)
+        unknown = sorted(f"hai-{key.version}/{key.stem}" for key in release.labels.keys() - keys)
         if unknown:
             raise TimeNetConnectorError(f"label files name no data file of the release: {unknown}")
         for data_file in release.files:
-            label_file = release.labels.get(data_file.source.stem) if data_file.source.version == "23.05" else None
+            label_file = release.labels.get(data_file.source.key)
             dataset.add_record(create_record(data_file, Timeline.read(data_file), reader, label_file))
         return dataset
 

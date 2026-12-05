@@ -1,7 +1,8 @@
 # HAI
 
 This connector holds the HAI security dataset as published: every data file of versions 20.07,
-21.03, 22.04 and 23.05, with all columns, HAI's own attack labels and the units of the HAI manual.
+21.03, 22.04 and 23.05, with all columns, HAI's own attack labels and units where supported by the
+HAI manual and recorded values.
 It adds no task. Child datasets, such as `icsdataset/hai-loop-attacks`, add tasks on top of it.
 
 ## Source
@@ -31,8 +32,8 @@ separate dataset of the boiler's DCS), the 22.04 `summary` folder and the 23.05 
 
 Each of the 28 data files is one record on a one-second axis. Its metadata holds the version, the
 file, its path, its first time and its length in seconds. HAI prints local wall-clock times without
-a time zone, so the record keeps the first time as text. The connector checks that every file steps
-one second per row and fails on a gap.
+a time zone, so the record keeps the first time as text in `start_time_local`. The connector checks
+that every file steps one second per row and fails on a gap.
 
 A record has two sources:
 
@@ -51,11 +52,10 @@ otherwise.
 
 The spec of each data point comes from the "HAI data points" table of
 `hai_dataset_technical_details.pdf` (pages 12 to 15, at the pinned commit), copied into
-`points.py`. The spec names the quantity in the manual's words, for example
-`Heat-exchanger outlet pressure` in `bar` for `P1_PIT01`, and carries the manual's unit. Two
-points that the manual describes in the same words and units share a spec: `P1_FT01` and
-`P1_FT03`, and `P2_VTR03` and `P2_VTR04`. The manual's wording is kept, typos included
-(`PCV2`, and `P2_VTR04` described as the limit of `P2_VIBTR03`).
+`points.py`. The ID uses the canonical point tag, for example `hai_p1_pit01` for `P1_PIT01`.
+The display name and unit come from the manual, such as `Heat-exchanger outlet pressure` in
+`bar` for that point. Points with identical descriptions, such as `P1_FT01` and `P1_FT03`,
+have distinct IDs.
 
 | Manual | Unit |
 | --- | --- |
@@ -76,10 +76,10 @@ The unit stays unset where the manual gives none:
   unit, and says that block 1001.15 duplicates `P1_B2016`. So `x1001_15_ASSIGN_OUT` gets the spec
   of `P1_B2016` (bar), and the other six get a spec of their own without a unit.
 
-The manual names some points under an older name in brackets. Those columns get the spec of the
-point: 20.07 `P2_Auto`, `P2_SD01`, `P2_Emgy`, `P2_On` and `P3_LT01`, and 20.07 and 21.03
-`P2_VYT02`, `P2_VXT02`, `P2_VYT03` and `P2_VXT03`. The files spell `P2_AutoGo` as `P2_AutoGO`.
-Each signal's metadata names its point of the manual (`manual_point`), or `null`.
+The manual names some points under an older name in brackets. Those columns resolve to the
+canonical point: 20.07 `P2_Auto`, `P2_SD01`, `P2_Emgy`, `P2_On` and `P3_LT01`, and 20.07 and
+21.03 `P2_VYT02`, `P2_VXT02`, `P2_VYT03` and `P2_VXT03`. The files spell `P2_AutoGo` as
+`P2_AutoGO`. Each signal's metadata names its point of the manual (`manual_point`), or `null`.
 
 ## Size
 
@@ -92,5 +92,11 @@ about 350 MB. Values stay in `float64`, exact to the source text.
   (2020-07-13 00:00:00 to 12:00:00, 43,201 rows with the same values in every column). Both files
   are records here, so these hours are stored twice.
 - `hai-20.07/train2.csv.gz` holds 776 flagged seconds, although its name says training.
-- Points that share a name across versions are taken to be the same point, as the manual's table
-  does.
+- `P3_LT01` in 20.07 records values from about 10 to 94.5 and keeps the manual's percent unit
+  under `hai_p3_lit01`. In 21.03, 22.04 and 23.05, `P3_LIT01` records values in the thousands,
+  inconsistent with percent. These three versions use `hai_p3_lit01_unknown_unit`, with the unit
+  unset.
+- `P1_PIT01_HH` in 23.05 records 524,320, inconsistent with the manual's bar unit. It uses
+  `hai_p1_pit01_hh_unknown_unit`, with the unit unset.
+
+The connector preserves the recorded values in each of these cases.

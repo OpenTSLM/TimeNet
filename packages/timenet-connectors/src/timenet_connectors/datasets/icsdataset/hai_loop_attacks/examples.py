@@ -27,6 +27,8 @@ from timenet.types import (
     TemporalLocalizationTask,
     TimeInterval,
 )
+from timenet_connectors.datasets.icsdataset.hai.connector import TIME_FORMAT
+from timenet_connectors.datasets.icsdataset.hai.files import FileKey, HaiVersion
 
 
 EXAMPLE_COLUMNS = (
@@ -57,8 +59,6 @@ EXAMPLE_COLUMNS = (
 )
 WINDOW_SECONDS = 300
 """Every example covers 300 rows, one per second."""
-VERSIONS = ("20.07", "21.03", "22.04", "23.05")
-TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 
 class LoopState(StrEnum):
@@ -109,14 +109,6 @@ LOOP_STATE = LabelSet(
     ],
     annotations=[Annotation("name", value="hai_loop_state")],
 )
-
-
-@dataclass(frozen=True)
-class FileKey:
-    """One HAI data file: its version and its file name without extensions."""
-
-    version: str
-    stem: str
 
 
 @dataclass(frozen=True)
@@ -203,7 +195,7 @@ class FileRecord:
             TimeNetConnectorError: If the window does not lie inside the file.
         """
         metadata = self.record.metadata
-        first = datetime.strptime(str(metadata["start_time"]), TIME_FORMAT)
+        first = datetime.strptime(str(metadata["start_time_local"]), TIME_FORMAT)
         n_seconds = metadata["n_seconds"]
         offset = int((example.start - first).total_seconds())
         if not isinstance(n_seconds, int) or offset < 0 or offset + WINDOW_SECONDS > n_seconds:
@@ -319,7 +311,7 @@ class Example:
 
     example_id: str
     window_id: str
-    version: str
+    version: HaiVersion
     file: str
     split: Split
     window_kind: str
@@ -354,9 +346,12 @@ class Example:
             TimeNetConnectorError: If a cell does not hold what the table promises, or two cells
                 disagree.
         """
-        version = row["version"]
-        if version not in VERSIONS:
-            raise TimeNetConnectorError(f"version {version!r} is not one of {VERSIONS}")
+        try:
+            version = HaiVersion(row["version"])
+        except ValueError as exc:
+            raise TimeNetConnectorError(
+                f"version {row['version']!r} is not one of {tuple(one.value for one in HaiVersion)}"
+            ) from exc
         try:
             label = LoopState(row["label"])
         except ValueError as exc:
@@ -422,7 +417,7 @@ class Example:
         return {
             "example_id": self.example_id,
             "window_id": self.window_id,
-            "version": self.version,
+            "version": self.version.value,
             "file": self.file,
             "loop": self.loop,
             "tags": [one.tag for one in self.series],
@@ -536,7 +531,7 @@ def read_examples(path: Path) -> list[Example]:
     return examples
 
 
-def series_by_version(examples: Iterable[Example]) -> dict[str, dict[str, SeriesTag]]:
+def series_by_version(examples: Iterable[Example]) -> dict[HaiVersion, dict[str, SeriesTag]]:
     """Collect the series each version uses, in the order the examples first name them.
 
     Returns:
@@ -546,7 +541,7 @@ def series_by_version(examples: Iterable[Example]) -> dict[str, dict[str, Series
         TimeNetConnectorError: If two examples of one version give one tag another column, loop,
             role or match, or two tags share one column.
     """
-    found: dict[str, dict[str, SeriesTag]] = {}
+    found: dict[HaiVersion, dict[str, SeriesTag]] = {}
     for example in examples:
         tags = found.setdefault(example.version, {})
         for one in example.series:

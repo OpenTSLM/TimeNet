@@ -1,10 +1,9 @@
 """What each column of a HAI data file measures, from the "HAI data points" table of the manual.
 
 The manual is ``hai_dataset_technical_details.pdf`` at the pinned commit. Its table on pages 12 to
-15 gives each point's name, unit and description. Each point gets one spec, named after the
-quantity that the manual describes, with the manual's unit. Two points that the manual describes
-in the same words and units share one spec (``P1_FT01`` and ``P1_FT03``, ``P2_VTR03`` and
-``P2_VTR04``).
+15 gives each point's name, unit and description. Each spec is identified by its canonical point
+tag and uses the manual's description as its display name. Where a version's values contradict
+the manual's unit, the point gets a separate spec with the unit unset.
 
 A column the manual names in brackets under an older name, such as ``P3_LT01`` for ``P3_LIT01``,
 gets the spec of that point. The manual also states that the 23.05 column of DCS block 1001.15
@@ -17,6 +16,7 @@ from dataclasses import dataclass
 import re
 
 from timenet.types import TimeSeriesSpec, ureg
+from timenet_connectors.datasets.icsdataset.hai.files import HaiVersion
 
 
 _UNITS: dict[str, str | None] = {
@@ -39,6 +39,13 @@ _UNITS: dict[str, str | None] = {
 }
 """The pint unit of each unit the manual prints. ``-`` means the manual states none."""
 
+_UNIT_CONTRADICTED_BY_DATA = {
+    (HaiVersion.V21_03, "P3_LIT01"),
+    (HaiVersion.V22_04, "P3_LIT01"),
+    (HaiVersion.V23_05, "P3_LIT01"),
+    (HaiVersion.V23_05, "P1_PIT01_HH"),
+}
+
 
 @dataclass(frozen=True)
 class Point:
@@ -49,25 +56,23 @@ class Point:
     """The unit as the manual prints it: a key of the unit table, ``-`` for none."""
     description: str
 
-    @property
-    def spec(self) -> TimeSeriesSpec:
-        """The spec of the point: its quantity, as the manual describes it, and its unit."""
+    def spec(self, version: HaiVersion) -> TimeSeriesSpec:
+        """Return the spec of the point with the unit applicable to this version.
+
+        Returns:
+            The spec, with a separate ID when the version contradicts the manual's unit.
+        """
+        spec_type = f"hai_{self.name.lower()}"
         unit = _UNITS[self.unit]
+        if (version, self.name) in _UNIT_CONTRADICTED_BY_DATA:
+            spec_type += "_unknown_unit"
+            unit = None
         return TimeSeriesSpec(
-            spec_type=_spec_type(self.description),
+            spec_type=spec_type,
             name=self.description,
             unit_value=None if unit is None else ureg.Unit(unit),
             dtype="float64",
         )
-
-
-def _spec_type(description: str) -> str:
-    """Return the snake-case spec type of a description, such as ``heat_exchanger_outlet_pressure``.
-
-    Returns:
-        The spec type.
-    """
-    return re.sub(r"[^a-z0-9]+", "_", description.lower()).strip("_")
 
 
 # The table as printed, in its order, with the manual's wording. "degC" stands for the manual's
@@ -198,18 +203,18 @@ def manual_point(column: str) -> Point | None:
     return _BY_NAME.get(OTHER_NAMES.get(column, column))
 
 
-def spec_of(column: str) -> TimeSeriesSpec:
+def spec_of(column: str, version: HaiVersion) -> TimeSeriesSpec:
     """Return the spec of a data column.
 
-    A column of the manual gets the spec of its point. Any other column gets a spec of its own, with
-    the unit unset.
+    A column of the manual gets the spec of its point for that version. Any other column gets a
+    spec of its own, with the unit unset.
 
     Returns:
         The spec.
     """
     point = manual_point(column)
     if point is not None:
-        return point.spec
+        return point.spec(version)
     block = re.fullmatch(r"x(\d{4})_(\d{2})_\w+", column)
     if block is not None:
         # The manual lists the 23.05 DCS block outputs among the HAIEnd points, with "-" as unit.
