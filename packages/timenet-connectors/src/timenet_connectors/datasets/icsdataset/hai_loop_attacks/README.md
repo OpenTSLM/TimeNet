@@ -159,10 +159,9 @@ against the second half.
   That holds for every loop except boiler temperature (P1-TC), whose texts never use the swing
   words.
 
-The currently pinned table includes "Change starts near second N" in visible attack explanations,
-with N taken from HAI's flag. The regenerated v2 table drops that sentence and keeps the
-rule-written series observations. The pin will change once the regenerated table has an
-immutable Hub revision.
+The published table removes the sentence that copied HAI's flag onset into 1,352 explanations.
+The explanations describe the observed signal changes. The localization intervals retain the
+official flagged seconds.
 
 102 attack examples show neither a level shift nor a swing change in any series
 (`no_visible_change`). They have no rationale.
