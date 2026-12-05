@@ -78,6 +78,7 @@ class TimeFWriter:
         replace: bool = False,
         registry: "BaseRegistry | None" = None,
         pinned_by: Mapping[DatasetRef, PayloadSource] | None = None,
+        copy_stored_values: bool = False,
     ) -> None:
         """Configure the writer.
 
@@ -107,6 +108,10 @@ class TimeFWriter:
             pinned_by: The releases that already read files of this release, each with its pins on
                 this release. A rebuild of a release that others pin must reproduce those files. If
                 a pinned file differs, :meth:`close` raises and discards the staged release.
+            copy_stored_values: Write the values read from another release into this release, instead
+                of reusing that release's stored files: Signal values, time offsets and long texts. The
+                release then needs no other release, for example as a small test fixture cut out of a
+                full build.
 
         Raises:
             TimeFValidationError: If ``dataset.metadata.dataset_id`` is empty, ``values_backend`` or
@@ -145,6 +150,7 @@ class TimeFWriter:
         self._progress_cb = progress_cb
         self._replace = replace
         self._pinned_by = dict(pinned_by or {})
+        self._copy_stored_values = copy_stored_values
 
         version = str(dataset.metadata.dataset_version)
         self._final_dir = self._root / dataset.metadata.dataset_id / version
@@ -160,7 +166,7 @@ class TimeFWriter:
         self._storage_sources = StorageSources(
             DatasetRef(dataset_id=dataset.metadata.dataset_id, version=dataset.metadata.dataset_version), registry
         )
-        self._external = PackedValueWriter(self._staging_dir, self._storage_sources)
+        self._external = PackedValueWriter(self._staging_dir, self._storage_sources, copy_stored=copy_stored_values)
 
     # ---- context manager -----------------------------------------------------------------------
 
@@ -365,7 +371,7 @@ class TimeFWriter:
         owned: list[Signal] = []
         for signal in unique_series:
             values = signal._values
-            if not isinstance(values, StoredArray):
+            if self._copy_stored_values or not isinstance(values, StoredArray):
                 owned.append(signal)
                 continue
             location = values._location

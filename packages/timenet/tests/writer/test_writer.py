@@ -17,6 +17,7 @@ from timenet.registry import open_local_version
 from timenet.testing import make_dataset
 from timenet.types import (
     Annotation,
+    AnswerTask,
     ClassificationTask,
     DatasetMetadata,
     LabelSet,
@@ -375,3 +376,49 @@ def test_int32_guard_is_exposed():
     from timenet.values_backends.parquet.writer import MAX_ELEMENTS_PER_ROW_GROUP
 
     assert MAX_ELEMENTS_PER_ROW_GROUP == 2**31
+
+
+# ---- self-contained copies --------------------------------------------------------------------
+
+
+def _values(dataset):
+    return [signal.to_numpy().tolist() for record in dataset.records for signal in record.signals]
+
+
+def test_copy_stored_values_writes_a_release_that_needs_no_other_release(tmp_path):
+    base = _written(tmp_path / "base")
+    with TimeFReader(open_local_version(base)) as reader:
+        dataset = reader.read()
+        expected = _values(dataset)
+        copy = _written(tmp_path / "copy", dataset, copy_stored_values=True)
+    shutil.rmtree(base)
+
+    with TimeFReader(open_local_version(copy)) as reader:
+        assert _values(reader.read()) == expected
+
+
+def test_copy_stored_values_also_copies_time_offsets_and_long_texts(tmp_path):
+    offsets = [0, 5_000, 9_000]
+    signal = Signal.from_irregular(
+        [1.0, 2.0, 3.0],
+        time_offsets_us=offsets,
+        spec=TimeSeriesSpec(spec_type="env", name="Environment", unit_value=ureg.dimensionless),
+        name="temperature",
+    )
+    dataset = TimeFDataset(
+        metadata=DatasetMetadata(
+            dataset_id="demo/copy", dataset_version=Version(1, 0, 0), name="Copy", description="d", license=License.MIT
+        )
+    )
+    record = dataset.add_record(record=Record(sources=(Source(name="Station", signals=(signal,)),)))
+    prompt = "Why? " * 1000  # longer than the inline limit, so it goes to a payload file
+    dataset.add_task(AnswerTask(inputs=(record,), prompt=prompt, targets="Because."))
+    base = _written(tmp_path / "base", dataset)
+    with TimeFReader(open_local_version(base)) as reader:
+        copy = _written(tmp_path / "copy", reader.read(), copy_stored_values=True)
+    shutil.rmtree(base)
+
+    with TimeFReader(open_local_version(copy)) as reader:
+        restored = reader.read()
+    assert restored.records[0].signals[0].time_offsets_us().tolist() == offsets
+    assert restored.tasks[0].prompt == prompt

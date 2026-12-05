@@ -145,6 +145,58 @@ def remove_signals(dataset: TimeFDataset, signal_ids: Iterable[EntityId], *, cas
     return _edited(dataset, records, annotations, tasks, {ObjectKind.SIGNAL: remove, ObjectKind.TASK: removed_task_ids})
 
 
+def keep_tasks(dataset: TimeFDataset, task_ids: Iterable[EntityId]) -> TimeFDataset:
+    """Return a new in-memory dataset with only the given tasks and the Records they reference.
+
+    The tasks keep their IDs. A Record stays if a kept task references it: as an input, a
+    candidate or a target, or as the Record of a Signal that the task references. All other tasks
+    and Records go, with their Signals. The annotations of the dataset stay. Use it to cut a small
+    dataset, such as a test fixture, out of a large one.
+
+    The new dataset holds copies, as with :func:`remove_records`. An edit refuses a dataset that
+    streams its tasks.
+
+    Args:
+        dataset: The base dataset.
+        task_ids: The IDs of the tasks to keep.
+
+    Returns:
+        A new :class:`TimeFDataset` with the kept tasks and its schema re-derived.
+
+    Raises:
+        TimeFEditError: If ``dataset`` streams its tasks, ``task_ids`` is a string, an ID names no
+            task, or a kept task derives from a task that is not kept.
+    """
+    _refuse_task_stream(dataset)
+    keep = _unique_ids_from_argument("task_ids", task_ids)
+    tasks_by_id = {task.id: task for task in dataset.tasks}
+    unknown = keep - tasks_by_id.keys()
+    if unknown:
+        raise TimeFEditError(f"cannot keep unknown task ids: {sorted(unknown)}")
+    for task_id in sorted(keep):
+        parents = sorted(parent.id for parent in tasks_by_id[task_id].from_tasks if parent.id not in keep)
+        if parents:
+            raise TimeFEditError(f"task {task_id} derives from tasks {parents}, which are not kept")
+
+    used = {record.id for task_id in keep for record in dataset._referenced_records(tasks_by_id[task_id])}
+    copies: dict[int, Annotation] = {}
+    annotations = _copied(dataset.annotations, copies)
+    records = [_copy_record(record, copies) for record in dataset.records if record.id in used]
+    reachable = _reachability(dataset, records, copies)
+    removed_task_ids = {task.id for task in dataset.tasks if task.id not in keep}
+    tasks = _rebuild_tasks(dataset, removed_task_ids, {record.id: record for record in records}, reachable, copies)
+    removed_record_ids = {record.id for record in dataset.records if record.id not in used}
+    removed_signal_ids = {
+        signal.id for record in dataset.records if record.id in removed_record_ids for signal in record.signals
+    }
+    removed = {
+        ObjectKind.RECORD: removed_record_ids,
+        ObjectKind.SIGNAL: removed_signal_ids,
+        ObjectKind.TASK: removed_task_ids,
+    }
+    return _edited(dataset, records, annotations, tasks, removed)
+
+
 def _refuse_task_stream(dataset: TimeFDataset) -> None:
     """Refuse a dataset that streams its tasks.
 
