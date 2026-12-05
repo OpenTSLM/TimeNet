@@ -187,3 +187,51 @@ Pass an instance, such as `render(task, Short())`.
 `render_input_prompt()` gets a `TaskInputView`, which has no `targets` or `rationale`, so it cannot
 reach the answer. `render_target_prompt()` gets a `TaskTargetView`, which holds the input view and
 both. Check the type of the input view to handle each task type, as the example does.
+
+## Snapshot a renderer
+
+A prompt snapshot shows what a renderer makes of a task. It is a folder with `prompt.md` and one
+plot per Signal that the Markdown links to. In `prompt.md`, each text part is a code block, and each
+Signal part is its plot. An HTML comment above the plot names the Signal's Record, Source, span and
+number of values. GitHub shows the Markdown with the plots in a pull request, and it shows a changed
+plot side by side with the old one.
+
+`write_prompt_snapshot()` renders a task and writes its folder. Use it to look at the output of a
+renderer while you write it:
+
+```python
+from pathlib import Path
+
+from timenet.prompts import write_prompt_snapshot
+
+write_prompt_snapshot(task, Short(), Path("snapshots/short/12"))
+```
+
+`assert_prompt_snapshot()` checks a committed snapshot in a test. It compares `prompt.md`, and it
+fails with a diff when the rendered text, the order of the parts, or a Signal's span or length
+changed. It does not compare the plots, but it fails when a linked plot is missing or a plot is not
+linked. With `update=True`, it writes the folder instead. In the TimeNet repository, the fixture
+`update_prompt_snapshots` is true when pytest runs with `--update-prompt-snapshots`:
+
+```python
+def test_short_renderer(task, update_prompt_snapshots):
+    assert_prompt_snapshot(
+        task,
+        Short(),
+        Path("snapshots/short/12"),
+        update=update_prompt_snapshots,
+    )
+```
+
+The plots are SVG files by default. Pass `plot_format="png"` to both functions for PNG files at
+100 dpi. SVG is text, and git stores it in about a sixth of the space of a PNG. But GitHub counts
+each line of an SVG as a changed line, and some tools, such as Linear, do not show SVG images. When
+the format changes, the update removes the plots of the old format.
+
+The plots need matplotlib, from the extra `timenet[plot]`. A Signal that holds text, categories, or
+more than one value dimension, such as an image, gets a line in `prompt.md` instead of a plot. A
+long Signal plots the minimum and maximum of 1,000 buckets, so that spikes stay visible. A carriage
+return in the text shows as `␍`, so that `prompt.md` holds only line feeds.
+
+The built-in renderers have snapshots in `packages/timenet/tests/prompts/snapshots/`. A change to a
+renderer updates them in the same pull request, so that review shows how the text changed.
