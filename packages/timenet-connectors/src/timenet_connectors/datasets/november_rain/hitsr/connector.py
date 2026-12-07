@@ -37,8 +37,8 @@ class HiTSRConnector(
             raise TimeNetConnectorError(
                 f"HiTSR source file mismatch: {sorted(files.keys() ^ self.SOURCE_FILES.keys())}"
             )
-        blacklist = json.loads(Path(__file__).with_name("blacklist.json").read_text(encoding="utf-8"))
-        excluded = {(filename, entry["id"]) for filename, entries in blacklist.items() for entry in entries}
+        excluded_samples = json.loads(Path(__file__).with_name("excluded_samples.json").read_text(encoding="utf-8"))
+        excluded = {(filename, entry["id"]) for filename, entries in excluded_samples.items() for entry in entries}
         dataset = TimeFDataset(metadata=self.metadata())
 
         def tasks() -> Iterator[Task]:
