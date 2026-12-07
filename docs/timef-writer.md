@@ -92,6 +92,10 @@ The error names the source, and the first differing file when there is one.
 [Opening](timef-reader.md#opening-a-version) a release fails in the same way for a missing or
 differing payload source.
 
+Pass `self_contained=True` to copy those values into the new release instead, so it depends on no
+other release. Use it for a small release that must stand alone, such as a test fixture cut out of a
+full build with `keep_tasks()`.
+
 ## Values settings
 
 | Argument | Purpose |

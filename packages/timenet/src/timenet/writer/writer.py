@@ -78,6 +78,7 @@ class TimeFWriter:
         replace: bool = False,
         registry: "BaseRegistry | None" = None,
         pinned_by: Mapping[DatasetRef, PayloadSource] | None = None,
+        self_contained: bool = False,
     ) -> None:
         """Configure the writer.
 
@@ -107,6 +108,8 @@ class TimeFWriter:
             pinned_by: The releases that already read files of this release, each with its pins on
                 this release. A rebuild of a release that others pin must reproduce those files. If
                 a pinned file differs, :meth:`close` raises and discards the staged release.
+            self_contained: Write a release that needs no other release, for example a small test
+                fixture cut out of a full build.
 
         Raises:
             TimeFValidationError: If ``dataset.metadata.dataset_id`` is empty, ``values_backend`` or
@@ -145,6 +148,7 @@ class TimeFWriter:
         self._progress_cb = progress_cb
         self._replace = replace
         self._pinned_by = dict(pinned_by or {})
+        self._self_contained = self_contained
 
         version = str(dataset.metadata.dataset_version)
         self._final_dir = self._root / dataset.metadata.dataset_id / version
@@ -160,7 +164,7 @@ class TimeFWriter:
         self._storage_sources = StorageSources(
             DatasetRef(dataset_id=dataset.metadata.dataset_id, version=dataset.metadata.dataset_version), registry
         )
-        self._external = PackedValueWriter(self._staging_dir, self._storage_sources)
+        self._external = PackedValueWriter(self._staging_dir, self._storage_sources, self_contained=self_contained)
 
     # ---- context manager -----------------------------------------------------------------------
 
@@ -365,7 +369,7 @@ class TimeFWriter:
         owned: list[Signal] = []
         for signal in unique_series:
             values = signal._values
-            if not isinstance(values, StoredArray):
+            if self._self_contained or not isinstance(values, StoredArray):
                 owned.append(signal)
                 continue
             location = values._location

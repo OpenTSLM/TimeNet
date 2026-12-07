@@ -790,11 +790,15 @@ def _time_offsets_column(rows: list[pa.Array | None]) -> pa.ListArray:
 
 
 class PackedValueWriter:
-    """Pack new values into Parquet payload files, and reuse the payloads that store read values."""
+    """Pack new values into Parquet payload files, and reuse the payloads that store read values.
 
-    def __init__(self, root: Path, sources: "StorageSources") -> None:
+    With ``self_contained``, a read value is packed again like a new one, so the release reuses no payload.
+    """
+
+    def __init__(self, root: Path, sources: "StorageSources", *, self_contained: bool = False) -> None:
         self.root = root
         self.sources = sources
+        self.self_contained = self_contained
         self.files: list[str] = []
         # One buffer per payload column. Each row fills the column of its kind; the others hold None.
         self.texts: list[str | None] = []
@@ -817,7 +821,7 @@ class PackedValueWriter:
 
         Time offsets, :class:`LazyText`, and :class:`LazyTextList` go into payload files.
         If other text exceeds :data:`INLINE_LIMIT`, it also goes into a payload file.
-        Stored handles reuse their existing payload rows.
+        Stored handles reuse their existing payload rows, unless ``self_contained`` is set.
 
         Args:
             kind: The kind of object that owns the value.
@@ -837,6 +841,8 @@ class PackedValueWriter:
                 stores a reused payload, or the source release lacks a reused payload.
         """  # ruff: ignore[docstring-extraneous-exception] - raised by _add_locator and StorageSources.add
         key = ExternalObjectFieldKey(object_kind=kind, object_id=object_id, field=field, position=position)
+        if self.self_contained and isinstance(value, StoredText | StoredTextList | StoredOffsets):
+            value = value.read()
         if isinstance(value, StoredText | StoredTextList | StoredOffsets):
             stored = value._location
             source = self.sources.add(value.store.version, stored)
