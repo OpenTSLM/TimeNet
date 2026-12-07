@@ -44,6 +44,7 @@ class _Comparison(BaseModel):
     # Preserve the additional sampling metadata published with each comparison.
     model_config = ConfigDict(strict=True, extra="allow")
 
+    window_length: Annotated[int, Field(alias="T", gt=0)]
     winner_index: Annotated[int, Field(ge=0)]
 
 
@@ -74,6 +75,8 @@ class _NumericalReadout(_Row):
         prompt = self.prompt_1
         answer = self.answer_1
         if self.c_meta is not None:
+            length = self.c_meta.window_length
+            prompt = f"Compare each series over indices 0 through {length - 1} (inclusive).\n" + prompt
             answer += f" The index is {self.c_meta.winner_index}."
         if prompt.endswith(_SUBSERIES_FORMAT):
             # The published answer names the series and range before the list.
