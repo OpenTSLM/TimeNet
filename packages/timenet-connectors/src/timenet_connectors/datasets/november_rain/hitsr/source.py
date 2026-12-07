@@ -39,7 +39,9 @@ class _Row(DataRow):
         }
 
 
-class _LevelOne(_Row):
+class _NumericalReadout(_Row):
+    """HiTSR L1: read values and indices from a series or compare them across series."""
+
     timeseries: _Wrapped | None = None
     timeseries_0: _Wrapped | None = None
     timeseries_1: _Wrapped | None = None
@@ -76,7 +78,9 @@ class _MultipleChoice(_Row):
     option: str
 
 
-class _LevelTwo(_MultipleChoice):
+class _PatternReasoning(_MultipleChoice):
+    """HiTSR L2: choose the description that matches a local or global pattern or a numerical feature."""
+
     timeseries: _Wrapped
     prompt_1: str
     prompt_2: str
@@ -96,7 +100,9 @@ class _LevelTwo(_MultipleChoice):
         )
 
 
-class _LevelThree(_MultipleChoice):
+class _ScenarioReasoning(_MultipleChoice):
+    """HiTSR L3: choose the real-world scenario that fits the series and retain the published rationale."""
+
     timeseries: _Values
     prompt: str
     answer: str
@@ -131,8 +137,8 @@ SOURCE_FILES = {
         "Test/l3_test.json",
     )
 }
-ROW_TYPES_BY_LEVEL: dict[str, type[_LevelOne] | type[_LevelTwo] | type[_LevelThree]] = {
-    "l1": _LevelOne,
-    "l2": _LevelTwo,
-    "l3": _LevelThree,
+ROW_TYPES_BY_LEVEL: dict[str, type[_NumericalReadout] | type[_PatternReasoning] | type[_ScenarioReasoning]] = {
+    "l1": _NumericalReadout,
+    "l2": _PatternReasoning,
+    "l3": _ScenarioReasoning,
 }
