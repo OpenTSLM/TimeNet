@@ -40,7 +40,7 @@ def test_published_row_layouts_round_trip(tmp_path):
                 **_QUESTION,
                 "timeseries_1": [[3.0]],
                 "timeseries_0": [[0.5, 1.0]],
-                "c_meta": {"winner_series": 2},
+                "c_meta": {"winner_series": 2, "winner_index": 0},
             }
         ],
         "Test/l2_test_global.json": [
@@ -75,9 +75,10 @@ def test_published_row_layouts_round_trip(tmp_path):
         assert [r.signals[0].to_numpy().tolist() for r in multi.inputs] == [[0.5, 1.0], [3.0]]
         assert multi.inputs[0].signals[0].spec.unit_value is None
         assert read_value(multi.prompt) == _QUESTION["prompt_1"]
-        assert [read_value(target) for target in multi.targets or ()] == [_QUESTION["answer_1"]]
+        assert [read_value(target) for target in multi.targets or ()] == ["The second series. The index is 0."]
+        assert multi.metadata["answer_1"] == _QUESTION["answer_1"]
         assert multi.metadata["answer_2"] == _QUESTION["answer_2"]
-        assert multi.metadata["c_meta"] == {"winner_series": 2}
+        assert multi.metadata["c_meta"] == {"winner_series": 2, "winner_index": 0}
         for task in dataset.tasks:
             image_instructions = task.metadata["2img_prompt"]
             prompt = read_value(task.prompt)

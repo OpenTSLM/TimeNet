@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import ConfigDict, Field, FiniteFloat, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 from timenet.dataset import OrdinalAxis, Record, Signal, Source, TimeFDataset
 from timenet.errors import TimeNetConnectorError
@@ -40,6 +40,13 @@ class _Row(DataRow):
         }
 
 
+class _Comparison(BaseModel):
+    # Preserve the additional sampling metadata published with each comparison.
+    model_config = ConfigDict(strict=True, extra="allow")
+
+    winner_index: Annotated[int, Field(ge=0)]
+
+
 class _NumericalReadout(_Row):
     """HiTSR L1: read values and indices from a series or compare them across series."""
 
@@ -48,7 +55,7 @@ class _NumericalReadout(_Row):
     timeseries_1: _Wrapped | None = None
     timeseries_2: _Wrapped | None = None
     timeseries_3: _Wrapped | None = None
-    c_meta: dict[str, JsonValue] | None = None
+    c_meta: _Comparison | None = None
     prompt_1: str
     prompt_2: str
     answer_1: str
@@ -65,18 +72,24 @@ class _NumericalReadout(_Row):
                 raise TimeNetConnectorError(f"{filename} id {self.id}: null {key}")
             inputs.append(dataset.add_record(self.record(filename, key, wrapped[0])))
         prompt = self.prompt_1
-        metadata = self.provenance(filename, 1, "prompt_1", "answer_1")
+        answer = self.answer_1
+        if self.c_meta is not None:
+            answer += f" The index is {self.c_meta.winner_index}."
         if prompt.endswith(_SUBSERIES_FORMAT):
             # The published answer names the series and range before the list.
-            metadata["prompt_1"] = prompt
             prompt = (
                 prompt.removesuffix(_SUBSERIES_FORMAT)
                 + "Name the series and index range, then list the values in order."
             )
+        metadata = self.provenance(filename, 1, "prompt_1", "answer_1")
+        if prompt != self.prompt_1:
+            metadata["prompt_1"] = self.prompt_1
+        if answer != self.answer_1:
+            metadata["answer_1"] = self.answer_1
         return AnswerTask(
             inputs=inputs,
             prompt=prompt,
-            targets=self.answer_1,
+            targets=answer,
             split=split,
             metadata=metadata,
         )
