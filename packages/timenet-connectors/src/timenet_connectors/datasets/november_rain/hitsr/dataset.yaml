@@ -6,8 +6,8 @@ name: HiTSR
 description: >-
   Numerical-input edition of the HiTSR time-series reasoning dataset. Uses the original
   train and test partitions. Blank options are omitted. Copies of the keyed option are removed while keeping its
-  published letter. Seven training rows with fewer than two distinct usable options
-  have no scored task (l2_train.json ids 5310, 5564, 16921, 17199, 29031, 34669, 44094).
+  published letter. The connector’s blacklist.json lists the source file, sample ID, and reason
+  for each excluded question.
   Level 1 comparisons use the series up to the end of the shortest series and report the winning index. Extrema
   answers use exact tagged values and report ties. Endpoint answers use source precision
   when rounding hides their ordering. Subseries questions request the series, index

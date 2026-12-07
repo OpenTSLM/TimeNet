@@ -149,10 +149,10 @@ class _PatternReasoning(_MultipleChoice):
             if text and (label == self.truth or text != choices[self.truth])
         }
 
-    def task(self, dataset: TimeFDataset, filename: str, split: Split) -> ClassificationTask | None:
+    def task(self, dataset: TimeFDataset, filename: str, split: Split) -> ClassificationTask:
         options = self.available_options(filename)
         if len(options) < _MIN_CHOICES:
-            return None
+            raise TimeNetConnectorError(f"{filename} id {self.id}: fewer than two usable choices")
         if self.truth not in options:
             raise TimeNetConnectorError(f"{filename} id {self.id}: keyed option {self.truth} is blank")
         metadata = self.provenance(filename, 2, "truth", "option")

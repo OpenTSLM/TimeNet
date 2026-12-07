@@ -183,7 +183,9 @@ def _pattern(option: str) -> dict:
 def test_blank_options_and_unscorable_row(tmp_path):
     options = "Options: A. \nB. rises\nC. falls\nD. constant"
     blank = "Options: A. \nB. \nC. \nD."
-    ds = HiTSRConnector().convert(_files(tmp_path, {"Train/l2_train.json": [_pattern(options), _pattern(blank)]}))
+    ds = HiTSRConnector().convert(
+        _files(tmp_path, {"Train/l2_train.json": [_pattern(options), {**_pattern(blank), "id": 29031}]})
+    )
     (task,) = ds.tasks_of(ClassificationTask)
     assert len(ds.records) == 1
     assert task.label_set.names == ("B", "C", "D")
@@ -195,12 +197,21 @@ def test_blank_options_and_unscorable_row(tmp_path):
 def test_duplicate_correct_descriptions_keep_the_published_letter(tmp_path):
     duplicate = _pattern("Options: A. rises\nB. rises\nC. falls\nD. stable")
     identical = _pattern("Options: A. rises\nB. rises\nC. rises\nD. rises")
-    ds = HiTSRConnector().convert(_files(tmp_path, {"Train/l2_train.json": [identical, duplicate]}))
+    ds = HiTSRConnector().convert(_files(tmp_path, {"Train/l2_train.json": [{**identical, "id": 5310}, duplicate]}))
     (task,) = ds.tasks_of(ClassificationTask)
     assert task.label_set.names == ("B", "C", "D")
     assert str(read_value(task.prompt)).count("rises") == 1
     assert task.metadata["option"] == duplicate["option"]
     assert [read_value(t) for t in task.targets or ()] == ["B"]
+
+
+def test_exclusions_are_scoped_to_the_source_file(tmp_path):
+    blank = {**_pattern("Options: A. \nB. \nC. \nD."), "id": 29031}
+    files = _files(tmp_path, {"Test/l2_test_global.json": [blank]})
+    with pytest.raises(
+        TimeNetConnectorError, match=r"Test/l2_test_global\.json id 29031: fewer than two usable choices"
+    ):
+        HiTSRConnector().convert(files)
 
 
 def test_scenario_question_matches_rendered_rationale_and_final_letter(tmp_path):

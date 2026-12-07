@@ -5,6 +5,7 @@ including unequal-length series in comparisons. No external signal lookup is nee
 """
 
 from collections.abc import Iterator, Mapping
+import json
 from pathlib import Path
 
 from timenet.dataset import TimeFDataset
@@ -36,6 +37,8 @@ class HiTSRConnector(
             raise TimeNetConnectorError(
                 f"HiTSR source file mismatch: {sorted(files.keys() ^ self.SOURCE_FILES.keys())}"
             )
+        blacklist = json.loads(Path(__file__).with_name("blacklist.json").read_text(encoding="utf-8"))
+        excluded = {(filename, entry["id"]) for filename, entries in blacklist.items() for entry in entries}
         dataset = TimeFDataset(metadata=self.metadata())
 
         def tasks() -> Iterator[Task]:
@@ -44,9 +47,8 @@ class HiTSRConnector(
                 row_type = ROW_TYPES_BY_LEVEL[name.split("_")[0]]
                 split = Split.from_name(partition.lower())
                 for row in JsonArrayDataReader(files[filename], row_type).iter_rows():
-                    task = row.task(dataset, filename, split)
-                    if task is not None:
-                        yield task
+                    if (filename, row.id) not in excluded:
+                        yield row.task(dataset, filename, split)
 
         dataset.add_tasks(tasks())
         return dataset
