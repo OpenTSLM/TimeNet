@@ -125,3 +125,18 @@ def test_rejects_ambiguous_or_invalid_series(tmp_path, columns):
     files = _files(tmp_path, {"Train/l1_train.json": [{**_QUESTION, **columns}]})
     with pytest.raises(TimeNetConnectorError, match=r"l1_train\.json"):
         HiTSRConnector().convert(files)
+
+
+def test_extrema_use_published_exact_tagged_answer(tmp_path):
+    tagged = "<max>[1, 1.470631]</max>\n<min>[0, -0.901322]</min>\nThe min value appears first."
+    original = "The maximum value is 1.471 at index 1. The minimum value is -0.901 at index 0."
+    row = {
+        **_QUESTION,
+        "timeseries": [[-0.901322, 1.470631]],
+        "prompt_1": "Find the maximum and minimum values.",
+        "answer_1": original,
+        "answer_2": tagged,
+    }
+    (task,) = HiTSRConnector().convert(_files(tmp_path, {"Test/l1_test_minmax.json": [row]})).tasks_of(AnswerTask)
+    assert [read_value(t) for t in task.targets or ()] == [tagged]
+    assert task.metadata["answer_1"] == original

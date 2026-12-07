@@ -72,18 +72,7 @@ class _NumericalReadout(_Row):
             if wrapped is None:
                 raise TimeNetConnectorError(f"{filename} id {self.id}: null {key}")
             inputs.append(dataset.add_record(self.record(filename, key, wrapped[0])))
-        prompt = self.prompt_1
-        answer = self.answer_1
-        if self.c_meta is not None:
-            length = self.c_meta.window_length
-            prompt = f"Compare each series over indices 0 through {length - 1} (inclusive).\n" + prompt
-            answer += f" The index is {self.c_meta.winner_index}."
-        if prompt.endswith(_SUBSERIES_FORMAT):
-            # The published answer names the series and range before the list.
-            prompt = (
-                prompt.removesuffix(_SUBSERIES_FORMAT)
-                + "Name the series and index range, then list the values in order."
-            )
+        prompt, answer = self.question_and_answer()
         metadata = self.provenance(filename, 1, "prompt_1", "answer_1")
         if prompt != self.prompt_1:
             metadata["prompt_1"] = self.prompt_1
@@ -96,6 +85,24 @@ class _NumericalReadout(_Row):
             split=split,
             metadata=metadata,
         )
+
+    def question_and_answer(self) -> tuple[str, str]:
+        prompt = self.prompt_1
+        answer = self.answer_1
+        if self.c_meta is not None:
+            length = self.c_meta.window_length
+            prompt = f"Compare each series over indices 0 through {length - 1} (inclusive).\n" + prompt
+            answer += f" The index is {self.c_meta.winner_index}."
+        if prompt.endswith(_SUBSERIES_FORMAT):
+            # The published answer names the series and range before the list.
+            prompt = (
+                prompt.removesuffix(_SUBSERIES_FORMAT)
+                + "Name the series and index range, then list the values in order."
+            )
+        if prompt.startswith("Find the maximum and minimum values"):
+            # The test split stores the exact tagged target in the alternate field.
+            answer = self.answer_1 if self.answer_1.startswith("<max>") else self.answer_2
+        return prompt, answer
 
 
 class _MultipleChoice(_Row):
