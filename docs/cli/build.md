@@ -134,16 +134,20 @@ only the built-in datasets directory.
 ## Prompt snapshots command
 
 ```bash
-timenet-build prompt-snapshots CONNECTOR_DIR [--local-registry PATH]
+timenet-build prompt-snapshots CONNECTOR_DIR [--refresh-fixture] [--local-registry PATH]
 ```
 
-`prompt-snapshots` freezes the tasks that a connector lists in `tests/prompt_snapshots.yaml` and
-renders their snapshots. It reads the full build of the card's `dataset_version` from the local
-registry, keeps the listed tasks and the Records they reference, and writes them as a self-contained
-release to `tests/prompt_fixture/`. Then it renders each task with each snapshot renderer into
-`tests/prompt_snapshots/<renderer>/<task id>/`. It replaces both folders only when every step
-succeeded. It exits with code `2` when the local registry holds no build of that version. See
-[Prompt snapshots](../connectors.md#prompt-snapshots).
+`prompt-snapshots` renders each task that a connector lists in `tests/prompt_snapshots.yaml` with
+each snapshot renderer into `tests/prompt_snapshots/<renderer>/<task id>/`. It reads the tasks from
+the fixture in `tests/prompt_fixture/` and fails when the fixture comes from an outdated
+`dataset_version` relative to the card's, or holds other tasks than the listed ones.
+
+With `--refresh-fixture`, it first reads the full build of the card's `dataset_version` from the
+local registry, keeps the listed tasks and the Records they reference, and writes them as a
+self-contained fixture to `tests/prompt_fixture/`. This reads the whole build, so it takes longer
+for a large dataset. It exits with code `2` when the local registry holds no build of that version.
+
+See also [Prompt snapshots](../connectors.md#prompt-snapshots).
 
 ## Inspect a local build
 
