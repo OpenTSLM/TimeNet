@@ -76,7 +76,7 @@ def test_published_row_layouts_round_trip(tmp_path):
         assert [r.signals[0].to_numpy().tolist() for r in multi.inputs] == [[0.5, 1.0], [3.0]]
         assert multi.inputs[0].signals[0].spec.unit_value is None
         assert read_value(multi.prompt) == (
-            "Compare each series over indices 0 through 0 (inclusive).\n" + "Which series peaks first?"
+            "Compare the series only up to the end of the shortest series.\n" + "Which series peaks first?"
         )
         assert multi.metadata["prompt_1"] == _QUESTION["prompt_1"]
         assert [read_value(target) for target in multi.targets or ()] == ["The second series. The index is 0."]

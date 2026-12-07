@@ -93,8 +93,7 @@ class _NumericalReadout(_Row):
         prompt = self.prompt_1
         answer = self.answer_1
         if self.c_meta is not None:
-            length = self.c_meta.window_length
-            prompt = f"Compare each series over indices 0 through {length - 1} (inclusive).\n" + prompt
+            prompt = "Compare the series only up to the end of the shortest series.\n" + prompt
             answer += f" The index is {self.c_meta.winner_index}."
         if prompt.endswith(_SUBSERIES_FORMAT):
             # The published answer names the series and range before the list.
