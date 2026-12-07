@@ -38,6 +38,7 @@ from timenet.types.references import DatasetRef, is_latest, split_ref
 from timenet_connectors import datasets
 from timenet_connectors.builder.backend import ConnectorBuilder
 from timenet_connectors.discovery import find_card_paths, known_ids
+from timenet_connectors.prompt_snapshots import SnapshotConnector, update_prompt_snapshots
 
 
 app = typer.Typer(help="Build TimeNet datasets from connectors.", no_args_is_help=True)
@@ -300,6 +301,42 @@ def check(
             typer.echo(f"  - {failure}")
         raise typer.Exit(1)
     typer.echo("\nall connector checks passed")
+
+
+@app.command("prompt-snapshots")
+def prompt_snapshots(
+    connector_dir: Path = typer.Argument(
+        ...,
+        metavar="CONNECTOR_DIR",
+        help="The connector folder, with dataset.yaml and tests/prompt_snapshots.yaml.",
+        exists=True,
+        file_okay=False,
+    ),
+    local_registry: str | None = LOCAL_REGISTRY,
+) -> None:
+    """Freeze the tasks that a connector lists for prompt snapshots, and render their snapshots.
+
+    The command reads the task IDs in ``tests/prompt_snapshots.yaml``. It takes those tasks, and the
+    Records they reference, from the full build of the card's version in the local registry, and
+    writes them as a self-contained release to ``tests/prompt_fixture/``. Then it renders each task with
+    each snapshot renderer into ``tests/prompt_snapshots/<renderer>/<task id>/``. Both folders are
+    replaced only when everything succeeded. Build the version first with ``timenet-build build``.
+    \f
+
+    Raises:
+        BadParameter: If the local registry holds no build of the card's version.
+    """  # ruff: ignore[escape-sequence-in-docstring] - the form feed ends the help text
+    connector = SnapshotConnector(connector_dir)
+    card = connector.card()
+    registry = local_registry_from_flag(local_registry)
+    release = release_dir(registry.root, DatasetRef(dataset_id=card.dataset_id, version=card.dataset_version))
+    if not (release / "manifest.json").is_file():
+        raise typer.BadParameter(
+            f"the local registry {registry.root} holds no build of {card.dataset_id}@{card.dataset_version}; "
+            f"run `timenet-build build {card.dataset_id}@{card.dataset_version}` first"
+        )
+    update_prompt_snapshots(connector, release)
+    typer.echo(f"wrote {connector.tests / 'prompt_fixture'} and {connector.tests / 'prompt_snapshots'}")
 
 
 @app.command("build-prepared-release", hidden=True)
