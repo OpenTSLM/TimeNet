@@ -2,7 +2,7 @@
 
 A task with its own prompt, and neither the options nor the answer instruction, for a dataset whose prompts hold both, such as TSAQA.
 
-`VerbosePromptRenderer(render_options=False, render_answer_instructions=False, shuffle_options=False)`
+`VerbosePromptRenderer(options=OptionSettings(show=False, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=False)`
 
 ## Input
 

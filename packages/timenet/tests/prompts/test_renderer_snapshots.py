@@ -15,7 +15,7 @@ import pytest
 
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import OrdinalAxis, RegularAxis, TimeAxis
-from timenet.prompts import BasicPromptRenderer, PromptRenderer, VerbosePromptRenderer
+from timenet.prompts import BasicPromptRenderer, OptionSettings, PromptRenderer, VerbosePromptRenderer
 from timenet.testing import assert_prompt_snapshot
 from timenet.types import (
     Annotation,
@@ -208,14 +208,14 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
         ),
     ),
     "verbose-instruction-only/prompted": SnapshotCase(
-        VerbosePromptRenderer(render_options=False),
+        VerbosePromptRenderer(options=OptionSettings(show=False)),
         _prompted_task,
         description=(
             "A task with its own prompt, and the options not listed. Only the answer instruction follows the prompt."
         ),
     ),
     "verbose-prompt-only/prompted": SnapshotCase(
-        VerbosePromptRenderer(render_options=False, render_answer_instructions=False),
+        VerbosePromptRenderer(options=OptionSettings(show=False), render_answer_instructions=False),
         _prompted_task,
         description=(
             "A task with its own prompt, and neither the options nor the answer instruction, for a dataset whose "

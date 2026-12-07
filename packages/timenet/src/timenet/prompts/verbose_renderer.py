@@ -5,6 +5,7 @@ import dataclasses
 
 from typing_extensions import override
 
+from timenet.errors import TimeFValidationError
 from timenet.prompts.formatting import (
     render_annotation_line,
     render_seconds,
@@ -12,6 +13,15 @@ from timenet.prompts.formatting import (
     shuffle_label_set,
     target_prompt,
     validate_label_set,
+)
+from timenet.prompts.option_settings import (
+    OptionMarker,
+    OptionReplyFormat,
+    OptionSettings,
+    bullet_prefix,
+    marker_with_separator,
+    option_markers,
+    resolve_option_settings,
 )
 from timenet.prompts.render import PromptBuilder, PromptRenderer, RenderContext
 from timenet.prompts.views import (
@@ -36,59 +46,96 @@ class VerbosePromptRenderer(PromptRenderer):
     connector tests.
     """
 
-    def __init__(
-        self, *, render_options: bool = True, render_answer_instructions: bool = True, shuffle_options: bool = False
-    ) -> None:
+    def __init__(self, *, options: OptionSettings | None = None, render_answer_instructions: bool = True) -> None:
         """Configure the renderer.
 
         Args:
-            render_options: Write the options after the question. Many prompts hold only the question, and the
-                options are only in the label set. Turn it off for a dataset whose prompts list the options,
-                such as TSAQA.
+            options: How to list the options of a label set and how the reply gives them. The default lists them
+                with a dash, without markers, in the label set's order, and the reply gives the names.
             render_answer_instructions: Write the sentence that says how many labels to answer with after the
                 question. Turn it off for a dataset whose prompts say how to answer, such as TSAQA.
-            shuffle_options: List the options in an order that the seed and the task's ID fix. A task's own prompt
-                keeps its text.
+
+        Raises:
+            TimeFValidationError: If the reply format is ``RANDOM`` without ``render_answer_instructions``.
         """
-        self.render_options = render_options
+        self.options = options if options is not None else OptionSettings()
         self.render_answer_instructions = render_answer_instructions
-        self.shuffle_options = shuffle_options
+        if self.options.reply_format is OptionReplyFormat.RANDOM and not render_answer_instructions:
+            raise TimeFValidationError(
+                "a random reply format needs the answer instruction, which names the form of the reply, but "
+                "render_answer_instructions is False"
+            )
 
     def __repr__(self) -> str:
         return (
-            f"{type(self).__name__}(render_options={self.render_options}, "
-            f"render_answer_instructions={self.render_answer_instructions}, shuffle_options={self.shuffle_options})"
+            f"{type(self).__name__}(options={self.options!r}, "
+            f"render_answer_instructions={self.render_answer_instructions})"
         )
+
+    def _prepare(
+        self, task: ClassificationInputView, ctx: RenderContext
+    ) -> tuple[ClassificationInputView, OptionSettings]:
+        """Shuffle the label set if set to, and resolve the option settings, the same way for the input and reply."""
+        if self.options.shuffle:
+            task = dataclasses.replace(task, label_set=shuffle_label_set(task.label_set, ctx.rng("options")))
+        return task, resolve_option_settings(self.options, len(task.label_set.labels), ctx)
 
     @override
     def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:
         """Render the Records, Sources and Signals with their annotations and scope as context, then the question."""
-        if self.shuffle_options and isinstance(task, ClassificationInputView):
-            task = dataclasses.replace(task, label_set=shuffle_label_set(task.label_set, ctx.rng("options")))
+        settings = self.options
+        if isinstance(task, ClassificationInputView):
+            task, settings = self._prepare(task, ctx)
         prompt = render_scope(task.scope)
         for record_number, record in enumerate(task.input_records, start=1):
             prompt += render_record(record_number, record)
         prompt += render_dataset_annotations(task.dataset_annotations)
-        prompt += self.render_question(task)
+        prompt += self.render_question(task, settings)
         return prompt
 
     @override
     def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
-        """Render the expected reply, including rationale."""
-        return target_prompt(task)
+        """Render the expected reply, including rationale.
 
-    def render_question(self, task: TaskInputView) -> PromptBuilder:
-        """Render the question: either the task's own prompt, or else the question from the label set."""
+        With a marker reply format, each line gives the marker of the label, or its marker and name, in the listed
+        order.
+
+        Returns:
+            The builder with the reply.
+        """
+        if not isinstance(task.input_view, ClassificationInputView):
+            return target_prompt(task)
+        view, settings = self._prepare(task.input_view, ctx)
+        if settings.reply_format is OptionReplyFormat.NAME:
+            return target_prompt(task)
+        validate_label_set(view.label_set)
+        names = [label.name for label in view.label_set.labels]
+        markers = dict(zip(names, option_markers(settings.marker, len(names)), strict=True))
+        prompt = PromptBuilder()
+        if task.rationale is not None:
+            prompt.add_text(task.rationale, "")
+        return prompt.add_text(*(reply_line(target, markers, settings) for target in task.targets))
+
+    def render_question(self, task: TaskInputView, settings: OptionSettings) -> PromptBuilder:
+        """Render the question: either the task's own prompt, or else the question from the label set.
+
+        Args:
+            task: The input view, with the label set in the order to list.
+            settings: The resolved option settings, without ``RANDOM``.
+
+        Returns:
+            The question, or an empty builder for an answer task without a prompt.
+        """
         prompt = PromptBuilder()
         if not isinstance(task, ClassificationInputView):
             return prompt.add_text(task.prompt) if task.prompt else prompt
         prompt.add_text(task.prompt or "Question: Which label matches the input?")
         if line := label_set_line(task.label_set):
             prompt.add_text(line)
-        if self.render_options:
-            prompt.add_text(*render_options_lines(task.label_set))
+        if settings.show:
+            prompt.add_text(*render_options_lines(task.label_set, settings))
         if self.render_answer_instructions:
-            prompt.add_text(render_answer_instructions(task.label_set))
+            prompt.add_text(render_answer_instructions(task.label_set, settings))
         return prompt
 
 
@@ -212,20 +259,70 @@ def label_set_line(label_set: LabelSetView) -> str | None:
     return indented(f"Label set: {': '.join(parts)}", 0) if parts else None
 
 
-def render_options_lines(label_set: LabelSetView) -> list[str]:
-    """Return ``Options:`` and one indented line per label, with its description."""
+def render_options_lines(label_set: LabelSetView, settings: OptionSettings) -> list[str]:
+    """Return ``Options:`` and one indented line per label, with its bullet, marker and description.
+
+    Args:
+        label_set: The label set, in the order to list.
+        settings: The resolved option settings, without ``RANDOM``.
+
+    Returns:
+        The lines, such as ``Options:`` and ``  - A) sleep: Non-waking behavior.``.
+    """
     validate_label_set(label_set)
+    labels = label_set.labels
+    markers: list[str | None] = [None] * len(labels)
+    if settings.marker is not OptionMarker.NONE:
+        markers = [
+            marker_with_separator(marker, settings.marker_separator)
+            for marker in option_markers(settings.marker, len(labels))
+        ]
+    bullet = bullet_prefix(settings.bullet)
     return [
         "Options:",
         *(
-            indented(f"- {label.name}" + (f": {label.description}" if label.description else ""), 1)
-            for label in label_set.labels
+            indented(
+                bullet
+                + (f"{marker} " if marker else "")
+                + label.name
+                + (f": {label.description}" if label.description else ""),
+                1,
+            )
+            for label, marker in zip(labels, markers, strict=True)
         ),
     ]
 
 
-def render_answer_instructions(label_set: LabelSetView) -> str:
-    """Return the sentence that says how many labels to answer with."""
+_MARKER_NOUNS = {
+    OptionMarker.NUMBERS: "number",
+    OptionMarker.UPPER_LETTERS: "letter",
+    OptionMarker.LOWER_LETTERS: "letter",
+    OptionMarker.UPPER_ROMAN: "numeral",
+    OptionMarker.LOWER_ROMAN: "numeral",
+}
+
+
+def render_answer_instructions(label_set: LabelSetView, settings: OptionSettings) -> str:
+    """Return the sentence that says how many labels to answer with, and in which form."""
+    if settings.reply_format is OptionReplyFormat.NAME:
+        if label_set.multi_label:
+            return "Answer with every label that applies, one per line."
+        return "Answer with one label."
+    noun = _MARKER_NOUNS[settings.marker]
+    what = noun if settings.reply_format is OptionReplyFormat.MARKER else f"{noun} and the name"
     if label_set.multi_label:
-        return "Answer with every label that applies, one per line."
-    return "Answer with one label."
+        return f"Answer with the {what} of every option that applies, one per line."
+    return f"Answer with the {what} of one option."
+
+
+def reply_line(target: str, markers: dict[str, str], settings: OptionSettings) -> str:
+    """Return the reply for one target label: its marker, or its marker with the separator and its name.
+
+    Raises:
+        TimeFValidationError: If the target is not a label of the label set.
+    """
+    if target not in markers:
+        raise TimeFValidationError(f"target {target!r} is not a label of the label set")
+    if settings.reply_format is OptionReplyFormat.MARKER:
+        return markers[target]
+    return f"{marker_with_separator(markers[target], settings.marker_separator)} {target}"
