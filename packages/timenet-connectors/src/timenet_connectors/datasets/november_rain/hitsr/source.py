@@ -1,5 +1,6 @@
 """Source files, row schemas and task mappings for the pinned HiTSR release."""
 
+import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
@@ -13,6 +14,7 @@ from timenet_connectors.sources.readers import DataRow
 _SPEC = TimeSeriesSpec(spec_type="hitsr_series", name="HiTSR series", unit_value=None, dtype="float64")
 _AXIS = OrdinalAxis()
 _CHOICES = LabelSet(["A", "B", "C", "D"])
+_OPTION_LABEL = re.compile(r"^([A-D])[.:][ \t]*", re.MULTILINE)
 _Values = Annotated[list[FiniteFloat], Field(min_length=1)]
 _Wrapped = Annotated[list[_Values], Field(min_length=1, max_length=1)]
 _SUBSERIES_FORMAT = "Organize the result as a list and do not output any other text."
@@ -135,15 +137,34 @@ class _PatternReasoning(_MultipleChoice):
     answer_1: str
     answer_2: str
 
-    def task(self, dataset: TimeFDataset, filename: str, split: Split) -> ClassificationTask:
+    def available_options(self, filename: str) -> dict[str, str]:
+        parts = _OPTION_LABEL.split(self.option.removeprefix("Options:").strip())
+        if parts[0] or tuple(parts[1::2]) != _CHOICES.names:
+            raise TimeNetConnectorError(f"{filename} id {self.id}: expected four labeled HiTSR options")
+        return {label: text.strip() for label, text in zip(parts[1::2], parts[2::2], strict=True) if text.strip()}
+
+    def task(self, dataset: TimeFDataset, filename: str, split: Split) -> ClassificationTask | None:
+        options = self.available_options(filename)
+        if not options:
+            return None
+        if self.truth not in options:
+            raise TimeNetConnectorError(f"{filename} id {self.id}: keyed option {self.truth} is blank")
+        metadata = self.provenance(filename, 2, "truth", "option")
+        prompt = self.prompt_3 + "\n" + self.option
+        labels = _CHOICES
+        if len(options) != len(_CHOICES.names):
+            metadata["option"] = self.option
+            prompt = "Choose the description that best matches the time series. Reply with its letter.\nOptions:\n"
+            prompt += "\n".join(f"{label}. {text}" for label, text in options.items())
+            labels = LabelSet(options.keys())
         record = dataset.add_record(self.record(filename, "timeseries", self.timeseries[0]))
         return ClassificationTask(
             inputs=[record],
-            prompt=self.prompt_3 + "\n" + self.option,
-            label_set=_CHOICES,
+            prompt=prompt,
+            label_set=labels,
             targets=self.truth,
             split=split,
-            metadata=self.provenance(filename, 2, "truth", "option"),
+            metadata=metadata,
         )
 
 

@@ -4,8 +4,9 @@ dataset_id: november-rain/hitsr
 dataset_version: 1.0.0
 name: HiTSR
 description: >-
-  Numerical-input edition of the HiTSR time-series reasoning dataset. One task
-  per released row, preserving the original train and test partitions. Level 1
+  Numerical-input edition of the HiTSR time-series reasoning dataset. Uses the original
+  train and test partitions. Blank options are omitted. The training row with four
+  empty options (l2_train.json id 29031) has no scored task. Level 1
   asks for numerical readouts and comparisons. Its subseries questions ask for
   the series name, index range, and values in the format of the published answer.
   The original instruction is stored in task metadata as prompt_1. Levels 2 and 3 ask models to

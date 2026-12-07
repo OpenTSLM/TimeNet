@@ -21,7 +21,7 @@ class HiTSRConnector(
     source_revision="566be99bf403051df326eeb883d4e3888cbe508b",
     source_files=SOURCE_FILES,
 ):
-    """Build one numerical-input task per row of the pinned HiTSR release."""
+    """Build numerical-input tasks from the pinned HiTSR release."""
 
     def convert(self, files: Mapping[str, Path]) -> TimeFDataset:
         """Read the released train and test files in order.
@@ -44,7 +44,9 @@ class HiTSRConnector(
                 row_type = ROW_TYPES_BY_LEVEL[name.split("_")[0]]
                 split = Split.from_name(partition.lower())
                 for row in JsonArrayDataReader(files[filename], row_type).iter_rows():
-                    yield row.task(dataset, filename, split)
+                    task = row.task(dataset, filename, split)
+                    if task is not None:
+                        yield task
 
         dataset.add_tasks(tasks())
         return dataset

@@ -28,7 +28,7 @@ _QUESTION = {
     "answer_1": "The second series.",
     "answer_2": "<index>0</index>",
 }
-_OPTIONS = "Which description fits?\nOptions: A. falls B. rises C. constant D. spikes"
+_OPTIONS = "Options: A. falls\nB. rises\nC. constant\nD. spikes"
 _CHOICE = {"id": 0, "2img_prompt": "View the plots.", "option": _OPTIONS, "truth": "B", "truth_1": "<answer>B</answer>"}
 
 
@@ -167,3 +167,25 @@ def test_rounded_endpoints_show_difference(tmp_path):
         "The starting value is 0.2001 at index 0. The ending value is 0.1999 at the final index. The starting value is higher than the ending value."
     ]
     assert task.metadata["answer_1"] == row["answer_1"]
+
+
+def _pattern(option: str) -> dict:
+    return {
+        **_QUESTION,
+        **_CHOICE,
+        "option": option,
+        "prompt_3": "Choose one of A, B, C, or D.",
+        "timeseries": [[1.0, 2.0]],
+    }
+
+
+def test_blank_options_and_unscorable_row(tmp_path):
+    options = "Options: A. \nB. rises\nC. falls\nD. constant"
+    blank = "Options: A. \nB. \nC. \nD."
+    ds = HiTSRConnector().convert(_files(tmp_path, {"Train/l2_train.json": [_pattern(options), _pattern(blank)]}))
+    (task,) = ds.tasks_of(ClassificationTask)
+    assert len(ds.records) == 1
+    assert task.label_set.names == ("B", "C", "D")
+    assert "A." not in str(read_value(task.prompt))
+    assert task.metadata["option"] == options
+    assert [read_value(t) for t in task.targets or ()] == ["B"]
