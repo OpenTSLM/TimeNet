@@ -5,8 +5,9 @@ and return a :class:`PromptBuilder` with text and Signals.
 """
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
+import random
 from typing import Self, TypeAlias
 
 import pyarrow as pa
@@ -155,6 +156,62 @@ class PromptBuilder:
             parts.append(item)
         end_text_part()
         return tuple(parts)
+
+
+@dataclass(frozen=True, slots=True)
+class RenderContext:
+    """What belongs to one rendering, not to the task, such as a random seed.
+
+    :func:`render` passes the same context to the input call and the target call, so a choice that both make from
+    the same stream comes out the same. The context holds no state, so it can be shared freely.
+    """
+
+    random_seed: int | str = 0
+    """The seed of this rendering. A renderer that does not vary ignores it.
+
+    A str lets you combine parts, such as ``f"{dataset_id}:{epoch}"``.
+    """
+    _task_id: str | None = field(default=None, init=False, repr=False)
+    """The ID of the task being rendered. Only :meth:`_for_task` sets it. Not for renderers."""
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.random_seed, int | str):
+            raise TimeFValidationError(
+                f"the random seed must be an int or a str, not {type(self.random_seed).__name__}; "
+                "convert a NumPy integer with int()"
+            )
+
+    @classmethod
+    def _for_task(cls, random_seed: int | str, task_id: str) -> "RenderContext":
+        """Return the context that :func:`render` passes to both renderer calls for one task."""
+        ctx = cls(random_seed=random_seed)
+        # ruff: ignore[unnecessary-dunder-call] - the context is frozen, and the constructor does not take the ID
+        object.__setattr__(ctx, "_task_id", task_id)
+        return ctx
+
+    def rng(self, stream: str) -> random.Random:
+        """Return a new random number generator for this rendering, task and stream.
+
+        The same seed, task and stream always give the same draws, in any process and on any machine with the same
+        Python version. Each call starts again from the same point, so call it once per stream and keep the result.
+
+        Args:
+            stream: What the draws decide, such as ``"options"``. Each stream draws independently of the others.
+
+        Returns:
+            A generator of its own, which no other call shares.
+
+        Raises:
+            TimeFValidationError: If the context has no task ID, because it was not the one that :func:`render`
+                passes. A context that is built, or copied with ``dataclasses.replace()``, has none.
+        """
+        if self._task_id is None:
+            raise TimeFValidationError(
+                f"stream {stream!r}: the context has no task ID; draw only from the context that render() passes"
+            )
+        # JSON keeps the parts apart: seed "1:2" with stream "x" differs from seed "1" with stream "2:x".
+        # ruff: ignore[suspicious-non-cryptographic-random-usage] - choices for prompts, not a secret
+        return random.Random(json.dumps([self.random_seed, self._task_id, stream]))
 
 
 class PromptRenderer(ABC):
