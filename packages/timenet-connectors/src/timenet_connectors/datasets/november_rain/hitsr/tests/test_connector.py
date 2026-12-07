@@ -96,6 +96,18 @@ def test_published_row_layouts_round_trip(tmp_path):
         assert scenario.metadata["level"] == 3
 
 
+def test_subseries_instruction_matches_published_answer(tmp_path):
+    question = "Retrieve the specific numerical values for **Series0** from index 1 to index 2 (inclusive). "
+    original = question + "Organize the result as a list and do not output any other text."
+    answer = "The values for Series0 from index 1 to 2 are: [1.250, 2.500]."
+    row = {**_QUESTION, "prompt_1": original, "answer_1": answer, "timeseries_0": [[0.0, 1.25, 2.5]]}
+    files = _files(tmp_path, {"Test/l1_test_subseries.json": [row]})
+    (task,) = HiTSRConnector().convert(files).tasks_of(AnswerTask)
+    assert read_value(task.prompt) == question + "Name the series and index range, then list the values in order."
+    assert task.metadata["prompt_1"] == original
+    assert [read_value(target) for target in task.targets or ()] == [answer]
+
+
 @pytest.mark.parametrize(
     "columns",
     [

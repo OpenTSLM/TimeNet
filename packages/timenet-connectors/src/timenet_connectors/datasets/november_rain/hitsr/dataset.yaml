@@ -6,7 +6,9 @@ name: HiTSR
 description: >-
   Numerical-input edition of the HiTSR time-series reasoning dataset. One task
   per released row, preserving the original train and test partitions. Level 1
-  asks for numerical readouts and comparisons. Levels 2 and 3 ask models to
+  asks for numerical readouts and comparisons. Its subseries questions ask for
+  the series name, index range, and values in the format of the published answer.
+  The original instruction is stored in task metadata as prompt_1. Levels 2 and 3 ask models to
   select a pattern description or scenario. Each task uses the original series
   in source order on sample-index axes. The image instructions and alternate
   answer formats are available in task metadata.

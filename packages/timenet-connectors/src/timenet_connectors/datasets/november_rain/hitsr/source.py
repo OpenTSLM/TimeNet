@@ -15,6 +15,7 @@ _AXIS = OrdinalAxis()
 _CHOICES = LabelSet(["A", "B", "C", "D"])
 _Values = Annotated[list[FiniteFloat], Field(min_length=1)]
 _Wrapped = Annotated[list[_Values], Field(min_length=1, max_length=1)]
+_SUBSERIES_FORMAT = "Organize the result as a list and do not output any other text."
 _SERIES_KEYS = ("timeseries", "timeseries_0", "timeseries_1", "timeseries_2", "timeseries_3")
 
 
@@ -63,12 +64,21 @@ class _NumericalReadout(_Row):
             if wrapped is None:
                 raise TimeNetConnectorError(f"{filename} id {self.id}: null {key}")
             inputs.append(dataset.add_record(self.record(filename, key, wrapped[0])))
+        prompt = self.prompt_1
+        metadata = self.provenance(filename, 1, "prompt_1", "answer_1")
+        if prompt.endswith(_SUBSERIES_FORMAT):
+            # The published answer names the series and range before the list.
+            metadata["prompt_1"] = prompt
+            prompt = (
+                prompt.removesuffix(_SUBSERIES_FORMAT)
+                + "Name the series and index range, then list the values in order."
+            )
         return AnswerTask(
             inputs=inputs,
-            prompt=self.prompt_1,
+            prompt=prompt,
             targets=self.answer_1,
             split=split,
-            metadata=self.provenance(filename, 1, "prompt_1", "answer_1"),
+            metadata=metadata,
         )
 
 
