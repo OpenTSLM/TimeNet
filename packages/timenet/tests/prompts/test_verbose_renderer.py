@@ -284,3 +284,26 @@ def test_answer_task_ends_with_its_prompt_without_options(capture: Capture):
     assert text.endswith(f"    Channel z: Wrist acceleration, unit g, 100 Hz, 0-30 s.\n{_QUESTION}")
     assert "Options" not in text
     assert prompt.target == (TextPart("No movement.\n\nSleeping."),)
+
+
+def test_shuffle_options_shuffles_the_options_but_not_the_reply(capture: Capture):
+    task = capture.replace(input_annotations=[])
+    renderer = VerbosePromptRenderer(shuffle_options=True)
+
+    texts = {_text(render(task, renderer, random_seed=seed).input) for seed in range(10)}
+
+    assert len(texts) > 1
+    assert _text(render(task, renderer, random_seed=3).input) == _text(render(task, renderer, random_seed=3).input)
+    assert render(task, renderer, random_seed=3).target == (TextPart("sleep"),)
+
+
+def test_without_shuffle_options_the_seed_changes_nothing(capture: Capture):
+    with_seed = render(capture.task, VerbosePromptRenderer(), random_seed=3)
+
+    assert _text(with_seed.input) == _text(render(capture.task, VerbosePromptRenderer()).input)
+
+
+def test_repr_shows_every_setting():
+    assert repr(VerbosePromptRenderer(shuffle_options=True)) == (
+        "VerbosePromptRenderer(render_options=True, render_answer_instructions=True, shuffle_options=True)"
+    )

@@ -1,6 +1,7 @@
 """A verbose prompt renderer for classification and answer tasks."""
 
 from collections.abc import Iterable, Sequence
+import dataclasses
 
 from typing_extensions import override
 
@@ -8,6 +9,7 @@ from timenet.prompts.formatting import (
     render_annotation_line,
     render_seconds,
     render_unit_symbol,
+    shuffle_label_set,
     target_prompt,
     validate_label_set,
 )
@@ -34,7 +36,9 @@ class VerbosePromptRenderer(PromptRenderer):
     connector tests.
     """
 
-    def __init__(self, *, render_options: bool = True, render_answer_instructions: bool = True) -> None:
+    def __init__(
+        self, *, render_options: bool = True, render_answer_instructions: bool = True, shuffle_options: bool = False
+    ) -> None:
         """Configure the renderer.
 
         Args:
@@ -43,19 +47,24 @@ class VerbosePromptRenderer(PromptRenderer):
                 such as TSAQA.
             render_answer_instructions: Write the sentence that says how many labels to answer with after the
                 question. Turn it off for a dataset whose prompts say how to answer, such as TSAQA.
+            shuffle_options: List the options in an order that the seed and the task's ID fix. A task's own prompt
+                keeps its text.
         """
         self.render_options = render_options
         self.render_answer_instructions = render_answer_instructions
+        self.shuffle_options = shuffle_options
 
     def __repr__(self) -> str:
         return (
             f"{type(self).__name__}(render_options={self.render_options}, "
-            f"render_answer_instructions={self.render_answer_instructions})"
+            f"render_answer_instructions={self.render_answer_instructions}, shuffle_options={self.shuffle_options})"
         )
 
     @override
     def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:
         """Render the Records, Sources and Signals with their annotations and scope as context, then the question."""
+        if self.shuffle_options and isinstance(task, ClassificationInputView):
+            task = dataclasses.replace(task, label_set=shuffle_label_set(task.label_set, ctx.rng("options")))
         prompt = render_scope(task.scope)
         for number, record in enumerate(task.input_records, start=1):
             prompt += render_record(number, record)
