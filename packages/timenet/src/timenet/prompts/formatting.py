@@ -1,13 +1,14 @@
 """Text helpers that the default prompt renderers share."""
 
 from collections.abc import Iterable, Mapping
+import random
 
 import pint
 
 from timenet.errors import TimeFValidationError
 from timenet.prompts.render import PromptBuilder
 from timenet.prompts.views import AnnotationView, ClassificationInputView, LabelSetView, TaskTargetView
-from timenet.types import ureg
+from timenet.types import Label, ureg
 
 
 def as_separate_lines(items: Iterable[object]) -> str:
@@ -59,6 +60,14 @@ def validate_label_set(label_set: LabelSetView) -> None:
             raise TimeFValidationError(
                 f"label {label.name!r} holds a line break, but the prompt writes each label on one line"
             )
+
+
+def ordered_labels(label_set: LabelSetView, rng: random.Random | None) -> tuple[Label, ...]:
+    """Return the labels in the label set's order, or shuffled with ``rng``, such as ``ctx.rng("options")``."""
+    labels = list(label_set.labels)
+    if rng is not None:
+        rng.shuffle(labels)
+    return tuple(labels)
 
 
 def target_prompt(task: TaskTargetView) -> PromptBuilder:

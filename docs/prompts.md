@@ -63,17 +63,25 @@ prompt = render(
 )
 ```
 
-## Shuffle the options
+## Vary the prompt with a seed
 
-Pass `shuffle_seed` to `render()` to shuffle the labels of label sets, so
-that a model does not learn their order. The seed and the task's ID fix the order, so a run with the
-same seed gives the same order. Pass another seed, such as the epoch, to get another order.
+A renderer can vary its text from one rendering to the next, for example to shuffle the options of
+a label set so that a model does not learn their order. Turn the variation on in the renderer, and
+pass `random_seed` to `render()`:
 
 ```python
-prompt = render(task, BasicPromptRenderer(), shuffle_seed=epoch)
+renderer = BasicPromptRenderer(shuffle_options=True)
+prompt = render(task, renderer, random_seed=epoch)
 ```
 
-A prompt of the task's own that lists the options keeps its order.
+The seed and the task's ID fix every choice, so one seed for a whole run or epoch gives each task
+its own order, and a run with the same seed gives the same orders again. Pass another seed, such as
+the next epoch, to get other orders. The choices are the same in any process and on any machine
+with the same TimeNet and Python versions.
+
+Task IDs count from 1 in each dataset, so tasks with the same ID in two datasets get the same order
+for one seed. If you train on several datasets, put the dataset into the seed, such as
+`random_seed=f"{dataset_id}:{epoch}"`.
 
 ## Default renderers
 
@@ -81,7 +89,7 @@ TimeNet has default renderers for classification and answer tasks. Your code cho
 
 | Renderer | Question |
 | --- | --- |
-| `BasicPromptRenderer` | The task's own prompt as it is. Without one, a classification task gets "Which label matches the input?" with the options on one line, and an answer task gets no question after its input. |
+| `BasicPromptRenderer` | The task's own prompt as it is. Without one, a classification task gets "Which label matches the input?" with the options on one line, and an answer task gets no question after its input. With `shuffle_options=True`, the options come in an order that the seed fixes. |
 
 The renderers reply with the rationale and an empty line, if the task has a rationale, then one
 label or answer per line. A label with a line break fails with a `TimeFValidationError`, because it
@@ -191,3 +199,65 @@ Pass an instance, such as `render(task, Short())`.
 `render_input_prompt()` gets a `TaskInputView`, which has no `targets` or `rationale`, so it cannot
 reach the answer. `render_target_prompt()` gets a `TaskTargetView`, which holds the input view and
 both. Check the type of the input view to handle each task type, as the example does.
+
+### Vary the text
+
+A renderer that varies its text draws from the context. `ctx.rng(stream)` returns a new
+`random.Random` for the seed, the task and the stream. This renderer lists the options of a
+classification task with keys in a style that the seed picks, and replies with the keys of the
+targets in the same style.
+
+```python
+import string
+
+
+def key_styles(count: int) -> list[list[str]]:
+    styles = [[str(number) for number in range(1, count + 1)]]
+    if count <= len(string.ascii_uppercase):
+        styles.append(list(string.ascii_uppercase[:count]))
+        styles.append(list(string.ascii_lowercase[:count]))
+    return styles
+
+
+class Keyed(PromptRenderer):
+    def keys(self, labels, ctx: RenderContext) -> dict[str, str]:
+        style = ctx.rng("key_style").choice(key_styles(len(labels)))
+        return {label.name: key for label, key in zip(labels, style)}
+
+    def render_input_prompt(
+        self, task: TaskInputView, ctx: RenderContext
+    ) -> PromptBuilder:
+        assert isinstance(task, ClassificationInputView)
+        keys = self.keys(task.label_set.labels, ctx)
+        prompt = PromptBuilder().add_text("Which label matches?")
+        return prompt.add_text(
+            *(f"{key}: {name}" for name, key in keys.items())
+        )
+
+    def render_target_prompt(
+        self, task: TaskTargetView, ctx: RenderContext
+    ) -> PromptBuilder:
+        assert isinstance(task.input_view, ClassificationInputView)
+        keys = self.keys(task.input_view.label_set.labels, ctx)
+        return PromptBuilder().add_text(*(keys[t] for t in task.targets))
+```
+
+Follow these rules, so that the same seed always gives the same text:
+
+1. Draw only from `ctx.rng(stream)`. Never use the global `random`, `numpy.random` or a seed from
+   the time. Use the context that `render()` passes, and do not build or copy one: a context that
+   you build, or copy with `dataclasses.replace()`, has no task ID, and `ctx.rng()` raises.
+2. Turn a variation on in the constructor, not with the seed. The seed only picks the variant.
+   Show every setting in `repr()`, and log `repr(renderer)`, your seed scheme and the TimeNet
+   version with a run.
+3. Call `ctx.rng(stream)` once per stream and keep the generator. Each call starts again from the
+   same point, so two calls with the same stream give the same draws. For many independent draws,
+   use one generator, or distinct names such as `f"typos:{line}"`.
+4. For a choice that the input and the reply share, such as the key style above, use the same
+   stream name in both methods. `render()` gives both methods the same context, so both draw the
+   same.
+5. Name a stream after what it decides, such as `"options"`, `"key_style"` or `"typos"`. A new
+   stream then never changes the draws of another.
+6. Give a helper the narrowest thing it needs. A helper that makes one random choice takes a
+   `random.Random`, as `ordered_labels(label_set, rng)` in `timenet.prompts.formatting` does. Only
+   a helper that needs several streams takes the context.

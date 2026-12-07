@@ -1,6 +1,9 @@
+from _prompt_capture import Capture
 import pytest
 
-from timenet.prompts.formatting import render_unit_symbol
+from timenet.prompts import RenderContext
+from timenet.prompts.formatting import ordered_labels, render_unit_symbol
+from timenet.prompts.views import ClassificationInputView, build_view
 from timenet.types import ureg
 
 
@@ -18,3 +21,15 @@ def test_custom_unit_symbols_take_precedence():
     assert render_unit_symbol(ureg.standard_gravity, custom) == "G"
     assert render_unit_symbol(ureg.Unit("millivolt"), custom) == ""
     assert render_unit_symbol(ureg.hertz, custom) == "Hz"
+
+
+def test_ordered_labels_keeps_the_order_without_a_generator_and_pins_a_shuffle(capture: Capture):
+    view = build_view(capture.task).input_view
+    assert isinstance(view, ClassificationInputView)
+
+    kept = ordered_labels(view.label_set, None)
+    shuffled = ordered_labels(view.label_set, RenderContext._for_task(7, "12").rng("options"))
+
+    assert [label.name for label in kept] == ["light", "moderate-vigorous", "sedentary", "sleep"]
+    # Pinned, so that a change of the shuffle between Python versions fails here.
+    assert [label.name for label in shuffled] == ["sedentary", "moderate-vigorous", "sleep", "light"]
