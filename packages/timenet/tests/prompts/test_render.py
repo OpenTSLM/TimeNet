@@ -167,3 +167,7 @@ def test_formatter_rejects_values_that_are_not_finite(value: float):
 def test_signal_text_formatter_needs_a_significant_digit():
     with pytest.raises(ValidationError, match="significant_digits"):
         SignalTextFormatter(significant_digits=0)
+
+
+def test_renderer_repr_names_the_class_without_an_address():
+    assert repr(_Question()) == "_Question()"
