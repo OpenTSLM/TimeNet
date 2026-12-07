@@ -86,18 +86,18 @@ def test_input_view_rejects(capture: Capture, change, message):
         build_view(change(capture))
 
 
-def test_shuffle_seed_shuffles_the_labels_the_same_way_on_each_run(capture: Capture):
+def test_build_view_keeps_the_label_order(capture: Capture):
     task = capture.replace(input_annotations=[])
 
-    def names(seed: int | None) -> list[str]:
-        values = build_view(task, shuffle_seed=seed).input_view
-        assert isinstance(values, ClassificationInputView)
-        return [label.name for label in values.label_set.labels]
+    built = build_view(task)
 
-    assert names(None) == ["light", "moderate-vigorous", "sedentary", "sleep"]
-    assert names(3) == names(3)
-    assert sorted(names(3)) == names(None)
-    assert len({tuple(names(seed)) for seed in range(10)}) > 1
+    assert isinstance(built.input_view, ClassificationInputView)
+    assert [label.name for label in built.input_view.label_set.labels] == [
+        "light",
+        "moderate-vigorous",
+        "sedentary",
+        "sleep",
+    ]
 
 
 def label_set_with(*annotations: Annotation) -> LabelSet:

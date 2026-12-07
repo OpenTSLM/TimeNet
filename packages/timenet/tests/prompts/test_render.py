@@ -9,13 +9,14 @@ from timenet.errors import TimeFValidationError
 from timenet.prompts import (
     PromptBuilder,
     PromptRenderer,
+    RenderContext,
     RenderedPrompt,
     SignalPart,
     SignalTextFormatter,
     TextPart,
     render,
 )
-from timenet.prompts.views import ClassificationInputView, TaskInputView, TaskTargetView, build_view
+from timenet.prompts.views import TaskInputView, TaskTargetView, build_view
 from timenet.types import ClassificationTask, MissingReason, MissingValues, TimeSeriesSpec, ureg
 
 
@@ -23,12 +24,24 @@ class _Question(PromptRenderer):
     """Asks a question without Signals and replies with the labels."""
 
     @override
-    def render_input_prompt(self, task: TaskInputView) -> PromptBuilder:
+    def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:
         return PromptBuilder().add_text("Question?")
 
     @override
-    def render_target_prompt(self, task: TaskTargetView) -> PromptBuilder:
+    def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
         return PromptBuilder().add_text(*task.targets)
+
+
+class _Style(PromptRenderer):
+    """Draws a style from the same stream for the input and for the reply."""
+
+    @override
+    def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:
+        return PromptBuilder().add_text(ctx.rng("style").choice("ABCDEFGH"))
+
+    @override
+    def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
+        return PromptBuilder().add_text(ctx.rng("style").choice("ABCDEFGH"))
 
 
 def test_builder_lays_out_text_and_signal_parts(capture: Capture):
@@ -69,16 +82,40 @@ def test_render_builds_the_input_and_the_reply(capture: Capture):
     )
 
 
-def test_render_passes_the_shuffle_seed_to_the_view(capture: Capture):
-    class Options(_Question):
+def test_render_passes_one_context_with_the_seed_and_the_task_id(capture: Capture):
+    seen: list[RenderContext] = []
+
+    class Spy(_Question):
         @override
-        def render_input_prompt(self, task: TaskInputView) -> PromptBuilder:
-            assert isinstance(task, ClassificationInputView)
-            return PromptBuilder().add_text(", ".join(label.name for label in task.label_set.labels))
+        def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:
+            seen.append(ctx)
+            return super().render_input_prompt(task, ctx)
 
-    orders = {render(capture.task, Options(), shuffle_seed=seed).input for seed in range(10)}
+        @override
+        def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
+            seen.append(ctx)
+            return super().render_target_prompt(task, ctx)
 
-    assert len(orders) > 1
+    render(capture.task, Spy(), random_seed=5)
+
+    assert seen[0] is seen[1]
+    assert (seen[0].random_seed, seen[0]._task_id) == (5, str(capture.task.id))
+
+
+def test_input_and_target_agree_on_a_drawn_choice(capture: Capture):
+    for seed in range(10):
+        prompt = render(capture.task, _Style(), random_seed=seed)
+        assert prompt.input == prompt.target
+
+
+def test_one_seed_gives_each_task_its_own_draws(capture: Capture):
+    other = capture.replace()
+
+    def styles(task: ClassificationTask) -> list[tuple]:
+        return [render(task, _Style(), random_seed=seed).input for seed in range(10)]
+
+    assert styles(capture.task) == styles(capture.task)
+    assert styles(capture.task) != styles(other)
 
 
 def test_signals_as_text_write_the_values_into_the_text(capture: Capture):
@@ -98,7 +135,7 @@ def test_signals_as_text_write_the_values_into_the_text(capture: Capture):
 
     class Captioned(_Question):
         @override
-        def render_input_prompt(self, task: TaskInputView) -> PromptBuilder:
+        def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:
             [signal] = task.input_records[0].signals
             return PromptBuilder().add_text("Signal:").add_signal(signal, caption="lead: II").add_text("Question?")
 

@@ -1,12 +1,19 @@
 """The basic prompt renderer for classification and answer tasks."""
 
 from collections.abc import Iterable
+import dataclasses
 
 from typing_extensions import override
 
 from timenet.errors import TimeFValidationError
-from timenet.prompts.formatting import as_separate_lines, render_annotation_line, target_prompt, validate_label_set
-from timenet.prompts.render import PromptBuilder, PromptRenderer
+from timenet.prompts.formatting import (
+    as_separate_lines,
+    render_annotation_line,
+    shuffle_label_set,
+    target_prompt,
+    validate_label_set,
+)
+from timenet.prompts.render import PromptBuilder, PromptRenderer, RenderContext
 from timenet.prompts.views import (
     AnnotationView,
     ClassificationInputView,
@@ -20,9 +27,23 @@ from timenet.prompts.views import (
 class BasicPromptRenderer(PromptRenderer):
     """Baseline prompt renderer."""
 
+    def __init__(self, *, shuffle_options: bool = False) -> None:
+        """Configure what varies with the seed.
+
+        Args:
+            shuffle_options: List the options of a label set in an order that the seed and the task's ID fix. A
+                task's own prompt keeps its text.
+        """
+        self.shuffle_options = shuffle_options
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(shuffle_options={self.shuffle_options})"
+
     @override
-    def render_input_prompt(self, task: TaskInputView) -> PromptBuilder:
+    def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:
         """Reference implementation for building an input prompt."""
+        if self.shuffle_options and isinstance(task, ClassificationInputView):
+            task = dataclasses.replace(task, label_set=shuffle_label_set(task.label_set, ctx.rng("options")))
         prompt = PromptBuilder()
         for record in task.input_records:
             prompt += signals_prompt(record)
@@ -33,7 +54,7 @@ class BasicPromptRenderer(PromptRenderer):
         return prompt
 
     @override
-    def render_target_prompt(self, task: TaskTargetView) -> PromptBuilder:
+    def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
         """Build the expected reply: the rationale and an empty line, then one label or answer per line."""
         return target_prompt(task)
 

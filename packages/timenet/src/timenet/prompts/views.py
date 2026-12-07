@@ -1,9 +1,8 @@
 """Views on top of Tasks and task related data, filtered by what prompt rendering should be able to see."""
 
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from fractions import Fraction
-import random
 from typing import Literal, NamedTuple, TypeAlias, assert_never
 
 import pint
@@ -404,7 +403,7 @@ class BuiltView(NamedTuple):
     target_view: TaskTargetView
 
 
-def build_view(task: Task, shuffle_seed: int | None = None) -> BuiltView:
+def build_view(task: Task) -> BuiltView:
     """Build the input and target views of a classification task or an answer task.
 
     Each input Record is built with :func:`build_record_view`. The selected annotations that no input Record holds
@@ -412,8 +411,6 @@ def build_view(task: Task, shuffle_seed: int | None = None) -> BuiltView:
 
     Args:
         task: The task.
-        shuffle_seed: Shuffle the labels of a classification task's label set, in an order that the seed and
-            the task's ID fix. ``None`` keeps the label set's order.
 
     Returns:
         The input view and the target view.
@@ -442,10 +439,7 @@ def build_view(task: Task, shuffle_seed: int | None = None) -> BuiltView:
     }
     task_view: TaskInputView
     if isinstance(task, ClassificationTask):
-        label_set = _build_label_set_view(task.label_set)
-        if shuffle_seed is not None:
-            label_set = _shuffled_labels(label_set, task, shuffle_seed)
-        task_view = ClassificationInputView(**shared_attributes, label_set=label_set)
+        task_view = ClassificationInputView(**shared_attributes, label_set=_build_label_set_view(task.label_set))
     elif isinstance(task, AnswerTask):
         task_view = AnswerInputView(**shared_attributes)
     else:
@@ -509,14 +503,6 @@ def _build_label_set_view(label_set: LabelSet) -> LabelSetView:
         multi_label=label_set.multi_label,
         labels=tuple(label_set.labels),
     )
-
-
-def _shuffled_labels(label_set: LabelSetView, task: ClassificationTask, shuffle_seed: int) -> LabelSetView:
-    """Shuffle the labels in an order that the seed and the task's ID fix."""
-    labels = list(label_set.labels)
-    # ruff: ignore[suspicious-non-cryptographic-random-usage] - an order for prompts, not a secret
-    random.Random(f"{shuffle_seed}:{task.id}").shuffle(labels)
-    return replace(label_set, labels=tuple(labels))
 
 
 def _target_texts(task: PromptTask, what: Literal["label", "answer"]) -> tuple[str, ...]:

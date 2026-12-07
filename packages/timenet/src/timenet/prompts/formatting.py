@@ -1,6 +1,8 @@
 """Text helpers that the default prompt renderers share."""
 
 from collections.abc import Iterable, Mapping
+import dataclasses
+import random
 
 import pint
 
@@ -59,6 +61,13 @@ def validate_label_set(label_set: LabelSetView) -> None:
             raise TimeFValidationError(
                 f"label {label.name!r} holds a line break, but the prompt writes each label on one line"
             )
+
+
+def shuffle_label_set(label_set: LabelSetView, rng: random.Random) -> LabelSetView:
+    """Return the label set with its labels shuffled with ``rng``, such as ``ctx.rng("options")``."""
+    labels = list(label_set.labels)
+    rng.shuffle(labels)
+    return dataclasses.replace(label_set, labels=tuple(labels))
 
 
 def target_prompt(task: TaskTargetView) -> PromptBuilder:

@@ -51,14 +51,37 @@ def test_prompt_replaces_the_label_question(capture: Capture):
     assert "Options" not in text
 
 
-def test_shuffle_seed_shuffles_the_options_but_not_the_reply(capture: Capture):
+def test_shuffle_options_shuffles_the_options_but_not_the_reply(capture: Capture):
     task = capture.replace(input_annotations=[])
-    renderer = BasicPromptRenderer()
+    renderer = BasicPromptRenderer(shuffle_options=True)
 
-    questions = {_text(render(task, renderer, shuffle_seed=seed).input) for seed in range(10)}
+    questions = {_text(render(task, renderer, random_seed=seed).input) for seed in range(10)}
 
     assert len(questions) > 1
-    assert render(task, renderer, shuffle_seed=3).target == (TextPart("sleep"),)
+    assert _text(render(task, renderer, random_seed=3).input) == _text(render(task, renderer, random_seed=3).input)
+    assert render(task, renderer, random_seed=3).target == (TextPart("sleep"),)
+
+
+def test_without_shuffle_options_the_seed_changes_nothing(capture: Capture):
+    with_seed = render(capture.task, BasicPromptRenderer(), random_seed=3)
+
+    assert _text(with_seed.input) == _text(render(capture.task, BasicPromptRenderer()).input)
+
+
+def test_shuffle_options_keeps_the_tasks_own_prompt(capture: Capture):
+    task = capture.replace(prompt=_QUESTION)
+    expected = _text(render(task, BasicPromptRenderer()).input)
+
+    texts = {
+        _text(render(task, BasicPromptRenderer(shuffle_options=True), random_seed=seed).input) for seed in range(10)
+    }
+
+    assert texts == {expected}
+
+
+def test_repr_shows_the_setting():
+    assert repr(BasicPromptRenderer()) == "BasicPromptRenderer(shuffle_options=False)"
+    assert repr(BasicPromptRenderer(shuffle_options=True)) == "BasicPromptRenderer(shuffle_options=True)"
 
 
 def test_writes_the_annotations_of_child_sources(capture: Capture):
