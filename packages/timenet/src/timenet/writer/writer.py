@@ -79,6 +79,7 @@ class TimeFWriter:
         registry: "BaseRegistry | None" = None,
         pinned_by: Mapping[DatasetRef, PayloadSource] | None = None,
         self_contained: bool = False,
+        optimize_for_small_release: bool = False,
     ) -> None:
         """Configure the writer.
 
@@ -110,6 +111,8 @@ class TimeFWriter:
                 a pinned file differs, :meth:`close` raises and discards the staged release.
             self_contained: Write a release that needs no other release, for example a small test
                 fixture cut out of a full build.
+            optimize_for_small_release: Minimize the disk size of a small release. A large release
+                reads more slowly.
 
         Raises:
             TimeFValidationError: If ``dataset.metadata.dataset_id`` is empty, ``values_backend`` or
@@ -149,6 +152,7 @@ class TimeFWriter:
         self._replace = replace
         self._pinned_by = dict(pinned_by or {})
         self._self_contained = self_contained
+        self._optimize_for_small_release = optimize_for_small_release
 
         version = str(dataset.metadata.dataset_version)
         self._final_dir = self._root / dataset.metadata.dataset_id / version
@@ -238,7 +242,9 @@ class TimeFWriter:
             else self._dataset.iter_tasks()
         )
         self._task_type_counts = DuckDBControlWriter(
-            self._staging_dir / CONTROL_FILE, external=self._external
+            self._staging_dir / CONTROL_FILE,
+            external=self._external,
+            optimize_for_small_release=self._optimize_for_small_release,
         ).write_hierarchy(
             self._dataset,
             placements,

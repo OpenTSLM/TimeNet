@@ -422,3 +422,23 @@ def test_a_self_contained_release_also_copies_time_offsets_and_long_texts(tmp_pa
         restored = reader.read()
     assert restored.records[0].signals[0].time_offsets_us().tolist() == offsets
     assert restored.tasks[0].prompt == prompt
+
+
+def _storage(release) -> tuple[int, str]:
+    """Return the block size and the storage version of a release's control database."""
+    with duckdb.connect(str(release / "control.duckdb"), read_only=True) as connection:
+        block_size = connection.execute("SELECT block_size FROM pragma_database_size()").fetchall()[0][0]
+        tags = connection.execute("SELECT tags FROM duckdb_databases() WHERE NOT internal").fetchall()[0][0]
+    return block_size, tags["storage_version"]
+
+
+def test_optimize_for_small_release_writes_a_smaller_control_file_that_reads_the_same(tmp_path):
+    default = _written(tmp_path / "default")
+    small = _written(tmp_path / "small", optimize_for_small_release=True)
+
+    assert _storage(default) == (262_144, "v1.0.0+")
+    assert _storage(small) == (16_384, "v1.5.0+")
+    assert (small / "control.duckdb").stat().st_size < (default / "control.duckdb").stat().st_size / 4
+    with TimeFReader(open_local_version(default)) as one, TimeFReader(open_local_version(small)) as two:
+        assert _values(two.read()) == _values(one.read())
+        assert two.read_task_table() == one.read_task_table()

@@ -269,18 +269,21 @@ class _LabelSetRows:
 class DuckDBControlWriter:
     """Serialize the relational part of one immutable TimeF version."""
 
-    def __init__(self, path: Path, *, external: PackedValueWriter) -> None:
+    def __init__(self, path: Path, *, external: PackedValueWriter, optimize_for_small_release: bool = False) -> None:
         """Configure a new local control database.
 
         Args:
             path: Destination path. It must not already exist.
             external: Writer for packed text and irregular time offsets beside the catalog.
+            optimize_for_small_release: Minimize the size of a small release's control database. A large release
+                reads more slowly.
 
         Raises:
             FileExistsError: If ``path`` already exists.
         """
         self.path = Path(path)
         self.external = external
+        self.optimize_for_small_release = optimize_for_small_release
         if self.path.exists():
             raise FileExistsError(f"control database already exists at {self.path}")
         self._storage_ids: defaultdict[str, Iterator[int]] = defaultdict(lambda: count(1))
@@ -314,7 +317,7 @@ class DuckDBControlWriter:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._null_counts = {} if null_counts is None else null_counts
         try:
-            with connect_control(self.path) as connection:
+            with connect_control(self.path, optimize_for_small_release=self.optimize_for_small_release) as connection:
                 create_control_schema(connection)
                 with transaction(connection):
                     task_counts, signal_values = self._write_objects(
