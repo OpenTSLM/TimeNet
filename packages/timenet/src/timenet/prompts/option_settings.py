@@ -4,6 +4,7 @@ Each style setting is a :class:`~enum.StrEnum`, so a config file can give it as 
 the seed pick a value per task.
 """
 
+import dataclasses
 from dataclasses import dataclass
 from enum import StrEnum
 import string
@@ -12,6 +13,7 @@ from typing import TypeVar
 import roman
 
 from timenet.errors import TimeFValidationError
+from timenet.prompts.render import RenderContext
 
 
 _E = TypeVar("_E", bound=StrEnum)
@@ -220,3 +222,47 @@ def bullet_prefix(bullet: OptionBullet) -> str:
     if bullet not in prefixes:
         raise TimeFValidationError("the option bullet 'random' writes nothing; resolve it first")
     return prefixes[bullet]
+
+
+def resolve_option_settings(settings: OptionSettings, label_count: int, ctx: RenderContext) -> OptionSettings:
+    """Return the settings with each ``RANDOM`` style drawn from its own stream of ``ctx``.
+
+    A fixed style stays as it is and draws nothing. Each draw keeps only the values that fit: a marker style only
+    if it fits the number of labels, no ``NONE`` marker for a marker reply, and a reply format drawn last, among
+    those that fit the drawn marker. So the result never builds a prompt that cannot be answered. The candidates
+    keep the order of their enum.
+
+    Args:
+        settings: The renderer's settings.
+        label_count: The number of labels in the label set.
+        ctx: The context that :func:`~timenet.prompts.render` passes.
+
+    Returns:
+        The settings without ``RANDOM``.
+    """
+    bullet = settings.bullet
+    if bullet is OptionBullet.RANDOM:
+        bullet = ctx.rng("option_bullet").choice([item for item in OptionBullet if item is not OptionBullet.RANDOM])
+    marker = settings.marker
+    if marker is OptionMarker.RANDOM:
+        markers = [
+            item
+            for item in OptionMarker
+            if item is not OptionMarker.RANDOM
+            and label_count <= _MARKER_LIMITS.get(item, label_count)
+            and not (item is OptionMarker.NONE and settings.reply_format in _MARKER_REPLIES)
+        ]
+        marker = ctx.rng("option_marker").choice(markers)
+    separator = settings.marker_separator
+    if separator is OptionMarkerSeparator.RANDOM:
+        separators = [item for item in OptionMarkerSeparator if item is not OptionMarkerSeparator.RANDOM]
+        separator = ctx.rng("option_marker_separator").choice(separators)
+    reply_format = settings.reply_format
+    if reply_format is OptionReplyFormat.RANDOM:
+        formats = [item for item in OptionReplyFormat if item is not OptionReplyFormat.RANDOM]
+        if marker is OptionMarker.NONE:
+            formats = [OptionReplyFormat.NAME]
+        reply_format = ctx.rng("option_reply_format").choice(formats)
+    return dataclasses.replace(
+        settings, bullet=bullet, marker=marker, marker_separator=separator, reply_format=reply_format
+    )

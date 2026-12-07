@@ -1,6 +1,7 @@
 import pytest
 
 from timenet.errors import TimeFValidationError
+from timenet.prompts import RenderContext
 from timenet.prompts.option_settings import (
     OptionBullet,
     OptionMarker,
@@ -10,6 +11,7 @@ from timenet.prompts.option_settings import (
     bullet_prefix,
     marker_with_separator,
     option_markers,
+    resolve_option_settings,
 )
 
 
@@ -84,3 +86,67 @@ def test_a_marker_reply_needs_a_marker(reply_format):
 def test_markers_need_the_options_shown():
     with pytest.raises(TimeFValidationError, match="show is False"):
         OptionSettings(show=False, marker=OptionMarker.NUMBERS)
+
+
+_ALL_RANDOM = OptionSettings(
+    bullet=OptionBullet.RANDOM,
+    marker=OptionMarker.RANDOM,
+    marker_separator=OptionMarkerSeparator.RANDOM,
+    reply_format=OptionReplyFormat.RANDOM,
+)
+
+
+def _ctx(seed: int) -> RenderContext:
+    return RenderContext._for_task(seed, "1")
+
+
+def test_fixed_settings_stay():
+    fixed = OptionSettings(
+        shuffle=True,
+        bullet=OptionBullet.ASTERISK,
+        marker=OptionMarker.LOWER_ROMAN,
+        marker_separator=OptionMarkerSeparator.DOT,
+        reply_format=OptionReplyFormat.MARKER,
+    )
+
+    assert resolve_option_settings(fixed, 4, _ctx(0)) == fixed
+
+
+def test_random_resolves_to_values_that_fit():
+    for seed in range(50):
+        resolved = resolve_option_settings(_ALL_RANDOM, 4, _ctx(seed))
+
+        assert "random" not in {resolved.bullet, resolved.marker, resolved.marker_separator, resolved.reply_format}
+        if resolved.marker is OptionMarker.NONE:
+            assert resolved.reply_format is OptionReplyFormat.NAME
+
+
+def test_random_draws_every_value():
+    resolved = [resolve_option_settings(_ALL_RANDOM, 4, _ctx(seed)) for seed in range(300)]
+
+    assert {r.marker for r in resolved} == set(OptionMarker) - {OptionMarker.RANDOM}
+    assert {r.bullet for r in resolved} == set(OptionBullet) - {OptionBullet.RANDOM}
+    assert {r.marker_separator for r in resolved} == set(OptionMarkerSeparator) - {OptionMarkerSeparator.RANDOM}
+    assert {r.reply_format for r in resolved} == set(OptionReplyFormat) - {OptionReplyFormat.RANDOM}
+
+
+def test_random_marker_skips_letters_above_26_labels():
+    markers = {resolve_option_settings(_ALL_RANDOM, 27, _ctx(seed)).marker for seed in range(300)}
+
+    assert not markers & {OptionMarker.UPPER_LETTERS, OptionMarker.LOWER_LETTERS}
+
+
+def test_random_marker_skips_roman_numerals_above_4999_labels():
+    markers = {resolve_option_settings(_ALL_RANDOM, 5000, _ctx(seed)).marker for seed in range(100)}
+
+    assert markers == {OptionMarker.NONE, OptionMarker.NUMBERS}
+
+
+def test_random_marker_with_a_marker_reply_never_draws_none():
+    settings = OptionSettings(marker=OptionMarker.RANDOM, reply_format=OptionReplyFormat.MARKER)
+
+    assert all(resolve_option_settings(settings, 4, _ctx(seed)).marker is not OptionMarker.NONE for seed in range(100))
+
+
+def test_the_same_context_resolves_the_same():
+    assert resolve_option_settings(_ALL_RANDOM, 4, _ctx(7)) == resolve_option_settings(_ALL_RANDOM, 4, _ctx(7))
