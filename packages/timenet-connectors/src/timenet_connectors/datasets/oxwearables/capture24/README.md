@@ -50,8 +50,9 @@ Record each, and the 8 participants whose recording has a gap have two. That mak
 151 participants.
 
 Each Record has one Source, `Axivity AX3`, with three float32 signals: `x`, `y`, and `z`. The
-signals use `standard_gravity` units. The Source metadata names the device and its placement, the
-dominant wrist.
+signals use `standard_gravity` units. Two static Source annotations name the device, `device`, and
+its placement, `placement`: the dominant wrist. They are annotations, not metadata, because metadata
+is never model input and a task can select an annotation.
 
 The timestamps have no time zone, and their dates are randomized, so the origin has no timestamp.
 The connector stores the following information instead:
@@ -119,6 +120,7 @@ their `benchmark.py` scores:
 | `targets` | The window's class in the scheme |
 | `label_set` | `willetts_specific_2018` or `walmsley_2020` |
 | `split` | `train` for P001 to P100, `test` for P101 to P151 |
+| `input_annotations` | The `placement` annotation of the Record's Source |
 
 A bin is a fixed 10 s time interval. `make_windows` starts the bins at the recording's first sample.
 After a gap, the bins stay on this original time grid. A bin becomes a window if it contains exactly
