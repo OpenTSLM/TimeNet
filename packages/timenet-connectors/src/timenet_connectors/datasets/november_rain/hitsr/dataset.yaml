@@ -12,7 +12,8 @@ description: >-
   answers use exact tagged values and report ties. Endpoint answers use source precision
   when rounding hides their ordering. Subseries questions request the series, index
   range, and values. Level 3 asks for the published reasoning followed by the choice
-  letter on its own line. Task metadata retains original prompts, options, and answers
+  letter on its own line. A matching answer tag at the end of the source rationale is omitted
+  from the rendered reply. Task metadata retains original prompts, options, and answers
   when edited. Signals retain their original lengths and sample-index axes.
 license: NONE
 source_url: https://huggingface.co/datasets/November-Rain/HiTSR

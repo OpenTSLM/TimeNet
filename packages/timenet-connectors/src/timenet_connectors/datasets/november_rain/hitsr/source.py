@@ -189,15 +189,21 @@ class _ScenarioReasoning(_MultipleChoice):
                 "Explain how the pattern, numerical values, and scenario support your choice. "
                 "On the last line, give the chosen letter (A, B, C, or D) by itself.\n\nOptions: \n"
             )
+        rationale = self.answer
+        metadata = self.provenance(filename, 3, "truth", "option", "answer")
+        answer_tag = f"<answer>{self.truth}</answer>"
+        if rationale.rstrip().endswith(answer_tag):
+            metadata["answer"] = self.answer
+            rationale = rationale.rstrip().removesuffix(answer_tag).rstrip()
         record = dataset.add_record(self.record(filename, "timeseries", self.timeseries))
         return ClassificationTask(
             inputs=[record],
             prompt=question + self.option,
             label_set=_CHOICES,
             targets=self.truth,
-            rationale=self.answer,
+            rationale=rationale,
             split=split,
-            metadata=self.provenance(filename, 3, "truth", "option", "answer"),
+            metadata=metadata,
         )
 
 

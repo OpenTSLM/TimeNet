@@ -96,7 +96,8 @@ def test_published_row_layouts_round_trip(tmp_path):
         assert pattern.metadata["answer_1"] == _QUESTION["answer_1"]
         assert pattern.metadata["level"] == 2
         assert read_value(scenario.prompt) == "Pick a scenario.\n" + _OPTIONS
-        assert read_value(scenario.rationale) == rows["Test/l3_test.json"][0]["answer"]
+        assert read_value(scenario.rationale) == "The increase supports B."
+        assert scenario.metadata["answer"] == rows["Test/l3_test.json"][0]["answer"]
         assert scenario.metadata["source"] == "example"
         assert scenario.metadata["level"] == 3
 
@@ -214,17 +215,20 @@ def test_exclusions_are_scoped_to_the_source_file(tmp_path):
         HiTSRConnector().convert(files)
 
 
-def test_scenario_question_matches_rendered_rationale_and_final_letter(tmp_path):
+@pytest.mark.parametrize("suffix", [" <answer>B</answer>", "\n<answer>B</answer>  \n", ""])
+def test_scenario_question_matches_rendered_rationale_and_final_letter(tmp_path, suffix):
     row = {
         **_CHOICE,
         "timeseries": [1.0, 2.0],
         "prompt": "Which scenario fits?\nAfter analyzing each option, you MUST exactly follow the output format as:\n<answer>X</answer>\n",
-        "answer": "The rise fits B. <answer>B</answer>",
+        "answer": "The rise fits B." + suffix,
         "source": "example",
     }
     (task,) = HiTSRConnector().convert(_files(tmp_path, {"Test/l3_test.json": [row]})).tasks_of(ClassificationTask)
     rendered = render(task, BasicPromptRenderer())
     assert "On the last line" in str(read_value(task.prompt))
     assert "<answer>X</answer>" not in str(read_value(task.prompt))
-    assert [part.text for part in rendered.target if isinstance(part, TextPart)] == [row["answer"] + "\n\nB"]
+    assert [part.text for part in rendered.target if isinstance(part, TextPart)] == ["The rise fits B.\n\nB"]
+    if suffix:
+        assert task.metadata["answer"] == row["answer"]
     assert task.metadata["prompt"] == row["prompt"]
