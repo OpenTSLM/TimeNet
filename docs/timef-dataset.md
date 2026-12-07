@@ -480,3 +480,16 @@ An edit with `remove_records()` or `remove_signals()` keeps the parent cards and
 child. A later import into the new dataset reuses each copy that the edit keeps. `edit_version()`
 does the same for the version that it derives. A reader of that version finds its copies by their
 parent IDs.
+
+## Keep a few tasks
+
+`keep_tasks()` in `timenet.dataset.edit` returns a new dataset with only the given tasks. The tasks
+keep their IDs. A Record stays if a kept task references it. Useful to cut a small dataset, such as
+a test fixture, out of a large one:
+
+```python
+from timenet.dataset.edit import keep_tasks
+
+with TimeFReader.open(path) as reader:
+    small = keep_tasks(reader.read(), [12, 40])
+```

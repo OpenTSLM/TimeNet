@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from timenet.dataset import Record, RegularAxis, Signal, Source, TimeFDataset
-from timenet.dataset.edit import edit_version, remove_records, remove_signals
+from timenet.dataset.edit import edit_version, keep_tasks, remove_records, remove_signals
 from timenet.errors import TimeFEditError
 from timenet.manifest import Manifest
 from timenet.reader import TimeFReader
@@ -567,7 +567,7 @@ def test_remove_signals_rejects_or_cascades_the_tasks_that_reference_what_it_rem
     assert remove_signals(dataset, [signal_a.id, signal_b.id], cascade=True).tasks == ()
 
 
-@pytest.mark.parametrize("edit", [remove_records, remove_signals])
+@pytest.mark.parametrize("edit", [remove_records, remove_signals, keep_tasks])
 def test_edits_reject_a_string_of_ids_and_unknown_ids(edit):
     # A string names one ID per character, so it is refused even when it spells an ID.
     with pytest.raises(TimeFEditError, match="takes a collection of IDs, not the string '1'"):
@@ -576,12 +576,64 @@ def test_edits_reject_a_string_of_ids_and_unknown_ids(edit):
         edit(_noted("a", "b"), [999])
 
 
-@pytest.mark.parametrize("edit", [remove_records, remove_signals])
+@pytest.mark.parametrize("edit", [remove_records, remove_signals, keep_tasks])
 def test_edits_reject_a_dataset_that_streams_its_tasks(edit):
     dataset = _noted("a", "b")
     dataset.set_task_stream([AnswerTask], lambda: iter([AnswerTask(inputs=(dataset.records[0],), targets=("x",))]))
     with pytest.raises(TimeFEditError, match=re.escape("edits do not support a dataset with a task stream")):
-        _without_b(edit, dataset)
+        if edit is keep_tasks:
+            keep_tasks(dataset, [])
+        else:
+            _without_b(edit, dataset)
+
+
+# ---- keep_tasks -------------------------------------------------------------------------------
+
+
+def test_keep_tasks_keeps_the_tasks_with_their_ids_and_only_their_records():
+    dataset = make_dataset()
+    first, *_, last = dataset.tasks
+
+    kept = keep_tasks(dataset, [last.id, first.id])
+
+    assert [task.id for task in kept.tasks] == [first.id, last.id]
+    assert [record.id for record in kept.records] == [dataset.records[0].id, dataset.records[2].id]
+    assert kept.tasks[0].inputs[0] is kept.records[0]
+
+
+def test_keep_tasks_keeps_a_derived_task_with_its_parent():
+    dataset = make_dataset()
+    parent, derived = dataset.tasks[0], dataset.tasks[1]
+
+    kept = keep_tasks(dataset, [parent.id, derived.id])
+
+    assert kept.tasks[1].from_tasks == (kept.tasks[0],)
+
+
+def test_keep_tasks_rejects_a_task_whose_parent_goes():
+    dataset = make_dataset()
+    derived = dataset.tasks[1]
+
+    with pytest.raises(
+        TimeFEditError, match=re.escape(f"task {derived.id} derives from tasks [{dataset.tasks[0].id}]")
+    ):
+        keep_tasks(dataset, [derived.id])
+
+
+def test_keep_tasks_round_trips(tmp_path):
+    base = _base(tmp_path)
+    with TimeFReader(open_local_version(base)) as reader:
+        dataset = reader.read()
+        last = dataset.tasks[-1]
+        kept = keep_tasks(dataset, [last.id])
+        kept._metadata = kept.metadata.model_copy(update={"dataset_version": Version(1, 0, 1)})
+        with TimeFWriter(tmp_path / "base", kept) as writer:
+            writer.write()
+
+    with TimeFReader(open_local_version(base.parent / "1.0.1")) as reader:
+        restored = reader.read()
+    assert [task.id for task in restored.tasks] == [last.id]
+    assert [record.id for record in restored.records] == [dataset.records[2].id]
 
 
 def test_edit_version_removes_the_signals_first_and_forwards_cascade(tmp_path):
