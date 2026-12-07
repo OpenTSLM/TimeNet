@@ -108,6 +108,14 @@ class _NumericalReadout(_Row):
                 if all(value == values[0] for value in values):
                     tags, _, _ = answer.rpartition("\n")
                     answer = tags + "\nBoth extrema first occur at index 0."
+        if prompt.startswith("Identify the numerical values of the starting and ending points") and self.timeseries:
+            first, last = self.timeseries[0][0], self.timeseries[0][-1]
+            if first != last and round(first, 3) == round(last, 3):
+                relation = "higher" if first > last else "lower"
+                answer = (
+                    f"The starting value is {first} at index 0. The ending value is {last} at the final index. "
+                    f"The starting value is {relation} than the ending value."
+                )
         return prompt, answer
 
 

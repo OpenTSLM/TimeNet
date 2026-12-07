@@ -153,3 +153,17 @@ def test_first_occurrence_ties(tmp_path, values, tied):
     assert [read_value(t) for t in task.targets or ()] == [
         tagged.rsplit("\n", 1)[0] + "\nBoth extrema first occur at index 0." if tied else tagged
     ]
+
+
+def test_rounded_endpoints_show_difference(tmp_path):
+    row = {
+        **_QUESTION,
+        "timeseries": [[0.2001, 0.1999]],
+        "prompt_1": "Identify the numerical values of the starting and ending points.",
+        "answer_1": "The starting value is 0.200. The ending value is 0.200.",
+    }
+    (task,) = HiTSRConnector().convert(_files(tmp_path, {"Train/l1_train.json": [row]})).tasks_of(AnswerTask)
+    assert [read_value(t) for t in task.targets or ()] == [
+        "The starting value is 0.2001 at index 0. The ending value is 0.1999 at the final index. The starting value is higher than the ending value."
+    ]
+    assert task.metadata["answer_1"] == row["answer_1"]
