@@ -120,7 +120,10 @@ def refresh_prompt_fixture(snapshots: ConnectorSnapshots, release_dir: Path) -> 
     with _staging(snapshots) as staging:
         with TimeFReader(open_local_version(release_dir)) as reader:
             kept = keep_tasks(reader.read(), task_ids)
-            with TimeFWriter(staging / FIXTURE_DIR, kept, self_contained=True) as writer:
+            # A compact control.duckdb takes about 300 KB instead of about 4.5 MB.
+            with TimeFWriter(
+                staging / FIXTURE_DIR, kept, self_contained=True, optimize_for_small_release=True
+            ) as writer:
                 writer.write()
         _render(snapshots, _single_release(staging / FIXTURE_DIR, snapshots), staging / SNAPSHOTS_DIR)
         _swap_in(staging, snapshots, (FIXTURE_DIR, SNAPSHOTS_DIR))
