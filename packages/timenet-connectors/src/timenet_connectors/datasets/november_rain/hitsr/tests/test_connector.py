@@ -140,3 +140,16 @@ def test_extrema_use_published_exact_tagged_answer(tmp_path):
     (task,) = HiTSRConnector().convert(_files(tmp_path, {"Test/l1_test_minmax.json": [row]})).tasks_of(AnswerTask)
     assert [read_value(t) for t in task.targets or ()] == [tagged]
     assert task.metadata["answer_1"] == original
+
+
+@pytest.mark.parametrize("values, tied", [([2.0], True), ([2.0, 2.0], True), ([2.0, 1.0], False)])
+def test_first_occurrence_ties(tmp_path, values, tied):
+    tagged = (
+        f"<max>[0, 2.0]</max>\n<min>[{values.index(min(values))}, {min(values)}]</min>\nThe max value appears first."
+    )
+    row = {**_QUESTION, "timeseries": [values], "prompt_1": "Find the maximum and minimum values.", "answer_1": tagged}
+    (task,) = HiTSRConnector().convert(_files(tmp_path, {"Train/l1_train.json": [row]})).tasks_of(AnswerTask)
+    assert "report a tie" in str(read_value(task.prompt))
+    assert [read_value(t) for t in task.targets or ()] == [
+        tagged.rsplit("\n", 1)[0] + "\nBoth extrema first occur at index 0." if tied else tagged
+    ]

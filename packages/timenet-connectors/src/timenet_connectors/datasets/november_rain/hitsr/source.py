@@ -102,6 +102,12 @@ class _NumericalReadout(_Row):
         if prompt.startswith("Find the maximum and minimum values"):
             # The test split stores the exact tagged target in the alternate field.
             answer = self.answer_1 if self.answer_1.startswith("<max>") else self.answer_2
+            prompt += "\nIf both extrema first occur at the same index, report a tie."
+            if self.timeseries is not None:
+                values = self.timeseries[0]
+                if all(value == values[0] for value in values):
+                    tags, _, _ = answer.rpartition("\n")
+                    answer = tags + "\nBoth extrema first occur at index 0."
         return prompt, answer
 
 
