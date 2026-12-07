@@ -28,7 +28,7 @@ class BasicPromptRenderer(PromptRenderer):
     """Baseline prompt renderer."""
 
     def __init__(self, *, shuffle_options: bool = False) -> None:
-        """Configure what varies with the seed.
+        """Configure the renderer.
 
         Args:
             shuffle_options: List the options of a label set in an order that the seed and the task's ID fix. A
