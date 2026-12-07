@@ -189,3 +189,14 @@ def test_blank_options_and_unscorable_row(tmp_path):
     assert "A." not in str(read_value(task.prompt))
     assert task.metadata["option"] == options
     assert [read_value(t) for t in task.targets or ()] == ["B"]
+
+
+def test_duplicate_correct_descriptions_keep_the_published_letter(tmp_path):
+    duplicate = _pattern("Options: A. rises\nB. rises\nC. falls\nD. stable")
+    identical = _pattern("Options: A. rises\nB. rises\nC. rises\nD. rises")
+    ds = HiTSRConnector().convert(_files(tmp_path, {"Train/l2_train.json": [identical, duplicate]}))
+    (task,) = ds.tasks_of(ClassificationTask)
+    assert task.label_set.names == ("B", "C", "D")
+    assert str(read_value(task.prompt)).count("rises") == 1
+    assert task.metadata["option"] == duplicate["option"]
+    assert [read_value(t) for t in task.targets or ()] == ["B"]

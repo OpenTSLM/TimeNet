@@ -5,8 +5,9 @@ dataset_version: 1.0.0
 name: HiTSR
 description: >-
   Numerical-input edition of the HiTSR time-series reasoning dataset. Uses the original
-  train and test partitions. Blank options are omitted. The training row with four
-  empty options (l2_train.json id 29031) has no scored task. Level 1
+  train and test partitions. Blank options are omitted. Copies of the keyed option are removed while keeping its
+  published letter. Seven training rows with fewer than two distinct usable options
+  have no scored task (l2_train.json ids 5310, 5564, 16921, 17199, 29031, 34669, 44094). Level 1
   asks for numerical readouts and comparisons. Its subseries questions ask for
   the series name, index range, and values in the format of the published answer.
   The original instruction is stored in task metadata as prompt_1. Levels 2 and 3 ask models to

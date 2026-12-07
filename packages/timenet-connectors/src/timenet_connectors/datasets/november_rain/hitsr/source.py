@@ -14,6 +14,7 @@ from timenet_connectors.sources.readers import DataRow
 _SPEC = TimeSeriesSpec(spec_type="hitsr_series", name="HiTSR series", unit_value=None, dtype="float64")
 _AXIS = OrdinalAxis()
 _CHOICES = LabelSet(["A", "B", "C", "D"])
+_MIN_CHOICES = 2
 _OPTION_LABEL = re.compile(r"^([A-D])[.:][ \t]*", re.MULTILINE)
 _Values = Annotated[list[FiniteFloat], Field(min_length=1)]
 _Wrapped = Annotated[list[_Values], Field(min_length=1, max_length=1)]
@@ -141,11 +142,17 @@ class _PatternReasoning(_MultipleChoice):
         parts = _OPTION_LABEL.split(self.option.removeprefix("Options:").strip())
         if parts[0] or tuple(parts[1::2]) != _CHOICES.names:
             raise TimeNetConnectorError(f"{filename} id {self.id}: expected four labeled HiTSR options")
-        return {label: text.strip() for label, text in zip(parts[1::2], parts[2::2], strict=True) if text.strip()}
+        choices = {label: text.strip() for label, text in zip(parts[1::2], parts[2::2], strict=True)}
+        # Keep the published answer letter when another letter repeats its description.
+        return {
+            label: text
+            for label, text in choices.items()
+            if text and (label == self.truth or text != choices[self.truth])
+        }
 
     def task(self, dataset: TimeFDataset, filename: str, split: Split) -> ClassificationTask | None:
         options = self.available_options(filename)
-        if not options:
+        if len(options) < _MIN_CHOICES:
             return None
         if self.truth not in options:
             raise TimeNetConnectorError(f"{filename} id {self.id}: keyed option {self.truth} is blank")
