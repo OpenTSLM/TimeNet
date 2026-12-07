@@ -244,20 +244,14 @@ class Keyed(PromptRenderer):
 
 Follow these rules, so that the same seed always gives the same text:
 
-1. Draw only from `ctx.rng(stream)`. Never use the global `random`, `numpy.random` or a seed from
-   the time. Use the context that `render()` passes, and do not build or copy one: a context that
-   you build, or copy with `dataclasses.replace()`, has no task ID, and `ctx.rng()` raises.
-2. Turn a variation on in the constructor, not with the seed. The seed only picks the variant.
-   Show every setting in `repr()`, and log `repr(renderer)`, your seed scheme and the TimeNet
-   version with a run.
-3. Call `ctx.rng(stream)` once per stream and keep the generator. Each call starts again from the
-   same point, so two calls with the same stream give the same draws. For many independent draws,
-   use one generator, or distinct names such as `f"typos:{line}"`.
-4. For a choice that the input and the reply share, such as the key style above, use the same
-   stream name in both methods. `render()` gives both methods the same context, so both draw the
-   same.
-5. Name a stream after what it decides, such as `"options"`, `"key_style"` or `"typos"`. A new
-   stream then never changes the draws of another.
-6. Give a helper the narrowest thing it needs. A helper that makes one random choice takes a
-   `random.Random`, as `ordered_labels(label_set, rng)` in `timenet.prompts.formatting` does. Only
-   a helper that needs several streams takes the context.
+1. Draw only from `ctx.rng(stream)`, with the context that `render()` passes. A context that you
+   build or copy has no task ID, and `ctx.rng()` raises.
+2. Make each variation a setting of the renderer, such as `shuffle_options=True` or a setting that
+   the seed picks per task. Show every setting in `repr()`, and log `repr(renderer)`, your seed
+   scheme and the TimeNet version with a run.
+3. Name a stream after what it decides, such as `"options"`. Call `ctx.rng(stream)` once per stream
+   and keep the generator, because a second call starts over.
+4. Draw a choice that the input and the reply share from the same stream in both methods, once at
+   the start of each method.
+5. Give a helper a `random.Random`, as `shuffle_label_set(label_set, rng)` does, and the context
+   only if it needs several streams.
