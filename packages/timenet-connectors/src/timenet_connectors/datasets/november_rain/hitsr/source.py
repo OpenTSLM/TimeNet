@@ -184,10 +184,16 @@ class _ScenarioReasoning(_MultipleChoice):
     source: str
 
     def task(self, dataset: TimeFDataset, filename: str, split: Split) -> ClassificationTask:
+        question, separator, _ = self.prompt.partition("After analyzing each option, you MUST exactly follow")
+        if separator:
+            question += (
+                "Explain how the pattern, numerical values, and scenario support your choice. "
+                "On the last line, give the chosen letter (A, B, C, or D) by itself.\n\nOptions: \n"
+            )
         record = dataset.add_record(self.record(filename, "timeseries", self.timeseries))
         return ClassificationTask(
             inputs=[record],
-            prompt=self.prompt + self.option,
+            prompt=question + self.option,
             label_set=_CHOICES,
             targets=self.truth,
             rationale=self.answer,

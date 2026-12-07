@@ -7,13 +7,13 @@ description: >-
   Numerical-input edition of the HiTSR time-series reasoning dataset. Uses the original
   train and test partitions. Blank options are omitted. Copies of the keyed option are removed while keeping its
   published letter. Seven training rows with fewer than two distinct usable options
-  have no scored task (l2_train.json ids 5310, 5564, 16921, 17199, 29031, 34669, 44094). Level 1
-  asks for numerical readouts and comparisons. Its subseries questions ask for
-  the series name, index range, and values in the format of the published answer.
-  The original instruction is stored in task metadata as prompt_1. Levels 2 and 3 ask models to
-  select a pattern description or scenario. Each task uses the original series
-  in source order on sample-index axes. The image instructions and alternate
-  answer formats are available in task metadata.
+  have no scored task (l2_train.json ids 5310, 5564, 16921, 17199, 29031, 34669, 44094).
+  Level 1 comparisons specify the inclusive common window and winning index. Extrema
+  answers use exact tagged values and report ties. Endpoint answers use source precision
+  when rounding hides their ordering. Subseries questions request the series, index
+  range, and values. Level 3 asks for the published reasoning followed by the choice
+  letter on its own line. Task metadata retains original prompts, options, and answers
+  when edited. Signals retain their original lengths and sample-index axes.
 license: NONE
 source_url: https://huggingface.co/datasets/November-Rain/HiTSR
 citation: >-

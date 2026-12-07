@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from timenet.errors import TimeNetConnectorError
+from timenet.prompts import BasicPromptRenderer, TextPart, render
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet.types import AnswerTask, ClassificationTask, Split, read_value
@@ -200,3 +201,19 @@ def test_duplicate_correct_descriptions_keep_the_published_letter(tmp_path):
     assert str(read_value(task.prompt)).count("rises") == 1
     assert task.metadata["option"] == duplicate["option"]
     assert [read_value(t) for t in task.targets or ()] == ["B"]
+
+
+def test_scenario_question_matches_rendered_rationale_and_final_letter(tmp_path):
+    row = {
+        **_CHOICE,
+        "timeseries": [1.0, 2.0],
+        "prompt": "Which scenario fits?\nAfter analyzing each option, you MUST exactly follow the output format as:\n<answer>X</answer>\n",
+        "answer": "The rise fits B. <answer>B</answer>",
+        "source": "example",
+    }
+    (task,) = HiTSRConnector().convert(_files(tmp_path, {"Test/l3_test.json": [row]})).tasks_of(ClassificationTask)
+    rendered = render(task, BasicPromptRenderer())
+    assert "On the last line" in str(read_value(task.prompt))
+    assert "<answer>X</answer>" not in str(read_value(task.prompt))
+    assert [part.text for part in rendered.target if isinstance(part, TextPart)] == [row["answer"] + "\n\nB"]
+    assert task.metadata["prompt"] == row["prompt"]
