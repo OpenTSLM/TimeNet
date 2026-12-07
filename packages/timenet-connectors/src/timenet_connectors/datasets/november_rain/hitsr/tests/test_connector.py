@@ -1,0 +1,111 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from timenet.errors import TimeNetConnectorError
+from timenet.reader import TimeFReader
+from timenet.registry import open_local_version
+from timenet.types import AnswerTask, ClassificationTask, Split, read_value
+from timenet_connectors.datasets.november_rain.hitsr import HiTSRConnector
+
+
+def _files(tmp_path: Path, rows: dict[str, list[dict]]) -> dict[str, Path]:
+    files = {}
+    for name in HiTSRConnector.SOURCE_FILES:
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(rows.get(name, [])))
+        files[name] = path
+    return files
+
+
+_QUESTION = {
+    "id": 0,
+    "2img_prompt": "<image><image>Read the grid.",
+    "prompt_1": "Which series peaks first?",
+    "prompt_2": "Give the index in tags.",
+    "answer_1": "The second series.",
+    "answer_2": "<index>0</index>",
+}
+_OPTIONS = "Which description fits?\nOptions: A. falls B. rises C. constant D. spikes"
+_CHOICE = {"id": 0, "2img_prompt": "View the plots.", "option": _OPTIONS, "truth": "B", "truth_1": "<answer>B</answer>"}
+
+
+def test_published_row_layouts_round_trip(tmp_path):
+    rows = {
+        "Train/l1_train.json": [{**_QUESTION, "timeseries": [[1, 1.123456789012345]]}],
+        "Test/l1_test_multiseries.json": [
+            {
+                **_QUESTION,
+                "timeseries_1": [[3.0]],
+                "timeseries_0": [[0.5, 1.0]],
+                "c_meta": {"winner_series": 2},
+            }
+        ],
+        "Test/l2_test_global.json": [
+            {
+                **_QUESTION,
+                **_CHOICE,
+                "timeseries": [[4.0, 6.0]],
+                "prompt_3": "Choose a letter.",
+            }
+        ],
+        "Test/l3_test.json": [
+            {
+                **_CHOICE,
+                "timeseries": [3.1, 4.1],
+                "prompt": "Pick a scenario.\n",
+                "answer": "The increase supports B. <answer>B</answer>",
+                "source": "example",
+            }
+        ],
+    }
+    converted = HiTSRConnector().convert(_files(tmp_path, rows))
+    with TimeFReader(open_local_version(converted.write(path=tmp_path / "registry"))) as reader:
+        dataset = reader.read()
+        assert len(dataset.tasks) == 4
+        assert len(dataset.records) == 5
+        single, multi = dataset.tasks_of(AnswerTask)
+        assert single.split == Split.TRAIN
+        assert single.inputs[0].signals[0].to_numpy().tolist() == [1, 1.123456789012345]
+        assert multi.split == Split.TEST
+        assert multi.metadata["file"] == "Test/l1_test_multiseries.json"
+        assert [r.metadata["column"] for r in multi.inputs] == ["timeseries_0", "timeseries_1"]
+        assert [r.signals[0].to_numpy().tolist() for r in multi.inputs] == [[0.5, 1.0], [3.0]]
+        assert multi.inputs[0].signals[0].spec.unit_value is None
+        assert read_value(multi.prompt) == _QUESTION["prompt_1"]
+        assert [read_value(target) for target in multi.targets or ()] == [_QUESTION["answer_1"]]
+        assert multi.metadata["answer_2"] == _QUESTION["answer_2"]
+        assert multi.metadata["c_meta"] == {"winner_series": 2}
+        for task in dataset.tasks:
+            image_instructions = task.metadata["2img_prompt"]
+            prompt = read_value(task.prompt)
+            assert isinstance(image_instructions, str) and isinstance(prompt, str)
+            assert image_instructions not in prompt
+        pattern, scenario = dataset.tasks_of(ClassificationTask)
+        assert pattern.split == scenario.split == Split.TEST
+        assert pattern.label_set.names == ("A", "B", "C", "D")
+        assert [read_value(target) for target in pattern.targets or ()] == ["B"]
+        assert read_value(pattern.prompt) == "Choose a letter.\n" + _OPTIONS
+        assert pattern.metadata["answer_1"] == _QUESTION["answer_1"]
+        assert pattern.metadata["level"] == 2
+        assert read_value(scenario.prompt) == "Pick a scenario.\n" + _OPTIONS
+        assert read_value(scenario.rationale) == rows["Test/l3_test.json"][0]["answer"]
+        assert scenario.metadata["source"] == "example"
+        assert scenario.metadata["level"] == 3
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        {"timeseries_1": [[1.0]]},
+        {"timeseries": [[1.0]], "timeseries_0": [[1.0]]},
+        {"timeseries": [[1.0], [2.0]]},
+        {"timeseries_0": [[None]]},
+    ],
+)
+def test_rejects_ambiguous_or_invalid_series(tmp_path, columns):
+    files = _files(tmp_path, {"Train/l1_train.json": [{**_QUESTION, **columns}]})
+    with pytest.raises(TimeNetConnectorError, match=r"l1_train\.json"):
+        HiTSRConnector().convert(files)

@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: november-rain/hitsr
+dataset_version: 1.0.0
+name: HiTSR
+description: >-
+  Numerical-input edition of the HiTSR time-series reasoning dataset. One task
+  per released row, preserving the original train and test partitions. Level 1
+  asks for numerical readouts and comparisons. Levels 2 and 3 ask models to
+  select a pattern description or scenario. Each task uses the original series
+  in source order on sample-index axes. The image instructions and alternate
+  answer formats are available in task metadata.
+license: NONE
+source_url: https://huggingface.co/datasets/November-Rain/HiTSR
+citation: >-
+  Ding et al. LLaTiSA: Towards Difficulty-Stratified Time Series Reasoning from
+  Visual Perception to Semantics. Findings of ACL 2026.
+  https://aclanthology.org/2026.findings-acl.1636/
+domains:
+  - general
+tags:
+  - question-answering
+  - multiple-choice
+  - reasoning
+  - huggingface
