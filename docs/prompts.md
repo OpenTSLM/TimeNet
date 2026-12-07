@@ -255,3 +255,38 @@ Follow these rules, so that the same seed always gives the same text:
    the start of each method.
 5. Give a helper a `random.Random`, as `shuffle_label_set(label_set, rng)` does, and the context
    only if it needs several streams.
+
+## Snapshot a renderer
+
+A prompt snapshot shows what a renderer makes of a task. It is a folder with `prompt.md` and one SVG
+plot per Signal that the Markdown links to. In `prompt.md`, each text part is a code block, and each
+Signal part is its plot. An HTML comment above the plot names the Signal, its span and its number of
+values. GitHub shows the Markdown with the plots in a pull request, and it shows a changed
+plot side by side with the old one.
+
+`write_prompt_snapshot()` renders a task and writes its folder. Use it to look at the output of a
+renderer while you write it:
+
+```python
+from pathlib import Path
+
+from timenet.testing import write_prompt_snapshot
+
+write_prompt_snapshot(task, Short(), Path("snapshots/short/12"))
+```
+
+`assert_prompt_snapshot()` checks a committed snapshot in a test. It compares `prompt.md`, and it
+fails with a diff when the rendered text, the order of the parts, or a Signal's span or length
+changed. It does not compare the plots, but it fails when a linked plot is missing or a plot is not
+linked. With `update=True`, it writes the folder instead. In the TimeNet repository, the fixture
+`update_prompt_snapshots` is true when pytest runs with `--update-prompt-snapshots`:
+
+```python
+def test_short_renderer(task, update_prompt_snapshots):
+    assert_prompt_snapshot(
+        task,
+        Short(),
+        Path("snapshots/short/12"),
+        update=update_prompt_snapshots,
+    )
+```
