@@ -51,16 +51,6 @@ def test_prompt_replaces_the_label_question(capture: Capture):
     assert "Options" not in text
 
 
-def test_shuffle_seed_shuffles_the_options_but_not_the_reply(capture: Capture):
-    task = capture.replace(input_annotations=[])
-    renderer = BasicPromptRenderer()
-
-    questions = {_text(render(task, renderer, shuffle_seed=seed).input) for seed in range(10)}
-
-    assert len(questions) > 1
-    assert render(task, renderer, shuffle_seed=3).target == (TextPart("sleep"),)
-
-
 def test_writes_the_annotations_of_child_sources(capture: Capture):
     child = Source("accelerometer", signals=[capture.acceleration("x")])
     sensor_range = child.annotate(Annotation("range", value="8 g"))

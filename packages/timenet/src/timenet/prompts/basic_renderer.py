@@ -6,7 +6,7 @@ from typing_extensions import override
 
 from timenet.errors import TimeFValidationError
 from timenet.prompts.formatting import as_separate_lines, render_annotation_line, target_prompt, validate_label_set
-from timenet.prompts.render import PromptBuilder, PromptRenderer
+from timenet.prompts.render import PromptBuilder, PromptRenderer, RenderContext
 from timenet.prompts.views import (
     AnnotationView,
     ClassificationInputView,
@@ -21,7 +21,7 @@ class BasicPromptRenderer(PromptRenderer):
     """Baseline prompt renderer."""
 
     @override
-    def render_input_prompt(self, task: TaskInputView) -> PromptBuilder:
+    def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:
         """Reference implementation for building an input prompt."""
         prompt = PromptBuilder()
         for record in task.input_records:
@@ -33,7 +33,7 @@ class BasicPromptRenderer(PromptRenderer):
         return prompt
 
     @override
-    def render_target_prompt(self, task: TaskTargetView) -> PromptBuilder:
+    def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
         """Build the expected reply: the rationale and an empty line, then one label or answer per line."""
         return target_prompt(task)
 

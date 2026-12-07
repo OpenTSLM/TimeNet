@@ -140,12 +140,16 @@ the view.
 ## Write a renderer
 
 Subclass `PromptRenderer` and override `render_input_prompt()` and
-`render_target_prompt()`. Each method gets a view and returns a `PromptBuilder` with text and
-Signals. This renderer shows each Signal, then asks with the options of a classification
-task, or with the prompt of an answer task:
+`render_target_prompt()`. Each method gets a view and a `RenderContext`, and returns a
+`PromptBuilder` with text and Signals. This renderer shows each Signal, then asks with the options
+of a classification task, or with the prompt of an answer task:
 
 ```python
-from timenet.prompts import PromptBuilder, PromptRenderer
+from timenet.prompts import (
+    PromptBuilder,
+    PromptRenderer,
+    RenderContext,
+)
 from timenet.prompts.views import (
     ClassificationInputView,
     TaskInputView,
@@ -155,7 +159,7 @@ from timenet.prompts.views import (
 
 class Short(PromptRenderer):
     def render_input_prompt(
-        self, task: TaskInputView
+        self, task: TaskInputView, ctx: RenderContext
     ) -> PromptBuilder:
         prompt = PromptBuilder()
         for record in task.input_records:
@@ -170,7 +174,7 @@ class Short(PromptRenderer):
         return prompt
 
     def render_target_prompt(
-        self, task: TaskTargetView
+        self, task: TaskTargetView, ctx: RenderContext
     ) -> PromptBuilder:
         return PromptBuilder().add_text(", ".join(task.targets))
 ```

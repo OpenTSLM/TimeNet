@@ -221,11 +221,11 @@ class PromptRenderer(ABC):
     """
 
     @abstractmethod
-    def render_input_prompt(self, task: TaskInputView) -> PromptBuilder:
+    def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:
         """Build what the model receives. The input view has no targets and no rationale."""
 
     @abstractmethod
-    def render_target_prompt(self, task: TaskTargetView) -> PromptBuilder:
+    def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
         """Build the expected reply."""
 
 
@@ -233,17 +233,19 @@ def render(
     task: Task,
     renderer: PromptRenderer,
     *,
+    random_seed: int | str = 0,
     signal_formatter: SignalTextFormatter | None = None,
-    shuffle_seed: int | None = None,
 ) -> RenderedPrompt:
     """Render the input and the expected reply. For inference, use only the ``input`` parts.
 
     Args:
         task: A classification task or an answer task.
         renderer: The renderer.
+        random_seed: The seed of a renderer that varies its text, such as one that shuffles the options. The
+            seed and the task's ID fix every draw, so one seed for a whole run or epoch gives each task its own
+            variant. Pass another seed, such as the next epoch, to get other variants. A str lets you combine
+            parts, such as ``f"{dataset_id}:{epoch}"``.
         signal_formatter: How to write each Signal into the text. Without it, each Signal is a part of its own.
-        shuffle_seed: Shuffle the options, in an order that the seed and the task's ID fix. ``None`` keeps the
-            label set's order. The task must be in a dataset, so that it has an ID.
 
     Returns:
         The input parts and the target parts.
@@ -252,7 +254,8 @@ def render(
         TimeFValidationError: If the task is of another type, is not in a dataset, does not fit the renderer,
             or breaks a rule of the views.
     """  # ruff: ignore[docstring-extraneous-exception] - raised by the helpers
-    view = build_view(task, shuffle_seed)
-    input_parts = renderer.render_input_prompt(view.input_view).build(signal_formatter)
-    target_parts = renderer.render_target_prompt(view.target_view).build(signal_formatter)
+    built = build_view(task)
+    ctx = RenderContext._for_task(random_seed, str(task.id))
+    input_parts = renderer.render_input_prompt(built.input_view, ctx).build(signal_formatter)
+    target_parts = renderer.render_target_prompt(built.target_view, ctx).build(signal_formatter)
     return RenderedPrompt(input=input_parts, target=target_parts)
