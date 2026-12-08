@@ -9,7 +9,7 @@ command renders again from the fixture. A generic test checks the fixture and th
 connector that opts in.
 """
 
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,6 +21,7 @@ import yaml
 
 from timenet.dataset.edit import keep_tasks
 from timenet.errors import TimeFValidationError
+from timenet.prompts import PromptRenderer
 from timenet.reader import LoadPlan, TimeFReader
 from timenet.registry import open_local_version
 from timenet.testing import SNAPSHOT_RENDERERS, write_prompt_snapshot
@@ -43,22 +44,22 @@ REFRESH_FLAG = "--refresh-fixture"
 class ConnectorSnapshots:
     """The prompt snapshots of one connector folder: its card, the listed tasks, the fixture and the snapshots."""
 
-    directory: Path
+    connector_dir: Path
     """The connector folder, which holds ``dataset.yaml`` and ``tests/``."""
 
     @property
-    def name(self) -> str:
+    def dataset_id(self) -> str:
         """The dataset ID of the connector, for test IDs and messages."""
         return self.card().dataset_id
 
     @property
-    def tests(self) -> Path:
+    def tests_dir(self) -> Path:
         """The connector's ``tests/`` folder."""
-        return self.directory / "tests"
+        return self.connector_dir / "tests"
 
     def card(self) -> DatasetMetadata:
         """Return the connector's dataset card."""
-        return DatasetMetadata.from_yaml(self.directory / "dataset.yaml")
+        return DatasetMetadata.from_yaml(self.connector_dir / "dataset.yaml")
 
     def task_ids(self) -> list[int]:
         """Return the task IDs that ``tests/prompt_snapshots.yaml`` lists, in its order.
@@ -66,8 +67,8 @@ class ConnectorSnapshots:
         Raises:
             TimeFValidationError: If the file does not hold a non-empty list ``task_ids`` of distinct integers.
         """
-        path = self.tests / TASKS_FILE
-        task_ids = self._settings().get("task_ids")
+        path = self.tests_dir / TASKS_FILE
+        task_ids = self._read_settings_file().get("task_ids")
         if (
             not isinstance(task_ids, list)
             or not task_ids
@@ -77,23 +78,23 @@ class ConnectorSnapshots:
             raise TimeFValidationError(f"{path} must hold a non-empty list 'task_ids' of distinct integers")
         return task_ids
 
-    def _settings(self) -> dict[str, Any]:
+    def _read_settings_file(self) -> dict[str, Any]:
         """Return the content of ``tests/prompt_snapshots.yaml``, or an empty dict if it holds no mapping."""
-        content = yaml.safe_load((self.tests / TASKS_FILE).read_text(encoding="utf-8"))
+        content = yaml.safe_load((self.tests_dir / TASKS_FILE).read_text(encoding="utf-8"))
         return content if isinstance(content, dict) else {}
 
-    def fixture_release(self) -> Path:
+    def fixture_release_dir(self) -> Path:
         """Return the folder of the release in ``tests/prompt_fixture/``.
 
         Raises:
             TimeFValidationError: If the folder does not hold exactly one release.
-        """  # ruff: ignore[docstring-extraneous-exception] - raised by _single_release
-        return _single_release(self.tests / FIXTURE_DIR, self)
+        """  # ruff: ignore[docstring-extraneous-exception] - raised by _only_release_dir
+        return _only_release_dir(self.tests_dir / FIXTURE_DIR, self)
 
     @contextmanager
     def open_fixture(self) -> Generator[TimeFReader]:
         """Open the fixture release."""
-        with TimeFReader(open_local_version(self.fixture_release())) as reader:
+        with TimeFReader(open_local_version(self.fixture_release_dir())) as reader:
             yield reader
 
 
@@ -106,6 +107,32 @@ def find_connector_snapshots(datasets_dir: Path) -> list[ConnectorSnapshots]:
     ]
 
 
+@dataclass(frozen=True)
+class SnapshotTask:
+    """One snapshot to write or to check: a listed task with one snapshot renderer."""
+
+    folder: str
+    """The snapshot's folder below ``tests/prompt_snapshots/``: ``<renderer name>/<task id>``."""
+    task: Task
+    renderer: PromptRenderer
+    dataset_label: str
+    """The dataset and version for the snapshot's header, such as ``timenet/hello-world@1.0.0``."""
+
+
+def snapshot_tasks(snapshots: ConnectorSnapshots, release_dir: Path) -> Iterator[SnapshotTask]:
+    """Yield each listed task of the release with each snapshot renderer.
+
+    The release stays open while the caller iterates, because a task reads its values from it.
+    """
+    task_ids = snapshots.task_ids()
+    with TimeFReader(open_local_version(release_dir)) as reader:
+        dataset_label = f"{reader.metadata.dataset_id}@{reader.metadata.dataset_version}"
+        tasks = reader.get_many(Task, task_ids, load=LoadPlan.ALL_EAGER)
+        for renderer_name, renderer in SNAPSHOT_RENDERERS.items():
+            for task_id, task in zip(task_ids, tasks, strict=True):
+                yield SnapshotTask(f"{renderer_name}/{task_id}", task, renderer, dataset_label)
+
+
 def refresh_prompt_fixture(snapshots: ConnectorSnapshots, release_dir: Path) -> None:
     """Freeze the listed tasks of a full build into the fixture, and render the snapshots from it.
 
@@ -113,11 +140,11 @@ def refresh_prompt_fixture(snapshots: ConnectorSnapshots, release_dir: Path) -> 
     into a staging folder first, so a failure leaves the old ones as they were.
 
     Args:
-        snapshots: The snapshots.
+        snapshots: The prompt snapshots of the connector.
         release_dir: The folder of the full build, such as ``<registry>/<dataset id>/<version>``.
     """
     task_ids = snapshots.task_ids()
-    with _staging(snapshots) as staging:
+    with _staging_folder(snapshots) as staging:
         with TimeFReader(open_local_version(release_dir)) as reader:
             kept = keep_tasks(reader.read(), task_ids)
             # A compact control.duckdb takes about 300 KB instead of about 4.5 MB.
@@ -125,8 +152,8 @@ def refresh_prompt_fixture(snapshots: ConnectorSnapshots, release_dir: Path) -> 
                 staging / FIXTURE_DIR, kept, self_contained=True, optimize_for_small_release=True
             ) as writer:
                 writer.write()
-        _render(snapshots, _single_release(staging / FIXTURE_DIR, snapshots), staging / SNAPSHOTS_DIR)
-        _swap_in(staging, snapshots, (FIXTURE_DIR, SNAPSHOTS_DIR))
+        _write_snapshots(snapshots, _only_release_dir(staging / FIXTURE_DIR, snapshots), staging / SNAPSHOTS_DIR)
+        _replace_folders_from_staging(staging, snapshots, (FIXTURE_DIR, SNAPSHOTS_DIR))
 
 
 def check_prompt_fixture(snapshots: ConnectorSnapshots) -> None:
@@ -138,18 +165,18 @@ def check_prompt_fixture(snapshots: ConnectorSnapshots) -> None:
             refreshes the fixture.
     """
     with snapshots.open_fixture() as reader:
-        found_version = reader.metadata.dataset_version
-        found_ids = reader.read_task_table().column("task_id").to_pylist()
-    hint = f"run `timenet-build prompt-snapshots {snapshots.directory} {REFRESH_FLAG}`"
+        fixture_version = reader.metadata.dataset_version
+        fixture_task_ids = reader.read_task_table().column("task_id").to_pylist()
+    hint = _refresh_hint(snapshots)
     card_version = snapshots.card().dataset_version
-    if found_version != card_version:
+    if fixture_version != card_version:
         raise TimeFValidationError(
-            f"the prompt fixture of {snapshots.name} comes from {found_version}, but the card is at {card_version}; "
-            f"{hint}"
+            f"the prompt fixture of {snapshots.dataset_id} comes from {fixture_version}, but the card is at "
+            f"{card_version}; {hint}"
         )
-    if sorted(found_ids) != sorted(snapshots.task_ids()):
+    if sorted(fixture_task_ids) != sorted(snapshots.task_ids()):
         raise TimeFValidationError(
-            f"the prompt fixture of {snapshots.name} holds tasks {sorted(found_ids)}, but {TASKS_FILE} lists "
+            f"the prompt fixture of {snapshots.dataset_id} holds tasks {sorted(fixture_task_ids)}, but {TASKS_FILE} lists "
             f"{sorted(snapshots.task_ids())}; {hint}"
         )
 
@@ -164,43 +191,42 @@ def render_prompt_snapshots(snapshots: ConnectorSnapshots) -> None:
             card's, or it holds other tasks than the listed ones.
     """  # ruff: ignore[docstring-extraneous-exception] - raised by check_prompt_fixture
     check_prompt_fixture(snapshots)
-    release = snapshots.fixture_release()
-    with _staging(snapshots) as staging:
-        _render(snapshots, release, staging / SNAPSHOTS_DIR)
-        _swap_in(staging, snapshots, (SNAPSHOTS_DIR,))
+    release_dir = snapshots.fixture_release_dir()
+    with _staging_folder(snapshots) as staging:
+        _write_snapshots(snapshots, release_dir, staging / SNAPSHOTS_DIR)
+        _replace_folders_from_staging(staging, snapshots, (SNAPSHOTS_DIR,))
 
 
 @contextmanager
-def _staging(snapshots: ConnectorSnapshots) -> Generator[Path]:
+def _staging_folder(snapshots: ConnectorSnapshots) -> Generator[Path]:
     """Yield a new folder in ``tests/`` for the output of a run, and remove it afterwards."""
-    staging = Path(tempfile.mkdtemp(prefix=".prompt-snapshots-", dir=snapshots.tests))
+    staging = Path(tempfile.mkdtemp(prefix=".prompt-snapshots-", dir=snapshots.tests_dir))
     try:
         yield staging
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 
 
-def _swap_in(staging: Path, snapshots: ConnectorSnapshots, names: tuple[str, ...]) -> None:
+def _replace_folders_from_staging(staging: Path, snapshots: ConnectorSnapshots, names: tuple[str, ...]) -> None:
     """Replace each named folder in ``tests/`` with the one in the staging folder."""
     for name in names:
-        shutil.rmtree(snapshots.tests / name, ignore_errors=True)
-        (staging / name).rename(snapshots.tests / name)
+        shutil.rmtree(snapshots.tests_dir / name, ignore_errors=True)
+        (staging / name).rename(snapshots.tests_dir / name)
 
 
-def _render(snapshots: ConnectorSnapshots, release: Path, target: Path) -> None:
+def _write_snapshots(snapshots: ConnectorSnapshots, release_dir: Path, target: Path) -> None:
     """Write a snapshot per listed task and snapshot renderer, from the release, into ``target``."""
-    task_ids = snapshots.task_ids()
-    with TimeFReader(open_local_version(release)) as reader:
-        label = f"{reader.metadata.dataset_id}@{reader.metadata.dataset_version}"
-        tasks = reader.get_many(Task, task_ids, load=LoadPlan.ALL_EAGER)
-        for key, renderer in SNAPSHOT_RENDERERS.items():
-            for task_id, task in zip(task_ids, tasks, strict=True):
-                directory = target / key / str(task_id)
-                write_prompt_snapshot(task, renderer, directory, dataset=label)
+    for item in snapshot_tasks(snapshots, release_dir):
+        write_prompt_snapshot(item.task, item.renderer, target / item.folder, dataset=item.dataset_label)
 
 
-def _single_release(folder: Path, snapshots: ConnectorSnapshots) -> Path:
-    """Return the one release under ``folder``.
+def _refresh_hint(snapshots: ConnectorSnapshots) -> str:
+    """Return the instruction to freeze the fixture again, for an error message."""
+    return f"run `timenet-build prompt-snapshots {snapshots.connector_dir} {REFRESH_FLAG}`"
+
+
+def _only_release_dir(folder: Path, snapshots: ConnectorSnapshots) -> Path:
+    """Return the folder of the one release under ``folder``.
 
     Raises:
         TimeFValidationError: If the folder does not hold exactly one release.
@@ -208,7 +234,6 @@ def _single_release(folder: Path, snapshots: ConnectorSnapshots) -> Path:
     manifests = sorted(folder.glob("**/manifest.json"))
     if len(manifests) != 1:
         raise TimeFValidationError(
-            f"{folder} must hold exactly one release, found {len(manifests)}; run "
-            f"`timenet-build prompt-snapshots {snapshots.directory} {REFRESH_FLAG}`"
+            f"{folder} must hold exactly one release, found {len(manifests)}; {_refresh_hint(snapshots)}"
         )
     return manifests[0].parent

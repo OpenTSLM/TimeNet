@@ -335,7 +335,7 @@ def prompt_snapshots(
     snapshots = ConnectorSnapshots(connector_dir)
     if not refresh_fixture:
         render_prompt_snapshots(snapshots)
-        typer.echo(f"wrote {snapshots.tests / 'prompt_snapshots'}")
+        typer.echo(f"wrote {snapshots.tests_dir / 'prompt_snapshots'}")
         return
     card = snapshots.card()
     registry = local_registry_from_flag(local_registry)
@@ -346,7 +346,7 @@ def prompt_snapshots(
             f"run `timenet-build build {card.dataset_id}@{card.dataset_version}` first"
         )
     refresh_prompt_fixture(snapshots, release)
-    typer.echo(f"wrote {snapshots.tests / 'prompt_fixture'} and {snapshots.tests / 'prompt_snapshots'}")
+    typer.echo(f"wrote {snapshots.tests_dir / 'prompt_fixture'} and {snapshots.tests_dir / 'prompt_snapshots'}")
 
 
 @app.command("build-prepared-release", hidden=True)
