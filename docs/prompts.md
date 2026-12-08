@@ -277,8 +277,9 @@ write_prompt_snapshot(task, Short(), Path("snapshots/short/12"))
 
 `assert_prompt_snapshot()` checks a committed snapshot in a test. It compares `prompt.md`, and it
 fails with a diff when the rendered text, the order of the parts, or a Signal's span or length
-changed. It does not compare the plots, but it fails when a linked plot is missing or a plot is not
-linked. With `update=True`, it writes the folder instead. In the TimeNet repository, the fixture
+changed. It also fails when a linked plot is missing, a plot is not linked, or an SVG differs from
+the committed file. A new matplotlib version can change the SVG files, so update the snapshots after
+an upgrade. With `update=True`, it writes the folder instead. In the TimeNet repository, the fixture
 `update_prompt_snapshots` is true when pytest runs with `--update-prompt-snapshots`:
 
 ```python

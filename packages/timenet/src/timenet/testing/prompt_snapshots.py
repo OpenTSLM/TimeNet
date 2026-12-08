@@ -2,7 +2,7 @@
 
 A snapshot is a folder with ``prompt.md`` and one SVG per Signal that the Markdown links to. GitHub
 shows both in a pull request, so a reviewer sees the rendered prompt and the plots. A test compares
-``prompt.md`` with the committed one. It does not compare the SVGs, which are for people to look at.
+``prompt.md`` and the SVGs with the committed ones.
 """
 
 from collections.abc import Mapping
@@ -12,6 +12,7 @@ import io
 from itertools import count
 from pathlib import Path
 import re
+import tempfile
 from types import MappingProxyType
 import warnings
 
@@ -68,8 +69,8 @@ def assert_prompt_snapshot(
 ) -> None:
     """Check the committed snapshot of the task, or write it with ``update``.
 
-    The check compares ``prompt.md``, and makes sure that the folder holds exactly the plots it links.
-    It does not compare the plots.
+    The check compares ``prompt.md``, makes sure that the folder holds exactly the plots it links, and
+    compares each SVG byte for byte.
 
     Args:
         task: A classification task or an answer task in a dataset.
@@ -79,8 +80,8 @@ def assert_prompt_snapshot(
         dataset: The dataset and version to name in the header, as for :func:`write_prompt_snapshot`.
 
     Raises:
-        AssertionError: If ``prompt.md`` is missing or differs, a linked plot is missing, or a plot is not
-            linked.
+        AssertionError: If ``prompt.md`` is missing or differs, a linked plot is missing, a plot is not
+            linked, or an SVG plot differs.
     """
     if update:
         write_prompt_snapshot(task, renderer, directory, dataset=dataset)
@@ -106,6 +107,27 @@ def assert_prompt_snapshot(
     if unlinked:
         raise AssertionError(
             f"prompt snapshot {path} does not link the plots {unlinked}; run pytest with {_UPDATE_FLAG}"
+        )
+    _check_svg_plots(directory, plots)
+
+
+def _check_svg_plots(directory: Path, plots: Mapping[str, Signal]) -> None:
+    """Plot each Signal again and compare the bytes with the committed SVG file.
+
+    Raises:
+        AssertionError: If an SVG plot differs, naming each one.
+    """
+    with tempfile.TemporaryDirectory() as scratch:
+        differing = []
+        for name, signal in plots.items():
+            rendered = Path(scratch) / name
+            _write_svg(signal, rendered)
+            if rendered.read_bytes() != (directory / name).read_bytes():
+                differing.append(name)
+    if differing:
+        raise AssertionError(
+            f"the SVG plots {differing} in {directory} differ from the rendered task; run pytest with {_UPDATE_FLAG} "
+            "to update them"
         )
 
 

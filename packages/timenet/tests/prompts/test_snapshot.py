@@ -76,6 +76,15 @@ def test_assert_fails_when_a_linked_svg_is_missing(capture: Capture, tmp_path: P
         assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False)
 
 
+def test_assert_fails_when_an_svg_differs(capture: Capture, tmp_path: Path):
+    write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path)
+    plot = tmp_path / "signal-2-y.svg"
+    plot.write_bytes(plot.read_bytes().replace(b"</svg>", b"<!-- changed --></svg>"))
+
+    with pytest.raises(AssertionError, match=r"signal-2-y\.svg.*--update-prompt-snapshots"):
+        assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False)
+
+
 def test_update_removes_the_plots_that_are_no_longer_linked_and_keeps_other_files(capture: Capture, tmp_path: Path):
     (tmp_path / "signal-9-old.svg").write_text("<svg/>")
     (tmp_path / "diagram.svg").write_text("<svg/>")
