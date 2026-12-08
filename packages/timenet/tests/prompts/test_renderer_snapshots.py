@@ -11,14 +11,14 @@ import pytest
 
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import RegularAxis
-from timenet.prompts import BasicPromptRenderer, PromptRenderer
+from timenet.prompts import BasicPromptRenderer, PromptRenderer, VerbosePromptRenderer
 from timenet.testing import assert_prompt_snapshot
 from timenet.types import AnswerTask, Task
 
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 
-BUILT_IN_RENDERERS: dict[str, PromptRenderer] = {"basic": BasicPromptRenderer()}
+BUILT_IN_RENDERERS: dict[str, PromptRenderer] = {"basic": BasicPromptRenderer(), "verbose": VerbosePromptRenderer()}
 """The built-in renderers, by the name of their snapshot folder. Connectors use ``SNAPSHOT_RENDERERS`` instead."""
 
 

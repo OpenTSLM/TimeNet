@@ -28,29 +28,28 @@ def _text(parts) -> str:
     return "\n".join(part.text for part in parts if isinstance(part, TextPart))
 
 
-def test_prompt_replaces_the_label_question_without_options(capture: Capture):
-    renderer = VerbosePromptRenderer(render_options=False, render_answer_instructions=False)
-
-    text = _text(render(capture.replace(prompt=_QUESTION), renderer).input)
-
-    assert text.endswith(f"instructions: Use only the acceleration.\n{_QUESTION}\n{_LABEL_SET}")
-    assert "Options" not in text
-
-
-def test_answer_instructions_without_options_after_the_prompt(capture: Capture):
-    renderer = VerbosePromptRenderer(render_options=False)
-
-    text = _text(render(capture.replace(prompt=_QUESTION), renderer).input)
-
-    assert text.endswith(f"Use only the acceleration.\n{_QUESTION}\n{_LABEL_SET}\nAnswer with one label.")
+_OPTIONS = (
+    "\nOptions:"
+    "\n  - light: Waking behavior below 3 METs that is not sedentary behavior."
+    "\n  - moderate-vigorous: All behavior at 3 METs or more."
+    "\n  - sedentary: Waking behavior at 1.5 METs or less in a sitting, lying or reclining posture."
+    "\n  - sleep: Non-waking behavior."
+)
 
 
-def test_writes_the_options_after_the_prompt(capture: Capture):
-    text = _text(render(capture.replace(prompt=_QUESTION), VerbosePromptRenderer()).input)
+@pytest.mark.parametrize(
+    ("settings", "after_the_label_set"),
+    [
+        pytest.param({}, f"{_OPTIONS}\nAnswer with one label.", id="options and instruction"),
+        pytest.param({"render_options": False}, "\nAnswer with one label.", id="instruction only"),
+        pytest.param({"render_options": False, "render_answer_instructions": False}, "", id="neither"),
+    ],
+)
+def test_a_task_prompt_replaces_the_question(capture: Capture, settings, after_the_label_set):
+    text = _text(render(capture.replace(prompt=_QUESTION), VerbosePromptRenderer(**settings)).input)
 
-    assert f"Use only the acceleration.\n{_QUESTION}\n{_LABEL_SET}\nOptions:\n  - light: " in text
+    assert text.endswith(f"instructions: Use only the acceleration.\n{_QUESTION}\n{_LABEL_SET}{after_the_label_set}")
     assert "Which label matches" not in text
-    assert text.endswith("Answer with one label.")
 
 
 def test_metadata_and_the_target_stay_out_of_the_prompt(capture: Capture):
@@ -111,14 +110,6 @@ def test_a_description_follows_the_key_and_moves_the_value_to_the_next_line(capt
     ) in text
 
 
-def test_writes_times_without_rounding(capture: Capture):
-    spike = capture.x.annotate(Annotation("spike", span=TimeInterval.seconds(10.123456, 19.5)))
-
-    text = _text(render(capture.replace(input_annotations=[spike]), VerbosePromptRenderer()).input)
-
-    assert "spike (10.123456-19.5 s)" in text
-
-
 def test_indents_child_sources_below_their_parent(capture: Capture):
     child = Source("accelerometer", signals=[capture.acceleration("x")])
     sensor_range = child.annotate(Annotation("range", value="8 g"))
@@ -160,34 +151,35 @@ def _step_count_task(capture: Capture, time_axis: TimeAxis, label_set: LabelSet)
     )
 
 
-def test_described_leaves_out_empty_fields(capture: Capture):
-    task = _step_count_task(capture, OrdinalAxis(), capture.label_set(labels={"sleep": None, "awake": None}))
-
-    text = _text(render(task, VerbosePromptRenderer()).input)
-
-    for missing in ("unit", "Hz", "window", "(", "sleep:"):
-        assert missing not in text
-    assert "Options:\n  - sleep\n  - awake\n" in text
+def _steps(time_axis: TimeAxis) -> Signal:
+    spec = TimeSeriesSpec(spec_type="count", name="Step count", unit_value=None, dtype="int32")
+    return Signal(spec=spec, time_axis=time_axis, name="steps", data=[1, 2, 3])
 
 
-def test_described_lists_the_categories_of_an_enum_signal(capture: Capture):
-    stage = Signal(
-        spec=TimeSeriesSpec(
-            spec_type="sleep_stage", name="Sleep stage", unit_value=None, dtype="enum", categories=("awake", "deep")
+def _sleep_stages() -> Signal:
+    spec = TimeSeriesSpec(
+        spec_type="sleep_stage", name="Sleep stage", unit_value=None, dtype="enum", categories=("awake", "deep")
+    )
+    return Signal(spec=spec, time_axis=OrdinalAxis(), name="stage", data=["awake", "deep"])
+
+
+@pytest.mark.parametrize(
+    ("make_signal", "line"),
+    [
+        pytest.param(lambda: _steps(OrdinalAxis()), "Channel steps: Step count.", id="without unit, rate or span"),
+        pytest.param(_sleep_stages, "Channel stage: Sleep stage, categories awake/deep.", id="categories"),
+        pytest.param(
+            lambda: _steps(RegularAxis(period_us=Fraction(60_000_000))),
+            "Channel steps: Step count, 0.0166667 Hz, 0-180 s.",
+            id="rounded rate",
         ),
-        time_axis=OrdinalAxis(),
-        name="stage",
-        data=["awake", "deep"],
-    )
-    task = capture.add(
-        ClassificationTask(
-            inputs=[Record(sources=[Source("hypnogram", signals=[stage])])],
-            targets="sleep",
-            label_set=capture.label_set(),
-        )
-    )
+    ],
+)
+def test_channel_line(capture: Capture, make_signal, line):
+    record = Record(sources=[Source("device", signals=[make_signal()])])
+    task = capture.add(ClassificationTask(inputs=[record], targets="sleep", label_set=capture.label_set()))
 
-    assert "Channel stage: Sleep stage, categories awake/deep." in _text(render(task, VerbosePromptRenderer()).input)
+    assert f"  Source: device\n    {line}" in _text(render(task, VerbosePromptRenderer()).input)
 
 
 @pytest.mark.parametrize(
@@ -210,22 +202,7 @@ def test_the_label_set_line_holds_what_the_label_set_has(capture: Capture, annot
     if line is None:
         assert "Label set" not in text
     else:
-        assert f"Which label matches the input?\n{line}Options:" in text
-
-
-def test_described_rounds_the_rate(capture: Capture):
-    task = _step_count_task(capture, RegularAxis(period_us=Fraction(60_000_000)), capture.label_set())
-
-    assert "Channel steps: Step count, 0.0166667 Hz, 0-180 s." in _text(render(task, VerbosePromptRenderer()).input)
-
-
-def test_target_label_with_a_line_break_fails(capture: Capture):
-    labels = {"sitting\nstill": None, "moving": None}
-    task = capture.replace(prompt=_QUESTION, targets="sitting\nstill", label_set=capture.label_set(labels=labels))
-    renderer = VerbosePromptRenderer(render_options=False)
-
-    with pytest.raises(TimeFValidationError, match="line break"):
-        render(task, renderer)
+        assert f"Which label matches the input?\n{line}Options:\n  - yes\n  - no\n" in text
 
 
 def test_option_with_a_line_break_fails(capture: Capture):

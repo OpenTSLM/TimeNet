@@ -66,8 +66,8 @@ class VerbosePromptRenderer(PromptRenderer):
         if self.shuffle_options and isinstance(task, ClassificationInputView):
             task = dataclasses.replace(task, label_set=shuffle_label_set(task.label_set, ctx.rng("options")))
         prompt = render_scope(task.scope)
-        for number, record in enumerate(task.input_records, start=1):
-            prompt += render_record(number, record)
+        for record_number, record in enumerate(task.input_records, start=1):
+            prompt += render_record(record_number, record)
         prompt += render_dataset_annotations(task.dataset_annotations)
         prompt += self.render_question(task)
         return prompt
@@ -143,20 +143,20 @@ def render_signal(signal: SignalView, level: int) -> PromptBuilder:
     return prompt.add_signal(signal)
 
 
-def render_dataset_annotations(items: Sequence[AnnotationView]) -> PromptBuilder:
+def render_dataset_annotations(annotations: Sequence[AnnotationView]) -> PromptBuilder:
     """Write the annotations of the dataset under ``Context:``, or nothing without any."""
-    if not items:
+    if not annotations:
         return PromptBuilder()
     prompt = PromptBuilder().add_text("Context:")
-    prompt += render_annotations(items, 1)
+    prompt += render_annotations(annotations, 1)
     return prompt
 
 
-def render_annotations(items: Iterable[AnnotationView], level: int) -> PromptBuilder:
+def render_annotations(annotations: Iterable[AnnotationView], level: int) -> PromptBuilder:
     """Write each annotation at ``level``, with its span."""
     prompt = PromptBuilder()
-    for item in items:
-        prompt.add_text(indented(describe_annotation(item), level))
+    for annotation in annotations:
+        prompt.add_text(indented(describe_annotation(annotation), level))
     return prompt
 
 
