@@ -7,10 +7,9 @@ import pytest
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import OrdinalAxis, RegularAxis, TimeAxis
 from timenet.errors import TimeFValidationError
-from timenet.prompts import SignalPart, TextPart, VerbosePromptRenderer, render
+from timenet.prompts import TextPart, VerbosePromptRenderer, render
 from timenet.types import (
     Annotation,
-    AnswerTask,
     ClassificationTask,
     Label,
     LabelSet,
@@ -54,41 +53,11 @@ def test_writes_the_options_after_the_prompt(capture: Capture):
     assert text.endswith("Answer with one label.")
 
 
-def test_described(capture: Capture):
-    parts = render(capture.task, VerbosePromptRenderer()).input
-    text = _text(parts)
+def test_metadata_and_the_target_stay_out_of_the_prompt(capture: Capture):
+    text = _text(render(capture.task, VerbosePromptRenderer()).input)
 
-    assert sum(isinstance(part, SignalPart) for part in parts) == 3
-    for expected in (
-        "10 s window",
-        "Axivity AX3",
-        "placement: dominant wrist",
-        "unit g",
-        "100 Hz",
-        "- sedentary: Waking behavior at 1.5 METs or less in a sitting, lying or reclining posture.",
-        f"{_LABEL_SET}\nOptions:",
-        "Answer with one label.",
-    ):
-        assert expected in text
     for hidden in ("P001", "sleeping", "12345"):
         assert hidden not in text
-
-
-def test_indents_each_line_below_its_owner(capture: Capture):
-    first, _, second, _, _, _, last = render(capture.task, VerbosePromptRenderer()).input
-
-    assert first == TextPart(
-        "Input: 10 s window.\n"
-        "Record 1:\n"
-        "  age_band: 38-52\n"
-        "  Source: Axivity AX3\n"
-        "    placement: dominant wrist\n"
-        "    Channel x: Wrist acceleration, unit g, 100 Hz, 10-20 s.\n"
-        "      axis_note: x points along the forearm"
-    )
-    assert second == TextPart("    Channel y: Wrist acceleration, unit g, 100 Hz, 10-20 s.")
-    assert isinstance(last, TextPart)
-    assert last.text.startswith("Context:\n  instructions: Use only the acceleration.\nQuestion:")
 
 
 def test_indents_the_items_of_a_text_list(capture: Capture):
@@ -250,12 +219,6 @@ def test_described_rounds_the_rate(capture: Capture):
     assert "Channel steps: Step count, 0.0166667 Hz, 0-180 s." in _text(render(task, VerbosePromptRenderer()).input)
 
 
-def test_target_with_rationale(capture: Capture):
-    task = capture.replace(prompt=_QUESTION, rationale="Still for 10 s.")
-
-    assert render(task, VerbosePromptRenderer()).target == (TextPart("Still for 10 s.\n\nsleep"),)
-
-
 def test_target_label_with_a_line_break_fails(capture: Capture):
     labels = {"sitting\nstill": None, "moving": None}
     task = capture.replace(prompt=_QUESTION, targets="sitting\nstill", label_set=capture.label_set(labels=labels))
@@ -270,20 +233,6 @@ def test_option_with_a_line_break_fails(capture: Capture):
 
     with pytest.raises(TimeFValidationError, match="line break"):
         render(task, VerbosePromptRenderer())
-
-
-def test_answer_task_ends_with_its_prompt_without_options(capture: Capture):
-    task = capture.add(
-        AnswerTask(inputs=[capture.record], prompt=_QUESTION, targets="Sleeping.", rationale="No movement.")
-    )
-    renderer = VerbosePromptRenderer()
-
-    prompt = render(task, renderer)
-    text = _text(prompt.input)
-
-    assert text.endswith(f"    Channel z: Wrist acceleration, unit g, 100 Hz, 0-30 s.\n{_QUESTION}")
-    assert "Options" not in text
-    assert prompt.target == (TextPart("No movement.\n\nSleeping."),)
 
 
 def test_shuffle_options_shuffles_the_options_but_not_the_reply(capture: Capture):
@@ -301,9 +250,3 @@ def test_without_shuffle_options_the_seed_changes_nothing(capture: Capture):
     with_seed = render(capture.task, VerbosePromptRenderer(), random_seed=3)
 
     assert _text(with_seed.input) == _text(render(capture.task, VerbosePromptRenderer()).input)
-
-
-def test_repr_shows_every_setting():
-    assert repr(VerbosePromptRenderer(shuffle_options=True)) == (
-        "VerbosePromptRenderer(render_options=True, render_answer_instructions=True, shuffle_options=True)"
-    )

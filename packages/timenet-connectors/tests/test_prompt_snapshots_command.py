@@ -6,7 +6,7 @@ from typer.testing import CliRunner
 from timenet.errors import TimeFValidationError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
-from timenet.testing import make_dataset
+from timenet.testing import SNAPSHOT_RENDERERS, make_dataset
 from timenet.writer import TimeFWriter
 from timenet_connectors.builder.cli import app as build_app
 from timenet_connectors.discovery import connector_dir
@@ -62,10 +62,9 @@ def test_extracts_the_fixture_and_writes_the_snapshots(tmp_path: Path):
     with TimeFReader(open_local_version(snapshots.fixture_release_dir())) as reader:
         assert reader.read_task_table().column("task_id").to_pylist() == [1, 5]
     snapshot_dir = snapshots.tests_dir / "prompt_snapshots"
-    assert sorted(path.relative_to(snapshot_dir).as_posix() for path in snapshot_dir.glob("*/*")) == [
-        "basic/1",
-        "basic/5",
-    ]
+    assert sorted(path.relative_to(snapshot_dir).as_posix() for path in snapshot_dir.glob("*/*")) == sorted(
+        f"{renderer_name}/{task_id}" for renderer_name in SNAPSHOT_RENDERERS for task_id in (1, 5)
+    )
     assert "`timenet/hello-world@1.0.0`" in (snapshot_dir / "basic" / "5" / "prompt.md").read_text()
 
 

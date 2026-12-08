@@ -26,10 +26,13 @@ from timenet.errors import TimeFValidationError
 from timenet.prompts.basic_renderer import BasicPromptRenderer
 from timenet.prompts.formatting import render_seconds
 from timenet.prompts.render import PromptPart, PromptRenderer, TextPart, render
+from timenet.prompts.verbose_renderer import VerbosePromptRenderer
 from timenet.types import Task
 
 
-SNAPSHOT_RENDERERS: Mapping[str, PromptRenderer] = MappingProxyType({"basic": BasicPromptRenderer()})
+SNAPSHOT_RENDERERS: Mapping[str, PromptRenderer] = MappingProxyType(
+    {"basic": BasicPromptRenderer(), "verbose": VerbosePromptRenderer()}
+)
 """The renderers that render the prompt snapshots of connectors, by the name of their snapshot folder."""
 
 MAX_PLOT_POINTS = 2000
