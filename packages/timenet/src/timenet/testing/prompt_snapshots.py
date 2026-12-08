@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import difflib
 import io
 from itertools import count
+import math
 from pathlib import Path
 import re
 import tempfile
@@ -23,6 +24,7 @@ from timenet.dataset import Signal
 from timenet.dataset.axis import IrregularAxis, OrdinalAxis, RegularAxis
 from timenet.errors import TimeFValidationError
 from timenet.prompts.basic_renderer import BasicPromptRenderer
+from timenet.prompts.formatting import render_seconds
 from timenet.prompts.render import PromptPart, PromptRenderer, TextPart, render
 from timenet.types import Task
 
@@ -38,8 +40,13 @@ _PLOT_BUCKETS = 1000
 _UPDATE_FLAG = "--update-prompt-snapshots"
 _SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 _PLOT_GLOB = "signal-*.svg"
-_CARRIAGE_RETURN = "\u240d"
-"""Stands for a carriage return in ``prompt.md``, which keeps only line feeds so that it shows the same everywhere."""
+_CARRIAGE_RETURN_SYMBOL = "\N{SYMBOL FOR CARRIAGE RETURN}"
+"""``␍``, which stands for a carriage return in ``prompt.md``.
+
+A raw carriage return is invisible on GitHub and in most editors, and git or an editor can change line endings, so a
+committed snapshot could differ on another machine. The symbol shows the reviewer the carriage return, and keeps the
+file the same everywhere.
+"""
 
 
 def write_prompt_snapshot(task: Task, renderer: PromptRenderer, directory: Path, *, dataset: str | None = None) -> None:
@@ -158,15 +165,15 @@ def _snapshot(task: Task, renderer: PromptRenderer, dataset: str | None) -> _Sna
 def _part_lines(part: PromptPart, numbers: count, plots: dict[str, Signal]) -> list[str]:
     """Return the lines of one part. A Signal part adds its plot to ``plots``."""
     if isinstance(part, TextPart):
-        return _fenced(part.text)
+        return _code_block(part.text)
     signal = part.signal
     span = signal.span_us
-    extent = f"{signal.n_values} steps" if span is None else f"{_seconds(span[0])}-{_seconds(span[1])} s"
+    extent = f"{signal.n_values} steps" if span is None else f"{render_seconds(span[0])}-{render_seconds(span[1])} s"
     description = f"{signal.name}, {extent}, {signal.n_values} values"
     # "--" would end the HTML comment early.
     lines = [f"<!-- signal: {description.replace('--', '- -')} -->"]
     number = next(numbers)
-    if _plottable(signal):
+    if _can_plot(signal):
         name = signal.name if _SAFE_NAME.fullmatch(signal.name) else None
         file_name = f"signal-{number}-{name}.svg" if name else f"signal-{number}.svg"
         plots[file_name] = signal
@@ -174,27 +181,22 @@ def _part_lines(part: PromptPart, numbers: count, plots: dict[str, Signal]) -> l
     else:
         lines.append(f"*Not plotted: dtype {signal.spec.dtype}, value shape {signal.spec.value_shape}.*")
     if part.caption:
-        lines += ["", *_fenced(part.caption)]
+        lines += ["", *_code_block(part.caption)]
     return lines
 
 
-def _seconds(time_us: int) -> str:
-    """Return microseconds as seconds, with every microsecond and without trailing zeros, such as ``86400.25``."""
-    return f"{time_us / 1_000_000:.6f}".rstrip("0").rstrip(".")
-
-
-def _fenced(text: str) -> list[str]:
+def _code_block(text: str) -> list[str]:
     """Return the text in a fenced code block whose fence is longer than any run of backticks in it.
 
-    A carriage return shows as ``\u240d``, so that the file holds only line feeds.
+    A carriage return shows as ``␍``, so that a reviewer sees it and git keeps the file as written.
     """
-    text = text.replace("\r", _CARRIAGE_RETURN)
+    text = text.replace("\r", _CARRIAGE_RETURN_SYMBOL)
     longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
     fence = "`" * max(3, longest + 1)
     return [f"{fence}text", text, fence]
 
 
-def _plottable(signal: Signal) -> bool:
+def _can_plot(signal: Signal) -> bool:
     """Return whether a Signal holds numbers with at most one value dimension."""
     dtype = signal.spec.dtype
     return (
@@ -202,7 +204,7 @@ def _plottable(signal: Signal) -> bool:
     )
 
 
-def _values(signal: Signal) -> np.ndarray:
+def _values_as_floats(signal: Signal) -> np.ndarray:
     """Return the values as floats, one column per value component, with NaN where a value is missing."""
     values = signal.to_arrow()
     if isinstance(values, pa.ExtensionArray):
@@ -215,7 +217,7 @@ def _values(signal: Signal) -> np.ndarray:
     return floats.flatten().fill_null(np.nan).to_numpy().reshape(-1, width)
 
 
-def _x(signal: Signal) -> tuple[np.ndarray, str]:
+def _x_axis(signal: Signal) -> tuple[np.ndarray, str]:
     """Return the x position of each value, and the axis label: seconds since the Record's origin, or steps."""
     axis = signal.time_axis
     if isinstance(axis, OrdinalAxis):
@@ -228,40 +230,76 @@ def _x(signal: Signal) -> tuple[np.ndarray, str]:
     raise TimeFValidationError(f"cannot plot a Signal with a {type(axis).__name__}")
 
 
-def _buckets(x: np.ndarray, values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Split the values into at most ``_PLOT_BUCKETS`` buckets of equal length, the last one shorter.
+@dataclass(frozen=True)
+class _BucketSummary:
+    """The values of a long Signal, summarized per bucket of neighboring values, for its plot."""
+
+    middle: np.ndarray
+    """The x position of each bucket: the middle between its first and its last value."""
+    lowest: np.ndarray
+    """The minimum of each bucket, one column per value component."""
+    median: np.ndarray
+    """The median of each bucket, one column per value component."""
+    highest: np.ndarray
+    """The maximum of each bucket, one column per value component."""
+
+
+def _split_into_buckets(values: np.ndarray, size: int) -> np.ndarray:
+    """Return the values as buckets of ``size`` neighboring values, with shape ``(buckets, size, components)``.
+
+    The last bucket can be shorter. It is padded with NaN, which the summary ignores like a missing value.
+    """
+    count = math.ceil(len(values) / size)
+    padded = np.full((count * size, values.shape[1]), np.nan)
+    padded[: len(values)] = values
+    return padded.reshape(count, size, values.shape[1])
+
+
+def _summarize_buckets(x: np.ndarray, values: np.ndarray) -> _BucketSummary:
+    """Split the values into at most ``_PLOT_BUCKETS`` buckets, and summarize each bucket.
 
     A missing value does not count. A bucket of only missing values gives NaN, so that its plot has a gap.
 
     Returns:
-        The middle x of each bucket, and the minimum, median and maximum of each bucket and value column.
+        The middle, the minimum, the median and the maximum of each bucket.
     """
-    size = -(-len(x) // _PLOT_BUCKETS)
-    count = -(-len(x) // size)
-    padded = np.full((count * size, values.shape[1]), np.nan)
-    padded[: len(values)] = values
-    grouped = padded.reshape(count, size, values.shape[1])
-    starts = np.arange(count) * size
-    ends = np.minimum(starts + size, len(x)) - 1
+    size = math.ceil(len(values) / _PLOT_BUCKETS)
+    buckets = _split_into_buckets(values, size)
+    first = np.arange(len(buckets)) * size
+    last = np.minimum(first + size, len(values)) - 1
     with warnings.catch_warnings():
         # A bucket of only missing values warns, and gives the NaN that the plot shows as a gap.
         warnings.simplefilter("ignore", RuntimeWarning)
-        lowest = np.nanmin(grouped, axis=1)
-        median = np.nanmedian(grouped, axis=1)
-        highest = np.nanmax(grouped, axis=1)
-    return (x[starts] + x[ends]) / 2, lowest, median, highest
+        return _BucketSummary(
+            middle=(x[first] + x[last]) / 2,
+            lowest=np.nanmin(buckets, axis=1),
+            median=np.nanmedian(buckets, axis=1),
+            highest=np.nanmax(buckets, axis=1),
+        )
+
+
+_PATH_DATA = re.compile(r'd="([^"]*)"')
+"""The ``d`` attribute of an SVG path, which lists its points."""
+_SPACE_BETWEEN_TAGS = re.compile(r">\s+<")
+"""Line breaks and indentation between two SVG tags."""
+
+
+def _join_path_points(path_data: re.Match[str]) -> str:
+    """Return a path's ``d`` attribute with all its points on one line."""
+    points = path_data.group(1).split()
+    return f'd="{" ".join(points)}"'
 
 
 def _compact_svg(svg: str) -> str:
-    """Put each path on one line and drop the whitespace between tags, so that a plot is two lines of text.
+    """Return the same SVG image as two lines of text, so that a review tool counts two lines per plot.
 
-    matplotlib writes each point of a path on a line of its own, and a review tool counts those lines.
+    matplotlib writes each point of a path on a line of its own, so a long plot has thousands of lines.
 
     Returns:
-        The same image as SVG text.
+        The SVG with each path on one line and no whitespace between tags.
     """
-    svg = re.sub(r'd="([^"]*)"', lambda match: f'd="{" ".join(match.group(1).split())}"', svg)
-    return re.sub(r">\s+<", "><", svg)
+    svg = _PATH_DATA.sub(_join_path_points, svg)
+    return _SPACE_BETWEEN_TAGS.sub("><", svg)
 
 
 def _write_svg(signal: Signal, path: Path) -> None:
@@ -270,6 +308,8 @@ def _write_svg(signal: Signal, path: Path) -> None:
     Raises:
         ImportError: If matplotlib is not installed.
     """
+    # matplotlib is the optional extra timenet[plot]. The rest of timenet.testing does not need it, so a top-level
+    # import would make every user of the test helpers install it.
     try:
         import matplotlib  # ruff: ignore[import-outside-top-level] - an optional extra
         from matplotlib import style  # ruff: ignore[import-outside-top-level] - an optional extra
@@ -277,8 +317,8 @@ def _write_svg(signal: Signal, path: Path) -> None:
     except ImportError as error:
         raise ImportError("prompt snapshot plots need matplotlib; install timenet[plot]") from error
 
-    x, label = _x(signal)
-    values = _values(signal)
+    x, label = _x_axis(signal)
+    values = _values_as_floats(signal)
     # Start from matplotlib's defaults, so that a user's matplotlibrc does not change the plot.
     with (
         style.context("default"),
@@ -290,12 +330,19 @@ def _write_svg(signal: Signal, path: Path) -> None:
         if len(x) <= MAX_PLOT_POINTS:
             axes.plot(x, values, linewidth=1)
         else:
-            middle, lowest, median, highest = _buckets(x, values)
+            summary = _summarize_buckets(x, values)
             for column in range(values.shape[1]):
                 color = f"C{column}"
-                axes.fill_between(middle, lowest[:, column], highest[:, column], color=color, alpha=0.3, linewidth=0)
-                axes.plot(middle, median[:, column], color=color, linewidth=1)
-            title += f", min-max band and median of {len(middle)} buckets"
+                axes.fill_between(
+                    summary.middle,
+                    summary.lowest[:, column],
+                    summary.highest[:, column],
+                    color=color,
+                    alpha=0.3,
+                    linewidth=0,
+                )
+                axes.plot(summary.middle, summary.median[:, column], color=color, linewidth=1)
+            title += f", min-max band and median of {len(summary.middle)} buckets"
         axes.set_xlabel(label)
         axes.set_title(title, loc="left")
         axes.grid(alpha=0.3)

@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Mapping
 import dataclasses
+from decimal import Decimal
 import random
 
 import pint
@@ -38,6 +39,11 @@ def render_annotation_line(item: AnnotationView) -> str:
         return f"{item.key}:\n" + "\n".join(f"{number}. {entry}" for number, entry in enumerate(value, start=1))
     symbol = render_unit_symbol(item.unit)
     return f"{item.key}: {value}" + (f" {symbol}" if symbol else "")
+
+
+def render_seconds(microseconds: int) -> str:
+    """Write a time in seconds, exact to the microsecond and without an exponent, such as ``12345.678``."""
+    return format(Decimal(microseconds).scaleb(-6).normalize(), "f")
 
 
 def render_unit_symbol(unit: pint.Unit | None, custom_unit_symbols: Mapping[pint.Unit, str] | None = None) -> str:
