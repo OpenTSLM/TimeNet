@@ -14,6 +14,8 @@ from timenet_connectors.prompt_snapshots import ConnectorSnapshots
 
 
 runner = CliRunner()
+_RENDERER_NAME = next(iter(SNAPSHOT_RENDERERS))
+"""The folder of one snapshot renderer, whichever renderers SNAPSHOT_RENDERERS holds."""
 
 
 def _hello_world_snapshots(tmp_path: Path, task_ids: list[int], extra: str = "") -> ConnectorSnapshots:
@@ -65,7 +67,7 @@ def test_extracts_the_fixture_and_writes_the_snapshots(tmp_path: Path):
     assert sorted(path.relative_to(snapshot_dir).as_posix() for path in snapshot_dir.glob("*/*")) == sorted(
         f"{renderer_name}/{task_id}" for renderer_name in SNAPSHOT_RENDERERS for task_id in (1, 5)
     )
-    assert "`timenet/hello-world@1.0.0`" in (snapshot_dir / "basic" / "5" / "prompt.md").read_text()
+    assert "`timenet/hello-world@1.0.0`" in (snapshot_dir / _RENDERER_NAME / "5" / "prompt.md").read_text()
 
 
 def test_fails_and_names_the_build_command_without_a_build(tmp_path: Path):
@@ -119,7 +121,7 @@ def test_renders_again_from_the_fixture_without_a_build(tmp_path: Path):
     assert _run_refresh(snapshots, registry).exit_code == 0
     shutil.rmtree(registry)
     fixture = _files(snapshots.tests_dir / "prompt_fixture")
-    prompt = snapshots.tests_dir / "prompt_snapshots" / "basic" / "1" / "prompt.md"
+    prompt = snapshots.tests_dir / "prompt_snapshots" / _RENDERER_NAME / "1" / "prompt.md"
     rendered = prompt.read_bytes()
     prompt.write_text("stale\n")
 

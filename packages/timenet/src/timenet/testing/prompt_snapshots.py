@@ -23,21 +23,21 @@ import pyarrow as pa
 from timenet.dataset import Signal
 from timenet.dataset.axis import IrregularAxis, OrdinalAxis, RegularAxis
 from timenet.errors import TimeFValidationError
-from timenet.prompts.basic_renderer import BasicPromptRenderer
 from timenet.prompts.formatting import render_seconds
 from timenet.prompts.render import PromptPart, PromptRenderer, TextPart, render
 from timenet.prompts.verbose_renderer import VerbosePromptRenderer
 from timenet.types import Task
 
 
-SNAPSHOT_RENDERERS: Mapping[str, PromptRenderer] = MappingProxyType(
-    {"basic": BasicPromptRenderer(), "verbose": VerbosePromptRenderer()}
-)
-"""The renderers that render the prompt snapshots of connectors, by the name of their snapshot folder."""
+SNAPSHOT_RENDERERS: Mapping[str, PromptRenderer] = MappingProxyType({"verbose": VerbosePromptRenderer()})
+"""The renderers used for prompt snapshots of connectors, by the name of their snapshot folder.
+
+Only the verbose renderer, because it writes everything a task holds, so a snapshot shows what could leak into a
+prompt.
+"""
 
 MAX_PLOT_POINTS = 2000
-"""Above this many values, a plot shows a band from the minimum to the maximum, and the median, of ``_PLOT_BUCKETS``
-buckets."""
+"""Above this many values, a signal is processed into buckets, and a plot shows a band from the minimum to the maximum, and the median of each bucket instead."""
 
 _PLOT_BUCKETS = 1000
 _UPDATE_FLAG = "--update-prompt-snapshots"

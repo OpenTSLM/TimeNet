@@ -1,0 +1,46 @@
+# Task 2
+
+`VerbosePromptRenderer(render_options=False, render_answer_instructions=True, shuffle_options=False)`
+
+## Input
+
+```text
+Input: 10 s window.
+Record 1:
+  age_band: 38-52
+  Source: Axivity AX3
+    placement: dominant wrist
+    Channel x: Wrist acceleration, unit g, 100 Hz, 10-20 s.
+      axis_note: x points along the forearm
+```
+
+<!-- signal: x, 10-20 s, 1000 values -->
+![x](signal-1-x.svg)
+
+```text
+    Channel y: Wrist acceleration, unit g, 100 Hz, 10-20 s.
+```
+
+<!-- signal: y, 10-20 s, 1000 values -->
+![y](signal-2-y.svg)
+
+```text
+    Channel z: Wrist acceleration, unit g, 100 Hz, 10-20 s.
+```
+
+<!-- signal: z, 10-20 s, 1000 values -->
+![z](signal-3-z.svg)
+
+```text
+Context:
+  instructions: Use only the acceleration.
+What is the subject doing?
+Label set: walmsley_2020: Movement behavior.
+Answer with one label.
+```
+
+## Target
+
+```text
+sleep
+```

@@ -1,8 +1,11 @@
-"""Snapshots of the built-in renderers on a classification task and an answer task.
+"""Snapshots of the built-in renderers, each case a renderer with its settings and a task that shows them.
 
 Run ``pytest --update-prompt-snapshots`` to rewrite them after a renderer change.
 """
 
+from collections.abc import Callable
+import dataclasses
+from fractions import Fraction
 from pathlib import Path
 
 from _prompt_capture import ACCELERATION, Capture
@@ -10,16 +13,22 @@ import numpy as np
 import pytest
 
 from timenet.dataset import Record, Signal, Source
-from timenet.dataset.axis import RegularAxis
+from timenet.dataset.axis import OrdinalAxis, RegularAxis, TimeAxis
 from timenet.prompts import BasicPromptRenderer, PromptRenderer, VerbosePromptRenderer
 from timenet.testing import assert_prompt_snapshot
-from timenet.types import AnswerTask, Task
+from timenet.types import (
+    Annotation,
+    AnswerTask,
+    ClassificationTask,
+    StepInterval,
+    Task,
+    TimeInterval,
+    TimePoint,
+    TimeSeriesSpec,
+)
 
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
-
-BUILT_IN_RENDERERS: dict[str, PromptRenderer] = {"basic": BasicPromptRenderer(), "verbose": VerbosePromptRenderer()}
-"""The built-in renderers, by the name of their snapshot folder. Connectors use ``SNAPSHOT_RENDERERS`` instead."""
 
 
 def _long_record() -> Record:
@@ -46,11 +55,100 @@ def _answer_task(capture: Capture) -> Task:
     )
 
 
-@pytest.mark.parametrize("renderer_name", sorted(BUILT_IN_RENDERERS))
-@pytest.mark.parametrize("kind", ["classification", "answer"])
-def test_renderer_snapshot(capture: Capture, renderer_name: str, kind: str, update_prompt_snapshots: bool):
-    task = capture.task if kind == "classification" else _answer_task(capture)
+def _annotated_task(capture: Capture) -> Task:
+    """A classification task with every kind of annotation, and a Source below a Source.
 
-    assert_prompt_snapshot(
-        task, BUILT_IN_RENDERERS[renderer_name], SNAPSHOTS / renderer_name / kind, update=update_prompt_snapshots
+    It holds text lists with and without a span, a span and a time point, a description, and a text value with a
+    line break.
+    """
+    accelerometer = Source("accelerometer", signals=[Capture.acceleration("x")])
+    wrist = Source("left wrist", sources=[accelerometer])
+    record = Record(sources=[wrist])
+    [x] = accelerometer.signals
+    annotations = [
+        record.annotate(Annotation("steps", value=["sit down", "stand up"])),
+        record.annotate(Annotation("events", value=["step", "turn"], span=TimeInterval.seconds(10, 20))),
+        wrist.annotate(Annotation("placement", value="left wrist", description="Where the device was worn.")),
+        accelerometer.annotate(Annotation("range", value="8 g")),
+        x.annotate(Annotation("spike", value="big", span=TimeInterval.seconds(11, 12))),
+        x.annotate(Annotation("stimulus", span=TimePoint.seconds(15))),
+        x.annotate(Annotation("note", value="line one:\nline two", span=TimeInterval.seconds(11, 12))),
+    ]
+    return capture.add(
+        ClassificationTask(
+            inputs=[record],
+            scope=TimeInterval.seconds(10, 20),
+            targets="sleep",
+            label_set=capture.label_set(),
+            input_annotations=annotations,
+        )
     )
+
+
+def _classification_task(capture: Capture) -> Task:
+    return capture.task
+
+
+def _prompted_task(capture: Capture) -> Task:
+    """The classification task with its own prompt, which replaces the question from the label set."""
+    return capture.replace(prompt="What is the subject doing?")
+
+
+def _step_count(time_axis: TimeAxis, name: str = "steps") -> Signal:
+    spec = TimeSeriesSpec(spec_type="count", name="Step count", unit_value=None, dtype="int32")
+    return Signal(spec=spec, time_axis=time_axis, name=name, data=[1, 2, 3])
+
+
+def _step_scope_task(capture: Capture) -> Task:
+    """A task whose scope is the first two steps of an ordinal Signal."""
+    steps = _step_count(OrdinalAxis())
+    task = capture.add(
+        ClassificationTask(
+            inputs=[Record(sources=[Source("pedometer", signals=[steps])])],
+            targets="sleep",
+            label_set=capture.label_set(),
+        )
+    )
+    return capture.add(dataclasses.replace(task, scope=StepInterval(time_series=steps, start=0, stop=2)))
+
+
+def _channels_task(capture: Capture) -> Task:
+    """A task with a Signal without unit, rate or span, an enum Signal, and a Signal at a rate to round."""
+    stages = Signal(
+        spec=TimeSeriesSpec(
+            spec_type="sleep_stage", name="Sleep stage", unit_value=None, dtype="enum", categories=("awake", "deep")
+        ),
+        time_axis=OrdinalAxis(),
+        name="stage",
+        data=["awake", "deep"],
+    )
+    signals = [_step_count(OrdinalAxis()), stages, _step_count(RegularAxis(period_us=Fraction(60_000_000)), "minutes")]
+    record = Record(sources=[Source("device", signals=signals)])
+    return capture.add(ClassificationTask(inputs=[record], targets="sleep", label_set=capture.label_set()))
+
+
+SNAPSHOT_CASES: dict[str, tuple[PromptRenderer, Callable[[Capture], Task]]] = {
+    "basic/classification": (BasicPromptRenderer(), _classification_task),
+    "basic/annotated": (BasicPromptRenderer(), _annotated_task),
+    "basic/answer": (BasicPromptRenderer(), _answer_task),
+    "verbose/classification": (VerbosePromptRenderer(), _classification_task),
+    "verbose/annotated": (VerbosePromptRenderer(), _annotated_task),
+    "verbose/answer": (VerbosePromptRenderer(), _answer_task),
+    "verbose/prompted": (VerbosePromptRenderer(), _prompted_task),
+    "verbose/step-scope": (VerbosePromptRenderer(), _step_scope_task),
+    "verbose/channels": (VerbosePromptRenderer(), _channels_task),
+    "verbose-instruction-only/prompted": (VerbosePromptRenderer(render_options=False), _prompted_task),
+    "verbose-prompt-only/prompted": (
+        VerbosePromptRenderer(render_options=False, render_answer_instructions=False),
+        _prompted_task,
+    ),
+}
+"""Each snapshot folder, with the renderer and its settings, and the task to render. Connectors use
+``SNAPSHOT_RENDERERS`` instead."""
+
+
+@pytest.mark.parametrize("case", sorted(SNAPSHOT_CASES))
+def test_renderer_snapshot(capture: Capture, case: str, update_prompt_snapshots: bool):
+    renderer, make_task = SNAPSHOT_CASES[case]
+
+    assert_prompt_snapshot(make_task(capture), renderer, SNAPSHOTS / case, update=update_prompt_snapshots)

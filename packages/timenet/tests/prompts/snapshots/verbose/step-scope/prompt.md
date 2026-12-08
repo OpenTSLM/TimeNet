@@ -1,0 +1,32 @@
+# Task 3
+
+`VerbosePromptRenderer(render_options=True, render_answer_instructions=True, shuffle_options=False)`
+
+## Input
+
+```text
+Input: 2 steps.
+Record 1:
+  Source: pedometer
+    Channel steps: Step count.
+```
+
+<!-- signal: steps, 2 steps, 2 values -->
+![steps](signal-1-steps.svg)
+
+```text
+Question: Which label matches the input?
+Label set: walmsley_2020: Movement behavior.
+Options:
+  - light: Waking behavior below 3 METs that is not sedentary behavior.
+  - moderate-vigorous: All behavior at 3 METs or more.
+  - sedentary: Waking behavior at 1.5 METs or less in a sitting, lying or reclining posture.
+  - sleep: Non-waking behavior.
+Answer with one label.
+```
+
+## Target
+
+```text
+sleep
+```

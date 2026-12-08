@@ -144,7 +144,7 @@ def render_signal(signal: SignalView, level: int) -> PromptBuilder:
 
 
 def render_dataset_annotations(annotations: Sequence[AnnotationView]) -> PromptBuilder:
-    """Write the annotations of the dataset under ``Context:``, or nothing without any."""
+    """Write the annotations of the dataset under ``Context:``, if any."""
     if not annotations:
         return PromptBuilder()
     prompt = PromptBuilder().add_text("Context:")
