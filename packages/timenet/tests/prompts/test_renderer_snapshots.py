@@ -11,11 +11,15 @@ import pytest
 
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import RegularAxis
-from timenet.testing import SNAPSHOT_RENDERERS, assert_prompt_snapshot
+from timenet.prompts import BasicPromptRenderer, PromptRenderer
+from timenet.testing import assert_prompt_snapshot
 from timenet.types import AnswerTask, Task
 
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
+
+BUILT_IN_RENDERERS: dict[str, PromptRenderer] = {"basic": BasicPromptRenderer()}
+"""The built-in renderers, by the name of their snapshot folder. Connectors use ``SNAPSHOT_RENDERERS`` instead."""
 
 
 def _long_record() -> Record:
@@ -42,9 +46,11 @@ def _answer_task(capture: Capture) -> Task:
     )
 
 
-@pytest.mark.parametrize("key", sorted(SNAPSHOT_RENDERERS))
+@pytest.mark.parametrize("renderer_name", sorted(BUILT_IN_RENDERERS))
 @pytest.mark.parametrize("kind", ["classification", "answer"])
-def test_renderer_snapshot(capture: Capture, key: str, kind: str, update_prompt_snapshots: bool):
+def test_renderer_snapshot(capture: Capture, renderer_name: str, kind: str, update_prompt_snapshots: bool):
     task = capture.task if kind == "classification" else _answer_task(capture)
 
-    assert_prompt_snapshot(task, SNAPSHOT_RENDERERS[key], SNAPSHOTS / key / kind, update=update_prompt_snapshots)
+    assert_prompt_snapshot(
+        task, BUILT_IN_RENDERERS[renderer_name], SNAPSHOTS / renderer_name / kind, update=update_prompt_snapshots
+    )
