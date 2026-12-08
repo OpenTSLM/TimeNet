@@ -92,6 +92,16 @@ The error names the source, and the first differing file when there is one.
 [Opening](timef-reader.md#opening-a-version) a release fails in the same way for a missing or
 differing payload source.
 
+Pass `self_contained=True` to copy those values into the new release instead, so it depends on no
+other release. Use it for a small release that must stand alone, such as a test fixture cut out of a
+full build with `keep_tasks()`.
+
+For such a fixture, also pass `optimize_for_small_release=True`, such that the writer uses 16 KiB
+blocks and a newer DuckDB storage format, which packs the metadata into fewer blocks, significantly
+reducing the size of releases with few entries.
+
+Releases of real datasets keep the default.
+
 ## Values settings
 
 | Argument | Purpose |

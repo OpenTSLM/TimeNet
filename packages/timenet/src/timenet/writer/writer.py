@@ -78,6 +78,8 @@ class TimeFWriter:
         replace: bool = False,
         registry: "BaseRegistry | None" = None,
         pinned_by: Mapping[DatasetRef, PayloadSource] | None = None,
+        self_contained: bool = False,
+        optimize_for_small_release: bool = False,
     ) -> None:
         """Configure the writer.
 
@@ -107,6 +109,10 @@ class TimeFWriter:
             pinned_by: The releases that already read files of this release, each with its pins on
                 this release. A rebuild of a release that others pin must reproduce those files. If
                 a pinned file differs, :meth:`close` raises and discards the staged release.
+            self_contained: Write a release that needs no other release, for example a small test
+                fixture cut out of a full build.
+            optimize_for_small_release: Minimize the disk size of a small release. A large release
+                reads more slowly.
 
         Raises:
             TimeFValidationError: If ``dataset.metadata.dataset_id`` is empty, ``values_backend`` or
@@ -145,6 +151,8 @@ class TimeFWriter:
         self._progress_cb = progress_cb
         self._replace = replace
         self._pinned_by = dict(pinned_by or {})
+        self._self_contained = self_contained
+        self._optimize_for_small_release = optimize_for_small_release
 
         version = str(dataset.metadata.dataset_version)
         self._final_dir = self._root / dataset.metadata.dataset_id / version
@@ -160,7 +168,7 @@ class TimeFWriter:
         self._storage_sources = StorageSources(
             DatasetRef(dataset_id=dataset.metadata.dataset_id, version=dataset.metadata.dataset_version), registry
         )
-        self._external = PackedValueWriter(self._staging_dir, self._storage_sources)
+        self._external = PackedValueWriter(self._staging_dir, self._storage_sources, self_contained=self_contained)
 
     # ---- context manager -----------------------------------------------------------------------
 
@@ -234,7 +242,9 @@ class TimeFWriter:
             else self._dataset.iter_tasks()
         )
         self._task_type_counts = DuckDBControlWriter(
-            self._staging_dir / CONTROL_FILE, external=self._external
+            self._staging_dir / CONTROL_FILE,
+            external=self._external,
+            optimize_for_small_release=self._optimize_for_small_release,
         ).write_hierarchy(
             self._dataset,
             placements,
@@ -365,7 +375,7 @@ class TimeFWriter:
         owned: list[Signal] = []
         for signal in unique_series:
             values = signal._values
-            if not isinstance(values, StoredArray):
+            if self._self_contained or not isinstance(values, StoredArray):
                 owned.append(signal)
                 continue
             location = values._location
