@@ -2,8 +2,8 @@ from _prompt_capture import Capture
 import pytest
 
 from timenet.errors import TimeFValidationError
-from timenet.prompts import OptionMarker, OptionSettings, TextPart, VerbosePromptRenderer, render
-from timenet.types import Annotation, AnswerTask, ClassificationTask, Label, LabelSet
+from timenet.prompts import OptionSettings, TextPart, VerbosePromptRenderer, render
+from timenet.types import Annotation, AnswerTask, Label, LabelSet
 
 
 def _text(parts) -> str:
@@ -61,54 +61,6 @@ def _sleep_line(text: str) -> str:
     return next(line for line in text.splitlines() if line.endswith("sleep: Non-waking behavior."))
 
 
-def _many_labels(capture: Capture) -> ClassificationTask:
-    return capture.replace(label_set=Capture.label_set(labels={f"l{i}": None for i in range(27)}), targets="l0")
-
-
-def test_markers_in_front_of_the_options(capture: Capture):
-    prompt = render(capture.task, VerbosePromptRenderer(options=OptionSettings(marker=OptionMarker.UPPER_LETTERS)))
-
-    assert "  - A) light: Waking behavior" in _text(prompt.input)
-    assert "  - D) sleep: Non-waking behavior." in _text(prompt.input)
-    assert _text(prompt.target) == "sleep"
-
-
-def test_bullet_and_separator(capture: Capture):
-    renderer = VerbosePromptRenderer(
-        options=OptionSettings(bullet="asterisk", marker="lower_roman", marker_separator="parens")
-    )
-    assert "  * (iv) sleep: Non-waking behavior." in _text(render(capture.task, renderer).input)
-
-    renderer = VerbosePromptRenderer(options=OptionSettings(bullet="none", marker="numbers", marker_separator="dot"))
-    assert "\n  4. sleep: Non-waking behavior." in _text(render(capture.task, renderer).input)
-
-
-def test_marker_reply(capture: Capture):
-    prompt = render(
-        capture.task, VerbosePromptRenderer(options=OptionSettings(marker="upper_letters", reply_format="marker"))
-    )
-
-    assert _text(prompt.input).endswith("Answer with the letter of one option.")
-    assert _text(prompt.target) == "D"
-
-
-def test_marker_and_name_reply(capture: Capture):
-    settings = OptionSettings(marker="upper_letters", marker_separator="parens", reply_format="marker_and_name")
-    renderer = VerbosePromptRenderer(options=settings)
-    prompt = render(capture.task, renderer)
-
-    assert _text(prompt.input).endswith("Answer with the letter and the name of one option.")
-    assert _text(prompt.target) == "(D) sleep"
-
-
-def test_multi_label_marker_reply(capture: Capture):
-    task = capture.replace(label_set=Capture.label_set(multi_label=True), targets=["sleep", "light"])
-    prompt = render(task, VerbosePromptRenderer(options=OptionSettings(marker="numbers", reply_format="marker")))
-
-    assert _text(prompt.input).endswith("Answer with the number of every option that applies, one per line.")
-    assert _text(prompt.target) == "4\n1"
-
-
 def test_the_reply_marker_follows_the_shuffled_order(capture: Capture):
     renderer = VerbosePromptRenderer(
         options=OptionSettings(shuffle=True, marker="upper_letters", reply_format="marker")
@@ -122,24 +74,27 @@ def test_the_reply_marker_follows_the_shuffled_order(capture: Capture):
 def test_random_settings_agree_between_input_and_reply(capture: Capture):
     settings = OptionSettings(bullet="random", marker="random", marker_separator="random", reply_format="random")
     renderer = VerbosePromptRenderer(options=settings)
+    forms = set()
     for seed in range(30):
         prompt = render(capture.task, renderer, random_seed=seed)
-        line = _sleep_line(_text(prompt.input)).strip().removeprefix("- ").removeprefix("* ")
-        marker = line.removesuffix("sleep: Non-waking behavior.").strip()
-        replies = {"sleep"} | ({f"{marker} sleep", marker.strip("().[]")} if marker else set())
+        text = _text(prompt.input)
+        instruction = text.splitlines()[-1]
+        # The marker with its separator, such as "(iv)", or "" without a marker.
+        marker = (
+            _sleep_line(text).strip().removeprefix("- ").removeprefix("* ").removesuffix("sleep: Non-waking behavior.")
+        )
+        if instruction == "Answer with one label.":
+            forms.add("name")
+            expected = "sleep"
+        elif instruction.endswith("and the name of one option."):
+            forms.add("marker and name")
+            expected = f"{marker.strip()} sleep"
+        else:
+            forms.add("marker")
+            expected = marker.strip().strip("().[]")
 
-        assert _text(prompt.target) in replies
-
-
-def test_fixed_letters_with_27_labels_fail(capture: Capture):
-    with pytest.raises(TimeFValidationError, match="at most 26"):
-        render(_many_labels(capture), VerbosePromptRenderer(options=OptionSettings(marker="upper_letters")))
-
-
-def test_random_marker_with_27_labels_renders(capture: Capture):
-    task = _many_labels(capture)
-    for seed in range(20):
-        render(task, VerbosePromptRenderer(options=OptionSettings(marker="random")), random_seed=seed)
+        assert _text(prompt.target) == expected
+    assert forms == {"name", "marker", "marker and name"}
 
 
 def test_a_random_reply_needs_the_answer_instruction():

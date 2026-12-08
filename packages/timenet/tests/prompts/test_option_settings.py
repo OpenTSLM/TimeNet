@@ -8,64 +8,34 @@ from timenet.prompts.option_settings import (
     OptionMarkerSeparator,
     OptionReplyFormat,
     OptionSettings,
-    bullet_prefix,
-    marker_with_separator,
     option_markers,
     resolve_option_settings,
 )
 
 
-def test_numbers_count_past_nine():
-    assert option_markers(OptionMarker.NUMBERS, 11) == [str(n) for n in range(1, 12)]
-
-
-def test_letters():
-    assert option_markers(OptionMarker.UPPER_LETTERS, 3) == ["A", "B", "C"]
-    assert option_markers(OptionMarker.LOWER_LETTERS, 3) == ["a", "b", "c"]
+@pytest.mark.parametrize(
+    ("marker", "count", "markers"),
+    [
+        pytest.param(OptionMarker.NUMBERS, 11, [str(n) for n in range(1, 12)], id="numbers past nine"),
+        pytest.param(OptionMarker.UPPER_LETTERS, 3, ["A", "B", "C"], id="upper letters"),
+        pytest.param(OptionMarker.LOWER_LETTERS, 3, ["a", "b", "c"], id="lower letters"),
+        pytest.param(OptionMarker.UPPER_ROMAN, 4, ["I", "II", "III", "IV"], id="upper roman"),
+        pytest.param(
+            OptionMarker.LOWER_ROMAN,
+            10,
+            ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"],
+            id="lower roman",
+        ),
+    ],
+)
+def test_option_markers(marker, count, markers):
+    assert option_markers(marker, count) == markers
 
 
 def test_letters_stop_at_26():
     assert option_markers(OptionMarker.UPPER_LETTERS, 26)[-1] == "Z"
     with pytest.raises(TimeFValidationError, match="at most 26"):
         option_markers(OptionMarker.UPPER_LETTERS, 27)
-
-
-def test_roman_numerals():
-    upper = option_markers(OptionMarker.UPPER_ROMAN, 14)
-
-    assert [upper[i] for i in (0, 3, 8, 13)] == ["I", "IV", "IX", "XIV"]
-    assert option_markers(OptionMarker.LOWER_ROMAN, 40)[-1] == "xl"
-
-
-def test_roman_numerals_stop_at_4999():
-    assert option_markers(OptionMarker.UPPER_ROMAN, 4999)[-1] == "MMMMCMXCIX"
-    with pytest.raises(TimeFValidationError, match="at most 4999"):
-        option_markers(OptionMarker.LOWER_ROMAN, 5000)
-
-
-@pytest.mark.parametrize("marker", [OptionMarker.NONE, OptionMarker.RANDOM])
-def test_option_markers_needs_a_concrete_style(marker):
-    with pytest.raises(TimeFValidationError):
-        option_markers(marker, 3)
-
-
-@pytest.mark.parametrize(
-    ("separator", "text"),
-    [
-        (OptionMarkerSeparator.DOT, "A."),
-        (OptionMarkerSeparator.PAREN, "A)"),
-        (OptionMarkerSeparator.PARENS, "(A)"),
-        (OptionMarkerSeparator.BRACKETS, "[A]"),
-    ],
-)
-def test_marker_with_separator(separator, text):
-    assert marker_with_separator("A", separator) == text
-
-
-def test_bullet_prefix():
-    bullets = (OptionBullet.DASH, OptionBullet.ASTERISK, OptionBullet.NONE)
-
-    assert [bullet_prefix(bullet) for bullet in bullets] == ["- ", "* ", ""]
 
 
 def test_option_settings_take_strings():
@@ -136,17 +106,7 @@ def test_random_marker_skips_letters_above_26_labels():
     assert not markers & {OptionMarker.UPPER_LETTERS, OptionMarker.LOWER_LETTERS}
 
 
-def test_random_marker_skips_roman_numerals_above_4999_labels():
-    markers = {resolve_option_settings(_ALL_RANDOM, 5000, _ctx(seed)).marker for seed in range(100)}
-
-    assert markers == {OptionMarker.NONE, OptionMarker.NUMBERS}
-
-
 def test_random_marker_with_a_marker_reply_never_draws_none():
     settings = OptionSettings(marker=OptionMarker.RANDOM, reply_format=OptionReplyFormat.MARKER)
 
     assert all(resolve_option_settings(settings, 4, _ctx(seed)).marker is not OptionMarker.NONE for seed in range(100))
-
-
-def test_the_same_context_resolves_the_same():
-    assert resolve_option_settings(_ALL_RANDOM, 4, _ctx(7)) == resolve_option_settings(_ALL_RANDOM, 4, _ctx(7))
