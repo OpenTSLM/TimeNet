@@ -4,6 +4,7 @@ Each style setting is a :class:`~enum.StrEnum`, so a config file can give it as 
 the seed pick a value per task.
 """
 
+from collections.abc import Callable
 import dataclasses
 from dataclasses import dataclass
 from enum import StrEnum
@@ -172,56 +173,50 @@ _MARKER_LIMITS = {
 }
 
 
-def option_markers(marker: OptionMarker, count: int) -> list[str]:
+# The helpers below take resolved settings, without ``RANDOM``. Only the renderer calls them, after it resolved them.
+_MARKER_OF_NUMBER: dict[OptionMarker, Callable[[int], str]] = {
+    OptionMarker.NUMBERS: str,
+    OptionMarker.UPPER_LETTERS: lambda number: string.ascii_uppercase[number - 1],
+    OptionMarker.LOWER_LETTERS: lambda number: string.ascii_lowercase[number - 1],
+    OptionMarker.UPPER_ROMAN: roman.toRoman,
+    OptionMarker.LOWER_ROMAN: lambda number: roman.toRoman(number).lower(),
+}
+_MARKER_FORMATS = {
+    OptionMarkerSeparator.DOT: "{}.",
+    OptionMarkerSeparator.PAREN: "{})",
+    OptionMarkerSeparator.PARENS: "({})",
+    OptionMarkerSeparator.BRACKETS: "[{}]",
+}
+_BULLET_PREFIXES = {OptionBullet.NONE: "", OptionBullet.DASH: "- ", OptionBullet.ASTERISK: "* "}
+
+
+def _option_markers(marker: OptionMarker, count: int) -> list[str]:
     """Return the markers of ``count`` options in a marker style, such as ``["A", "B", "C"]``.
 
     Raises:
-        TimeFValidationError: If the style is ``NONE`` or ``RANDOM``, or the label set has more options than the
-            style fits.
+        TimeFValidationError: If the label set has more options than the style fits.
     """
     if count > (limit := _MARKER_LIMITS.get(marker, count)):
         raise TimeFValidationError(f"{marker.value} markers fit at most {limit} options, but the label set has {count}")
-    numbers = range(1, count + 1)
-    if marker is OptionMarker.UPPER_LETTERS:
-        return list(string.ascii_uppercase[:count])
-    if marker is OptionMarker.LOWER_LETTERS:
-        return list(string.ascii_lowercase[:count])
-    if marker is OptionMarker.NUMBERS:
-        return [str(number) for number in numbers]
-    if marker is OptionMarker.UPPER_ROMAN:
-        return [roman.toRoman(number) for number in numbers]
-    if marker is OptionMarker.LOWER_ROMAN:
-        return [roman.toRoman(number).lower() for number in numbers]
-    raise TimeFValidationError(f"option marker {marker.value!r} writes no markers; resolve it first")
+    return [_MARKER_OF_NUMBER[marker](number) for number in range(1, count + 1)]
 
 
-def marker_with_separator(marker: str, separator: OptionMarkerSeparator) -> str:
-    """Return the marker with its separator, such as ``A)`` or ``(A)``.
+def _marker_with_separator(marker: str, separator: OptionMarkerSeparator) -> str:
+    """Return the marker with its separator, such as ``A)`` or ``(A)``."""
+    return _MARKER_FORMATS[separator].format(marker)
+
+
+def _option_prefixes(settings: OptionSettings, count: int) -> list[str]:
+    """Return what goes in front of the name of each of ``count`` options: its bullet and marker, such as ``"- A) "``.
 
     Raises:
-        TimeFValidationError: If the separator is ``RANDOM``.
-    """
-    formats = {
-        OptionMarkerSeparator.DOT: "{}.",
-        OptionMarkerSeparator.PAREN: "{})",
-        OptionMarkerSeparator.PARENS: "({})",
-        OptionMarkerSeparator.BRACKETS: "[{}]",
-    }
-    if separator not in formats:
-        raise TimeFValidationError("the option marker separator 'random' writes nothing; resolve it first")
-    return formats[separator].format(marker)
-
-
-def bullet_prefix(bullet: OptionBullet) -> str:
-    """Return the bullet and its space, such as ``"- "``, or an empty string for ``NONE``.
-
-    Raises:
-        TimeFValidationError: If the bullet is ``RANDOM``.
-    """
-    prefixes = {OptionBullet.NONE: "", OptionBullet.DASH: "- ", OptionBullet.ASTERISK: "* "}
-    if bullet not in prefixes:
-        raise TimeFValidationError("the option bullet 'random' writes nothing; resolve it first")
-    return prefixes[bullet]
+        TimeFValidationError: If the label set has more options than the marker style fits.
+    """  # ruff: ignore[docstring-extraneous-exception] - raised by _option_markers
+    bullet = _BULLET_PREFIXES[settings.bullet]
+    if settings.marker is OptionMarker.NONE:
+        return [bullet] * count
+    markers = _option_markers(settings.marker, count)
+    return [f"{bullet}{_marker_with_separator(marker, settings.marker_separator)} " for marker in markers]
 
 
 def resolve_option_settings(settings: OptionSettings, label_count: int, ctx: RenderContext) -> OptionSettings:

@@ -8,7 +8,7 @@ from timenet.prompts.option_settings import (
     OptionMarkerSeparator,
     OptionReplyFormat,
     OptionSettings,
-    option_markers,
+    _option_markers,
     resolve_option_settings,
 )
 
@@ -29,13 +29,13 @@ from timenet.prompts.option_settings import (
     ],
 )
 def test_option_markers(marker, count, markers):
-    assert option_markers(marker, count) == markers
+    assert _option_markers(marker, count) == markers
 
 
 def test_letters_stop_at_26():
-    assert option_markers(OptionMarker.UPPER_LETTERS, 26)[-1] == "Z"
+    assert _option_markers(OptionMarker.UPPER_LETTERS, 26)[-1] == "Z"
     with pytest.raises(TimeFValidationError, match="at most 26"):
-        option_markers(OptionMarker.UPPER_LETTERS, 27)
+        _option_markers(OptionMarker.UPPER_LETTERS, 27)
 
 
 def test_option_settings_take_strings():
