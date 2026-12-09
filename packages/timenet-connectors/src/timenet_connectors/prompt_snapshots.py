@@ -18,8 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 import shutil
 import tempfile
-from typing import Any
 
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError, field_validator
 import yaml
 
 from timenet.dataset import TimeFDataset
@@ -29,6 +29,7 @@ from timenet.reader import LoadPlan, TimeFReader
 from timenet.registry import open_local_version
 from timenet.testing import SNAPSHOT_RENDERERS, write_prompt_snapshot
 from timenet.types import DatasetMetadata, Task
+from timenet.types.metadata_fields import NonEmptyText
 from timenet.types.reference_keys import ParentAlias
 from timenet.types.references import DatasetRef
 from timenet.writer import TimeFWriter
@@ -49,13 +50,30 @@ FIXTURE_PARENT_ALIAS = ParentAlias("full_release")
 """The parent alias under which the fixture's card declares the connector's release."""
 
 
-@dataclass(frozen=True)
-class ListedTask:
+class ListedTask(BaseModel):
     """A task that ``tests/prompt_snapshots.yaml`` lists."""
 
-    task_id: int
-    description: str
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    task_id: StrictInt = Field(alias="id")
+    description: NonEmptyText
     """What the task shows, for a reviewer of its snapshot."""
+
+
+class _SnapshotsFile(BaseModel):
+    """The content of ``tests/prompt_snapshots.yaml``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tasks: tuple[ListedTask, ...] = Field(min_length=1)
+
+    @field_validator("tasks")
+    @classmethod
+    def _distinct_task_ids(cls, tasks: tuple[ListedTask, ...]) -> tuple[ListedTask, ...]:
+        task_ids = [task.task_id for task in tasks]
+        if len(set(task_ids)) != len(task_ids):
+            raise ValueError(f"lists a task ID more than once: {task_ids}")
+        return tasks
 
 
 @dataclass(frozen=True)
@@ -91,23 +109,15 @@ class ConnectorSnapshots:
         return self.dataset_id + FIXTURE_ID_SUFFIX
 
     def listed_tasks(self) -> list[ListedTask]:
-        """Return the tasks that ``tests/prompt_snapshots.yaml`` lists, in its order.
-
-        Raises:
-            TimeFValidationError: If the file does not hold a non-empty list ``tasks``, with a distinct integer
-                ``id`` and a non-empty ``description`` for each task.
-        """
+        """Return the tasks that ``tests/prompt_snapshots.yaml`` lists, in its order."""
         path = self.tests_dir / TASKS_FILE
-        entries = self._read_settings_file().get("tasks")
-        if not isinstance(entries, list) or not entries or not all(_is_task_entry(entry) for entry in entries):
+        try:
+            return list(_SnapshotsFile.model_validate(yaml.safe_load(path.read_text(encoding="utf-8"))).tasks)
+        except ValidationError as error:
             raise TimeFValidationError(
-                f"{path} must hold a non-empty list 'tasks', each with an integer 'id' and a 'description'"
-            )
-        listed = [ListedTask(entry["id"], entry["description"]) for entry in entries]
-        task_ids = [task.task_id for task in listed]
-        if len(set(task_ids)) != len(task_ids):
-            raise TimeFValidationError(f"{path} lists a task ID more than once: {task_ids}")
-        return listed
+                f"{path} must hold a non-empty list 'tasks', each with a distinct integer 'id' and a non-empty "
+                "'description'"
+            ) from error
 
     def task_ids(self) -> list[int]:
         """Return the IDs of the listed tasks, in the order of ``tests/prompt_snapshots.yaml``.
@@ -116,11 +126,6 @@ class ConnectorSnapshots:
             TimeFValidationError: If the file does not list the tasks as :meth:`listed_tasks` needs.
         """  # ruff: ignore[docstring-extraneous-exception] - raised by listed_tasks
         return [task.task_id for task in self.listed_tasks()]
-
-    def _read_settings_file(self) -> dict[str, Any]:
-        """Return the content of ``tests/prompt_snapshots.yaml``, or an empty dict if it holds no mapping."""
-        content = yaml.safe_load((self.tests_dir / TASKS_FILE).read_text(encoding="utf-8"))
-        return content if isinstance(content, dict) else {}
 
     def fixture_release_dir(self) -> Path:
         """Return the folder of the release in ``tests/prompt_fixture/``.
@@ -135,19 +140,6 @@ class ConnectorSnapshots:
         """Open the fixture release."""
         with TimeFReader(open_local_version(self.fixture_release_dir())) as reader:
             yield reader
-
-
-def _is_task_entry(entry: object) -> bool:
-    """Return whether one entry of ``tasks`` has an integer ``id`` and a non-empty string ``description``."""
-    if not isinstance(entry, dict):
-        return False
-    task_id, description = entry.get("id"), entry.get("description")
-    return (
-        isinstance(task_id, int)
-        and not isinstance(task_id, bool)
-        and isinstance(description, str)
-        and bool(description)
-    )
 
 
 def find_connector_snapshots(datasets_dir: Path) -> list[ConnectorSnapshots]:
