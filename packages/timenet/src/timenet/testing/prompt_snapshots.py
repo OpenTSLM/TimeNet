@@ -52,11 +52,12 @@ file the same everywhere.
 """
 
 
-def write_prompt_snapshot(
+def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header settings are keywords
     task: Task,
     renderer: PromptRenderer,
     directory: Path,
     *,
+    title: str | None = None,
     dataset: str | None = None,
     description: str | None = None,
 ) -> None:
@@ -69,10 +70,12 @@ def write_prompt_snapshot(
         task: A classification task or an answer task in a dataset.
         renderer: The renderer.
         directory: The snapshot folder.
+        title: The title of ``prompt.md``, such as ``Task 168118`` for a task that a fixture copied
+            under a new ID. By default, ``Task`` and the task's ID.
         dataset: The dataset and version to name in the header, such as ``timenet/hello-world@1.0.0``.
         description: What the snapshot shows, for a reviewer, as a paragraph below the title.
     """
-    snapshot = _snapshot(task, renderer, dataset, description)
+    snapshot = _snapshot(task, renderer, title, dataset, description)
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "prompt.md").write_bytes(snapshot.markdown.encode("utf-8"))
     for name, signal in snapshot.plots.items():
@@ -88,6 +91,7 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
     directory: Path,
     *,
     update: bool,
+    title: str | None = None,
     dataset: str | None = None,
     description: str | None = None,
 ) -> None:
@@ -101,6 +105,7 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
         renderer: The renderer.
         directory: The snapshot folder.
         update: Write the snapshot instead of checking it, as ``--update-prompt-snapshots`` asks.
+        title: The title of ``prompt.md``, as for :func:`write_prompt_snapshot`.
         dataset: The dataset and version to name in the header, as for :func:`write_prompt_snapshot`.
         description: What the snapshot shows, as for :func:`write_prompt_snapshot`.
 
@@ -109,12 +114,12 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
             linked, or an SVG plot differs.
     """
     if update:
-        write_prompt_snapshot(task, renderer, directory, dataset=dataset, description=description)
+        write_prompt_snapshot(task, renderer, directory, title=title, dataset=dataset, description=description)
         return
     path = directory / "prompt.md"
     if not path.is_file():
         raise AssertionError(f"no prompt snapshot at {path}; run pytest with {_UPDATE_FLAG} to write it")
-    snapshot = _snapshot(task, renderer, dataset, description)
+    snapshot = _snapshot(task, renderer, title, dataset, description)
     markdown, plots = snapshot.markdown, snapshot.plots
     committed = path.read_bytes().decode("utf-8")
     if committed != markdown:
@@ -166,18 +171,20 @@ class _Snapshot:
     """The Signal to plot for each SVG file name that ``prompt.md`` links."""
 
 
-def _snapshot(task: Task, renderer: PromptRenderer, dataset: str | None, description: str | None) -> _Snapshot:
+def _snapshot(
+    task: Task, renderer: PromptRenderer, title: str | None, dataset: str | None, description: str | None
+) -> _Snapshot:
     """Return the Markdown of the snapshot, and the Signal to plot for each SVG file name."""
     prompt = render(task, renderer)
     header = f"`{renderer!r}`" if dataset is None else f"`{dataset}` · `{renderer!r}`"
-    lines = [f"# Task {task.id}", ""]
+    lines = [f"# {title or f'Task {task.id}'}", ""]
     if description is not None:
         lines += [description, ""]
     lines += [header, ""]
     plots: dict[str, Signal] = {}
     numbers = count(1)
-    for title, parts in (("Input", prompt.input), ("Target", prompt.target)):
-        lines += [f"## {title}", ""]
+    for section, parts in (("Input", prompt.input), ("Target", prompt.target)):
+        lines += [f"## {section}", ""]
         for part in parts:
             lines += [*_part_lines(part, numbers, plots), ""]
     return _Snapshot(markdown="\n".join(lines).rstrip("\n") + "\n", plots=plots)
