@@ -334,12 +334,13 @@ def _compact_svg(svg: str) -> str:
 
 
 def _mark_the_span(axes: "Axes", start_s: float, end_s: float) -> None:
-    """Let the x-axis run over exactly the span, with a tick at its start and at its end.
+    """Let the x-axis run over the span and matplotlib's margin on both sides, with a tick at its start and its end.
 
     The last value of a regular Signal lies one period before the end of its span. Without the end tick, the axis
     stops near the last value, and the span looks cut short.
     """
-    axes.set_xlim(start_s, end_s)
+    margin = axes.get_xmargin() * (end_s - start_s)
+    axes.set_xlim(start_s - margin, end_s + margin)
     gap = _MIN_TICK_GAP * (end_s - start_s)
     inner_ticks = [tick for tick in axes.get_xticks() if start_s + gap < tick < end_s - gap]
     axes.set_xticks([start_s, *inner_ticks, end_s])
