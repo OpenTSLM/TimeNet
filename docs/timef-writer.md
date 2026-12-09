@@ -98,7 +98,8 @@ full build with `keep_tasks()`.
 
 For such a fixture, also pass `optimize_for_small_release=True`, such that the writer uses 16 KiB
 blocks and a newer DuckDB storage format, which packs the metadata into fewer blocks, significantly
-reducing the size of releases with few entries.
+reducing the size of releases with few entries. It also writes `manifest.json` on one line, so that a
+committed fixture adds few lines to a diff.
 
 Releases of real datasets keep the default.
 

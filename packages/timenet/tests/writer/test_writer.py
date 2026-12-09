@@ -432,13 +432,14 @@ def _storage(release) -> tuple[int, str]:
     return block_size, tags["storage_version"]
 
 
-def test_optimize_for_small_release_writes_a_smaller_control_file_that_reads_the_same(tmp_path):
+def test_optimize_for_small_release_writes_smaller_files_that_read_the_same(tmp_path):
     default = _written(tmp_path / "default")
     small = _written(tmp_path / "small", optimize_for_small_release=True)
 
     assert _storage(default) == (262_144, "v1.0.0+")
     assert _storage(small) == (16_384, "v1.5.0+")
     assert (small / "control.duckdb").stat().st_size < (default / "control.duckdb").stat().st_size / 4
+    assert len((small / "manifest.json").read_text().splitlines()) == 1
     with TimeFReader(open_local_version(default)) as one, TimeFReader(open_local_version(small)) as two:
         assert _values(two.read()) == _values(one.read())
         assert two.read_task_table() == one.read_task_table()
