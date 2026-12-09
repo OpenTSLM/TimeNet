@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import tempfile
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 import warnings
 
 import numpy as np
@@ -27,6 +28,10 @@ from timenet.prompts.formatting import render_seconds
 from timenet.prompts.render import PromptPart, PromptRenderer, TextPart, render
 from timenet.prompts.verbose_renderer import VerbosePromptRenderer
 from timenet.types import Task
+
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 
 SNAPSHOT_RENDERERS: Mapping[str, PromptRenderer] = MappingProxyType({"verbose": VerbosePromptRenderer()})
@@ -44,6 +49,9 @@ UPDATE_FLAG = "--update-prompt-snapshots"
 """The pytest flag of :mod:`timenet.testing.pytest_plugin` that rewrites the snapshots."""
 _SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 _PLOT_GLOB = "signal-*.svg"
+_MIN_TICK_GAP = 0.05
+"""How close an automatic tick may come to the start or the end of the span, as a share of the span. A closer tick
+goes, so that its label does not overlap the label of the start or the end."""
 _CARRIAGE_RETURN_SYMBOL = "\N{SYMBOL FOR CARRIAGE RETURN}"
 """``␍``, which stands for a carriage return in ``prompt.md``.
 
@@ -325,6 +333,18 @@ def _compact_svg(svg: str) -> str:
     return _SPACE_BETWEEN_TAGS.sub("><", svg)
 
 
+def _mark_the_span(axes: "Axes", start_s: float, end_s: float) -> None:
+    """Let the x-axis run over exactly the span, with a tick at its start and at its end.
+
+    The last value of a regular Signal lies one period before the end of its span. Without the end tick, the axis
+    stops near the last value, and the span looks cut short.
+    """
+    axes.set_xlim(start_s, end_s)
+    gap = _MIN_TICK_GAP * (end_s - start_s)
+    inner_ticks = [tick for tick in axes.get_xticks() if start_s + gap < tick < end_s - gap]
+    axes.set_xticks([start_s, *inner_ticks, end_s])
+
+
 def _write_svg(signal: Signal, path: Path) -> None:
     """Plot the Signal into an SVG file whose bytes depend only on the values and the matplotlib version.
 
@@ -366,6 +386,9 @@ def _write_svg(signal: Signal, path: Path) -> None:
                 )
                 axes.plot(summary.middle, summary.median[:, column], color=color, linewidth=1)
             title += f", min-max band and median of {len(summary.middle)} buckets"
+        span_us = signal.span_us
+        if span_us is not None:
+            _mark_the_span(axes, span_us[0] / 1e6, span_us[1] / 1e6)
         axes.set_xlabel(label)
         axes.set_title(title, loc="left")
         axes.grid(alpha=0.3)
