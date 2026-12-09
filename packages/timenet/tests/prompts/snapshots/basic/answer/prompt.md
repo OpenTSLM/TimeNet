@@ -1,5 +1,7 @@
 # Task 2
 
+The basic renderer on an answer task: the task's prompt as the question, and a reply with the rationale and two targets.
+
 `BasicPromptRenderer(shuffle_options=False)`
 
 ## Input

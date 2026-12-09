@@ -1,5 +1,7 @@
 # Task 3
 
+A scope in steps of an ordinal Signal, not in seconds.
+
 `VerbosePromptRenderer(render_options=True, render_answer_instructions=True, shuffle_options=False)`
 
 ## Input

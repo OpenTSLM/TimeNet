@@ -5,6 +5,7 @@ Run ``pytest --update-prompt-snapshots`` to rewrite them after a renderer change
 
 from collections.abc import Callable
 import dataclasses
+from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
@@ -127,20 +128,99 @@ def _channels_task(capture: Capture) -> Task:
     return capture.add(ClassificationTask(inputs=[record], targets="sleep", label_set=capture.label_set()))
 
 
-SNAPSHOT_CASES: dict[str, tuple[PromptRenderer, Callable[[Capture], Task]]] = {
-    "basic/classification": (BasicPromptRenderer(), _classification_task),
-    "basic/annotated": (BasicPromptRenderer(), _annotated_task),
-    "basic/answer": (BasicPromptRenderer(), _answer_task),
-    "verbose/classification": (VerbosePromptRenderer(), _classification_task),
-    "verbose/annotated": (VerbosePromptRenderer(), _annotated_task),
-    "verbose/answer": (VerbosePromptRenderer(), _answer_task),
-    "verbose/prompted": (VerbosePromptRenderer(), _prompted_task),
-    "verbose/step-scope": (VerbosePromptRenderer(), _step_scope_task),
-    "verbose/channels": (VerbosePromptRenderer(), _channels_task),
-    "verbose-instruction-only/prompted": (VerbosePromptRenderer(render_options=False), _prompted_task),
-    "verbose-prompt-only/prompted": (
+@dataclass(frozen=True)
+class SnapshotCase:
+    """A renderer with its settings, and the task to render with it."""
+
+    renderer: PromptRenderer
+    make_task: Callable[[Capture], Task]
+    """Builds the task in the capture's dataset."""
+    description: str
+    """What the case shows, for a reviewer of the snapshot. It goes below the title of ``prompt.md``."""
+
+
+SNAPSHOT_CASES: dict[str, SnapshotCase] = {
+    "basic/classification": SnapshotCase(
+        BasicPromptRenderer(),
+        _classification_task,
+        description=(
+            "The basic renderer on a classification task without its own prompt: the default question, with the "
+            "options on one line."
+        ),
+    ),
+    "basic/annotated": SnapshotCase(
+        BasicPromptRenderer(),
+        _annotated_task,
+        description=(
+            "The basic renderer with every kind of annotation: a Signal's annotations go into its caption, and a "
+            "text list becomes a numbered list."
+        ),
+    ),
+    "basic/answer": SnapshotCase(
+        BasicPromptRenderer(),
+        _answer_task,
+        description=(
+            "The basic renderer on an answer task: the task's prompt as the question, and a reply with the "
+            "rationale and two targets."
+        ),
+    ),
+    "verbose/classification": SnapshotCase(
+        VerbosePromptRenderer(),
+        _classification_task,
+        description=(
+            "The verbose renderer with its default settings: the Records, Sources and Signals, the label set, and "
+            "the options as a list."
+        ),
+    ),
+    "verbose/annotated": SnapshotCase(
+        VerbosePromptRenderer(),
+        _annotated_task,
+        description=(
+            "Every kind of annotation: text lists with and without a span, a span, a time point, a description, "
+            "and a value with a line break. A Source sits below a Source."
+        ),
+    ),
+    "verbose/answer": SnapshotCase(
+        VerbosePromptRenderer(),
+        _answer_task,
+        description=(
+            "An answer task with a Signal of 30,000 values, so the plot shows a band and the median. The reply "
+            "holds the rationale and two targets."
+        ),
+    ),
+    "verbose/prompted": SnapshotCase(
+        VerbosePromptRenderer(),
+        _prompted_task,
+        description=(
+            "A task with its own prompt, which replaces the question from the label set. The options and the "
+            "answer instruction still follow it."
+        ),
+    ),
+    "verbose/step-scope": SnapshotCase(
+        VerbosePromptRenderer(), _step_scope_task, description="A scope in steps of an ordinal Signal, not in seconds."
+    ),
+    "verbose/channels": SnapshotCase(
+        VerbosePromptRenderer(),
+        _channels_task,
+        description=(
+            "A Signal without unit, rate or span, an enum Signal with its categories, and a rate that the "
+            "renderer rounds."
+        ),
+    ),
+    "verbose-instruction-only/prompted": SnapshotCase(
+        VerbosePromptRenderer(render_options=False),
+        _prompted_task,
+        description=(
+            "A task with its own prompt, and the options not listed. Only the answer instruction follows the prompt."
+        ),
+    ),
+    "verbose-prompt-only/prompted": SnapshotCase(
         VerbosePromptRenderer(render_options=False, render_answer_instructions=False),
         _prompted_task,
+        description=(
+            "A task with its own prompt, and neither the options nor the answer instruction, for a dataset whose "
+            "prompts hold both, such as TSAQA."
+        ),
     ),
 }
 """Each snapshot folder, with the renderer and its settings, and the task to render. Connectors use
@@ -149,6 +229,12 @@ SNAPSHOT_CASES: dict[str, tuple[PromptRenderer, Callable[[Capture], Task]]] = {
 
 @pytest.mark.parametrize("case", sorted(SNAPSHOT_CASES))
 def test_renderer_snapshot(capture: Capture, case: str, update_prompt_snapshots: bool):
-    renderer, make_task = SNAPSHOT_CASES[case]
+    snapshot_case = SNAPSHOT_CASES[case]
 
-    assert_prompt_snapshot(make_task(capture), renderer, SNAPSHOTS / case, update=update_prompt_snapshots)
+    assert_prompt_snapshot(
+        snapshot_case.make_task(capture),
+        snapshot_case.renderer,
+        SNAPSHOTS / case,
+        update=update_prompt_snapshots,
+        description=snapshot_case.description,
+    )

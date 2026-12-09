@@ -1,5 +1,7 @@
 # Task 2
 
+An answer task with a Signal of 30,000 values, so the plot shows a band and the median. The reply holds the rationale and two targets.
+
 `VerbosePromptRenderer(render_options=True, render_answer_instructions=True, shuffle_options=False)`
 
 ## Input

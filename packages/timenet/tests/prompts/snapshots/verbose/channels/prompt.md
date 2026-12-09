@@ -1,5 +1,7 @@
 # Task 2
 
+A Signal without unit, rate or span, an enum Signal with its categories, and a rate that the renderer rounds.
+
 `VerbosePromptRenderer(render_options=True, render_answer_instructions=True, shuffle_options=False)`
 
 ## Input

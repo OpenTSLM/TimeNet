@@ -1,5 +1,7 @@
 # Task 2
 
+A task with its own prompt, which replaces the question from the label set. The options and the answer instruction still follow it.
+
 `VerbosePromptRenderer(render_options=True, render_answer_instructions=True, shuffle_options=False)`
 
 ## Input

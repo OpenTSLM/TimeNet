@@ -1,5 +1,7 @@
 # Task 2
 
+The basic renderer with every kind of annotation: a Signal's annotations go into its caption, and a text list becomes a numbered list.
+
 `BasicPromptRenderer(shuffle_options=False)`
 
 ## Input

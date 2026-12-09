@@ -1,5 +1,7 @@
 # Task 2
 
+A task with its own prompt, and the options not listed. Only the answer instruction follows the prompt.
+
 `VerbosePromptRenderer(render_options=False, render_answer_instructions=True, shuffle_options=False)`
 
 ## Input

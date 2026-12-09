@@ -1,5 +1,7 @@
 # Task 1
 
+The basic renderer on a classification task without its own prompt: the default question, with the options on one line.
+
 `BasicPromptRenderer(shuffle_options=False)`
 
 ## Input

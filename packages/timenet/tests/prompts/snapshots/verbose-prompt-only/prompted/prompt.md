@@ -1,5 +1,7 @@
 # Task 2
 
+A task with its own prompt, and neither the options nor the answer instruction, for a dataset whose prompts hold both, such as TSAQA.
+
 `VerbosePromptRenderer(render_options=False, render_answer_instructions=False, shuffle_options=False)`
 
 ## Input
