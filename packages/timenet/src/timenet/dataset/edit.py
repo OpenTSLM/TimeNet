@@ -8,13 +8,16 @@ and the system never reuses them, so surviving references stay valid without ren
 content-addressed or deduplicating backend, the rewrite stores only the chunks that changed.
 """
 
-from collections.abc import Callable, Collection, Container, Iterable, Mapping
+from collections.abc import Callable, Collection, Container, Iterable, Iterator, Mapping
 from copy import copy, deepcopy
 from dataclasses import replace
+from itertools import product
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
 
+from timenet.dataset.axis import IrregularAxis
 from timenet.dataset.composition import _fits
 from timenet.dataset.dataset import TimeFDataset
 from timenet.dataset.record import Record
@@ -34,9 +37,11 @@ from timenet.types import (
     Task,
     TimeInterval,
     TimeSpan,
+    TSCorrespondenceTask,
     Version,
 )
 from timenet.types.annotations import _copy_annotation
+from timenet.types.handles import ArrowArray, NumpyArray
 from timenet.types.object_kind import ObjectKind
 from timenet.types.references import DatasetRef
 from timenet.writer import TimeFWriter
@@ -211,6 +216,16 @@ def mask_outside_task_scopes(dataset: TimeFDataset, *, missing: MissingValues) -
     Masking is a lossy operation, but the masked regions are efficiently stored in the TimeF format,
     reducing the disk storage size of the resulting dataset.
 
+    A task covers the values that its scope and its span targets select in its inputs, and its inputs whole if it
+    has no scope or a point. It covers whole every other Record it references, such as a Record or Signal target or
+    a candidate, and a correspondence task without candidates covers the whole dataset. Each task sees the same
+    values as before, and IDs, time axes, scopes, and annotations stay. An irregular Signal loses its uncovered
+    values except its first and its last, which stay as missing values, so that it keeps its window.
+
+    Every Signal of a spec type that gets a missing value gets ``missing`` in its spec, but a spec that already
+    allows missing values keeps its own reason. Mask after your last import from a parent: a later import reuses the
+    masked copies.
+
     Args:
         dataset: The base dataset.
         missing: Why the values are missing, such as ``MissingValues(reason=MissingReason.REDACTED,
@@ -248,19 +263,51 @@ def mask_outside_task_scopes(dataset: TimeFDataset, *, missing: MissingValues) -
 
 
 def _covered_steps(dataset: TimeFDataset) -> dict[EntityId, np.ndarray]:
-    """Return, for each Signal that a task covers, which of its steps the tasks cover, by Signal ID."""
+    """Return, for each Signal that a task covers, which of its steps the tasks cover, by Signal ID.
+
+    The scope and the span targets of a task cover its inputs, and a task without a scope covers them whole. A task
+    covers whole each other Record and Signal that it references: its Record and Signal targets, and its candidates.
+    A correspondence task without candidates has the whole dataset as its candidates.
+
+    Returns:
+        One boolean per step of each covered Signal, true where a task covers the step. A Signal that no task
+        covers is absent.
+    """
     covered: dict[EntityId, np.ndarray] = {}
+
+    def steps_of(signal: Signal) -> np.ndarray:
+        if signal.id not in covered:
+            covered[signal.id] = np.zeros(signal.n_values, dtype=bool)
+        return covered[signal.id]
+
+    def cover_whole(records: Iterable[Record]) -> None:
+        for signal in _signals_of(records):
+            steps_of(signal)[:] = True
+
     for task in dataset.tasks:
-        inputs = {record.id for record in task.inputs}
-        scope = task.scope
-        for record in dataset._referenced_records(task):
-            for signal in record.walk_signals():
-                steps = covered.setdefault(signal.id, np.zeros(signal.n_values, dtype=bool))
-                if record.id not in inputs or scope is None or scope.is_point:
-                    steps[:] = True
-                elif (step_range := _steps_in_scope(signal, scope)) is not None:
-                    steps[step_range.start : step_range.stop] = True
+        spans = task.spans()
+        if task.scope is None or any(span.is_point for span in spans):
+            # A point covers no range of values, so the task keeps its inputs whole.
+            cover_whole(task.inputs)
+        else:
+            for signal, span in product(_signals_of(task.inputs), spans):
+                if (steps := _steps_in_scope(signal, span)) is not None:
+                    steps_of(signal)[steps.start : steps.stop] = True
+        # A candidate or a Record target stays whole, also when it is an input too.
+        targets = task.targets or ()
+        cover_whole((*getattr(task, "candidate_records", ()), *(t for t in targets if isinstance(t, Record))))
+        for target in targets:
+            if isinstance(target, Signal):
+                steps_of(target)[:] = True
+        if isinstance(task, TSCorrespondenceTask) and not task.candidate_records:
+            cover_whole(dataset.records)
     return covered
+
+
+def _signals_of(records: Iterable[Record]) -> Iterator[Signal]:
+    """Yield every Signal of the Records."""
+    for record in records:
+        yield from record.walk_signals()
 
 
 def _steps_in_scope(signal: Signal, scope: Span) -> range | None:
@@ -276,16 +323,26 @@ def _steps_in_scope(signal: Signal, scope: Span) -> range | None:
 def _mask_values(signal: Signal, mask: np.ndarray, missing: MissingValues) -> None:
     """Make the values of a Signal copy missing where ``mask`` is true, and let its spec allow missing values.
 
-    The copy keeps its ID, so the edit changes it in place instead of building a new Signal.
+    An irregular Signal loses those values instead, except its first and its last, so that it keeps its window. The
+    copy keeps its ID, so the edit changes it in place instead of building a new Signal. It always gets its values
+    in memory, because a writer that reuses the stored values would find them under another spec.
     """
     masked = signal.with_missing_timesteps(mask, missing_reason=missing)
-    # ruff: ignore[unnecessary-dunder-call] (Signal is frozen)
-    object.__setattr__(signal, "spec", masked.spec)
-    if mask.any():
-        # ruff: ignore[unnecessary-dunder-call]
-        object.__setattr__(signal, "_values", masked._values)
-        # ruff: ignore[unnecessary-dunder-call]
-        object.__setattr__(signal, "null_count", masked.null_count)
+    values = masked.to_arrow()
+    fields: dict[str, object] = {"spec": masked.spec}
+    if isinstance(signal.time_axis, IrregularAxis):
+        keep = ~mask
+        keep[[0, -1]] = True
+        kept_steps = pa.array(np.flatnonzero(keep))
+        if isinstance(values, pa.ExtensionArray):
+            values = pa.ExtensionArray.from_storage(values.type, values.storage.take(kept_steps))
+        else:
+            values = values.take(kept_steps)
+        fields["_time_offsets"] = NumpyArray(signal.time_offsets_us()[keep].copy())
+    fields |= {"_values": ArrowArray(values), "n_values": len(values), "null_count": values.null_count}
+    for name, value in fields.items():
+        # ruff: ignore[unnecessary-dunder-call] (Signal is frozen)
+        object.__setattr__(signal, name, value)
 
 
 def _refuse_task_stream(dataset: TimeFDataset) -> None:
