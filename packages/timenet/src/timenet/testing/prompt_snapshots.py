@@ -23,18 +23,21 @@ import pyarrow as pa
 from timenet.dataset import Signal
 from timenet.dataset.axis import IrregularAxis, OrdinalAxis, RegularAxis
 from timenet.errors import TimeFValidationError
-from timenet.prompts.basic_renderer import BasicPromptRenderer
 from timenet.prompts.formatting import render_seconds
 from timenet.prompts.render import PromptPart, PromptRenderer, TextPart, render
+from timenet.prompts.verbose_renderer import VerbosePromptRenderer
 from timenet.types import Task
 
 
-SNAPSHOT_RENDERERS: Mapping[str, PromptRenderer] = MappingProxyType({"basic": BasicPromptRenderer()})
-"""The renderers that render the prompt snapshots of connectors, by the name of their snapshot folder."""
+SNAPSHOT_RENDERERS: Mapping[str, PromptRenderer] = MappingProxyType({"verbose": VerbosePromptRenderer()})
+"""The renderers used for prompt snapshots of connectors, by the name of their snapshot folder.
+
+Only the verbose renderer, because it writes everything a task holds, so a snapshot shows what could leak into a
+prompt.
+"""
 
 MAX_PLOT_POINTS = 2000
-"""Above this many values, a plot shows a band from the minimum to the maximum, and the median, of ``_PLOT_BUCKETS``
-buckets."""
+"""Above this many values, a signal is processed into buckets, and a plot shows a band from the minimum to the maximum, and the median of each bucket instead."""
 
 _PLOT_BUCKETS = 1000
 _UPDATE_FLAG = "--update-prompt-snapshots"
@@ -49,7 +52,14 @@ file the same everywhere.
 """
 
 
-def write_prompt_snapshot(task: Task, renderer: PromptRenderer, directory: Path, *, dataset: str | None = None) -> None:
+def write_prompt_snapshot(
+    task: Task,
+    renderer: PromptRenderer,
+    directory: Path,
+    *,
+    dataset: str | None = None,
+    description: str | None = None,
+) -> None:
     """Render the task and write its snapshot: ``prompt.md`` and an SVG plot per Signal.
 
     The call creates ``directory`` and removes the SVGs in it that the new ``prompt.md`` does not
@@ -60,8 +70,9 @@ def write_prompt_snapshot(task: Task, renderer: PromptRenderer, directory: Path,
         renderer: The renderer.
         directory: The snapshot folder.
         dataset: The dataset and version to name in the header, such as ``timenet/hello-world@1.0.0``.
+        description: What the snapshot shows, for a reviewer, as a paragraph below the title.
     """
-    snapshot = _snapshot(task, renderer, dataset)
+    snapshot = _snapshot(task, renderer, dataset, description)
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "prompt.md").write_bytes(snapshot.markdown.encode("utf-8"))
     for name, signal in snapshot.plots.items():
@@ -71,8 +82,14 @@ def write_prompt_snapshot(task: Task, renderer: PromptRenderer, directory: Path,
             path.unlink()
 
 
-def assert_prompt_snapshot(
-    task: Task, renderer: PromptRenderer, directory: Path, *, update: bool, dataset: str | None = None
+def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header settings are keywords
+    task: Task,
+    renderer: PromptRenderer,
+    directory: Path,
+    *,
+    update: bool,
+    dataset: str | None = None,
+    description: str | None = None,
 ) -> None:
     """Check the committed snapshot of the task, or write it with ``update``.
 
@@ -85,18 +102,19 @@ def assert_prompt_snapshot(
         directory: The snapshot folder.
         update: Write the snapshot instead of checking it, as ``--update-prompt-snapshots`` asks.
         dataset: The dataset and version to name in the header, as for :func:`write_prompt_snapshot`.
+        description: What the snapshot shows, as for :func:`write_prompt_snapshot`.
 
     Raises:
         AssertionError: If ``prompt.md`` is missing or differs, a linked plot is missing, a plot is not
             linked, or an SVG plot differs.
     """
     if update:
-        write_prompt_snapshot(task, renderer, directory, dataset=dataset)
+        write_prompt_snapshot(task, renderer, directory, dataset=dataset, description=description)
         return
     path = directory / "prompt.md"
     if not path.is_file():
         raise AssertionError(f"no prompt snapshot at {path}; run pytest with {_UPDATE_FLAG} to write it")
-    snapshot = _snapshot(task, renderer, dataset)
+    snapshot = _snapshot(task, renderer, dataset, description)
     markdown, plots = snapshot.markdown, snapshot.plots
     committed = path.read_bytes().decode("utf-8")
     if committed != markdown:
@@ -148,11 +166,14 @@ class _Snapshot:
     """The Signal to plot for each SVG file name that ``prompt.md`` links."""
 
 
-def _snapshot(task: Task, renderer: PromptRenderer, dataset: str | None) -> _Snapshot:
+def _snapshot(task: Task, renderer: PromptRenderer, dataset: str | None, description: str | None) -> _Snapshot:
     """Return the Markdown of the snapshot, and the Signal to plot for each SVG file name."""
     prompt = render(task, renderer)
     header = f"`{renderer!r}`" if dataset is None else f"`{dataset}` · `{renderer!r}`"
-    lines = [f"# Task {task.id}", "", header, ""]
+    lines = [f"# Task {task.id}", ""]
+    if description is not None:
+        lines += [description, ""]
+    lines += [header, ""]
     plots: dict[str, Signal] = {}
     numbers = count(1)
     for title, parts in (("Input", prompt.input), ("Target", prompt.target)):
