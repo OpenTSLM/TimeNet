@@ -2,7 +2,7 @@ from _prompt_capture import Capture
 import pytest
 
 from timenet.prompts import RenderContext
-from timenet.prompts.formatting import render_unit_symbol, shuffle_label_set
+from timenet.prompts.formatting import render_seconds, render_unit_symbol, shuffle_label_set
 from timenet.prompts.views import ClassificationInputView, build_view
 from timenet.types import ureg
 
@@ -37,3 +37,18 @@ def test_shuffle_label_set_shuffles_only_the_labels(capture: Capture):
         view.label_set.description,
         view.label_set.multi_label,
     )
+
+
+@pytest.mark.parametrize(
+    ("microseconds", "text"),
+    [
+        (1_234_567_000_000, "1234567"),
+        (12_345_678_000, "12345.678"),
+        (1_500_000, "1.5"),
+        (1, "0.000001"),
+        (0, "0"),
+        (-2_500_000, "-2.5"),
+    ],
+)
+def test_render_seconds_is_exact(microseconds, text):
+    assert render_seconds(microseconds) == text

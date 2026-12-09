@@ -43,8 +43,8 @@ def test_input_view_of_a_scoped_task(capture: Capture):
 
 
 def test_input_records_keep_the_task_order_and_have_no_scope(capture: Capture):
-    first = Record(sources=[Source("first", signals=[capture.acceleration("a")])])
-    second = Record(sources=[Source("second", signals=[capture.acceleration("b")])])
+    first = Record(sources=[Source("first", signals=[capture.acceleration("x")])])
+    second = Record(sources=[Source("second", signals=[capture.acceleration("y")])])
     task = capture.add(ClassificationTask(inputs=[second, first], targets="sleep", label_set=capture.label_set()))
 
     values = build_view(task).input_view

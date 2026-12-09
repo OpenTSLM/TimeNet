@@ -217,8 +217,12 @@ class RenderContext:
 class PromptRenderer(ABC):
     """A prompt renderer. A subclass builds the prompt of each section.
 
-    To know which text a model saw, log ``repr(renderer)`` with the installed TimeNet version.
+    To know which text a model saw, log ``repr(renderer)`` with the installed TimeNet version. A
+    subclass with settings overrides ``__repr__`` to show them.
     """
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}()"
 
     @abstractmethod
     def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:

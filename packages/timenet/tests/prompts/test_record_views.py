@@ -131,16 +131,16 @@ def test_step_scope_on_an_ordinal_signal(capture: Capture):
 
 
 def test_nested_sources(capture: Capture):
-    child = Source("child", signals=[capture.acceleration("a")])
+    child = Source("child", signals=[capture.acceleration("x")])
     note = child.annotate(Annotation("note", value="on the ankle"))
-    record = Record(sources=[Source("parent", sources=[child], signals=[capture.acceleration("b")])])
+    record = Record(sources=[Source("parent", sources=[child], signals=[capture.acceleration("y")])])
 
     view = build_record_view(record, None, [note])
 
     assert [source.name for source in view.sources] == ["parent"]
     [child_view] = view.sources[0].child_sources
     assert child_view.name == "child"
-    assert [signal.name for signal in view.signals] == ["b", "a"]
+    assert [signal.name for signal in view.signals] == ["y", "x"]
     assert child_view.annotations == (AnnotationView(key="note", value="on the ankle"),)
     assert view.annotations == ()
 

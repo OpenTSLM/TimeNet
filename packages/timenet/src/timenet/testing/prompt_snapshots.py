@@ -1,0 +1,352 @@
+"""Write and check prompt snapshots: a task rendered into Markdown, with an SVG plot per Signal.
+
+A snapshot is a folder with ``prompt.md`` and one SVG per Signal that the Markdown links to. GitHub
+shows both in a pull request, so a reviewer sees the rendered prompt and the plots. A test compares
+``prompt.md`` and the SVGs with the committed ones.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+import difflib
+import io
+from itertools import count
+import math
+from pathlib import Path
+import re
+import tempfile
+from types import MappingProxyType
+import warnings
+
+import numpy as np
+import pyarrow as pa
+
+from timenet.dataset import Signal
+from timenet.dataset.axis import IrregularAxis, OrdinalAxis, RegularAxis
+from timenet.errors import TimeFValidationError
+from timenet.prompts.basic_renderer import BasicPromptRenderer
+from timenet.prompts.formatting import render_seconds
+from timenet.prompts.render import PromptPart, PromptRenderer, TextPart, render
+from timenet.types import Task
+
+
+SNAPSHOT_RENDERERS: Mapping[str, PromptRenderer] = MappingProxyType({"basic": BasicPromptRenderer()})
+"""The renderers that render the prompt snapshots of connectors, by the name of their snapshot folder."""
+
+MAX_PLOT_POINTS = 2000
+"""Above this many values, a plot shows a band from the minimum to the maximum, and the median, of ``_PLOT_BUCKETS``
+buckets."""
+
+_PLOT_BUCKETS = 1000
+_UPDATE_FLAG = "--update-prompt-snapshots"
+_SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
+_PLOT_GLOB = "signal-*.svg"
+_CARRIAGE_RETURN_SYMBOL = "\N{SYMBOL FOR CARRIAGE RETURN}"
+"""``␍``, which stands for a carriage return in ``prompt.md``.
+
+A raw carriage return is invisible on GitHub and in most editors, and git or an editor can change line endings, so a
+committed snapshot could differ on another machine. The symbol shows the reviewer the carriage return, and keeps the
+file the same everywhere.
+"""
+
+
+def write_prompt_snapshot(task: Task, renderer: PromptRenderer, directory: Path, *, dataset: str | None = None) -> None:
+    """Render the task and write its snapshot: ``prompt.md`` and an SVG plot per Signal.
+
+    The call creates ``directory`` and removes the SVGs in it that the new ``prompt.md`` does not
+    link.
+
+    Args:
+        task: A classification task or an answer task in a dataset.
+        renderer: The renderer.
+        directory: The snapshot folder.
+        dataset: The dataset and version to name in the header, such as ``timenet/hello-world@1.0.0``.
+    """
+    snapshot = _snapshot(task, renderer, dataset)
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "prompt.md").write_bytes(snapshot.markdown.encode("utf-8"))
+    for name, signal in snapshot.plots.items():
+        _write_svg(signal, directory / name)
+    for path in directory.glob(_PLOT_GLOB):
+        if path.name not in snapshot.plots:
+            path.unlink()
+
+
+def assert_prompt_snapshot(
+    task: Task, renderer: PromptRenderer, directory: Path, *, update: bool, dataset: str | None = None
+) -> None:
+    """Check the committed snapshot of the task, or write it with ``update``.
+
+    The check compares ``prompt.md``, makes sure that the folder holds exactly the plots it links, and
+    compares each SVG byte for byte.
+
+    Args:
+        task: A classification task or an answer task in a dataset.
+        renderer: The renderer.
+        directory: The snapshot folder.
+        update: Write the snapshot instead of checking it, as ``--update-prompt-snapshots`` asks.
+        dataset: The dataset and version to name in the header, as for :func:`write_prompt_snapshot`.
+
+    Raises:
+        AssertionError: If ``prompt.md`` is missing or differs, a linked plot is missing, a plot is not
+            linked, or an SVG plot differs.
+    """
+    if update:
+        write_prompt_snapshot(task, renderer, directory, dataset=dataset)
+        return
+    path = directory / "prompt.md"
+    if not path.is_file():
+        raise AssertionError(f"no prompt snapshot at {path}; run pytest with {_UPDATE_FLAG} to write it")
+    snapshot = _snapshot(task, renderer, dataset)
+    markdown, plots = snapshot.markdown, snapshot.plots
+    committed = path.read_bytes().decode("utf-8")
+    if committed != markdown:
+        diff = difflib.unified_diff(
+            committed.splitlines(keepends=True), markdown.splitlines(keepends=True), "committed", "rendered"
+        )
+        raise AssertionError(
+            f"prompt snapshot {path} differs from the rendered task; run pytest with {_UPDATE_FLAG} to update it:\n"
+            + "".join(diff)
+        )
+    missing = [name for name in plots if not (directory / name).is_file()]
+    if missing:
+        raise AssertionError(f"prompt snapshot {path} links missing plots {missing}; run pytest with {_UPDATE_FLAG}")
+    unlinked = sorted(plot.name for plot in directory.glob(_PLOT_GLOB) if plot.name not in plots)
+    if unlinked:
+        raise AssertionError(
+            f"prompt snapshot {path} does not link the plots {unlinked}; run pytest with {_UPDATE_FLAG}"
+        )
+    _check_svg_plots(directory, plots)
+
+
+def _check_svg_plots(directory: Path, plots: Mapping[str, Signal]) -> None:
+    """Plot each Signal again and compare the bytes with the committed SVG file.
+
+    Raises:
+        AssertionError: If an SVG plot differs, naming each one.
+    """
+    with tempfile.TemporaryDirectory() as scratch:
+        differing = []
+        for name, signal in plots.items():
+            rendered = Path(scratch) / name
+            _write_svg(signal, rendered)
+            if rendered.read_bytes() != (directory / name).read_bytes():
+                differing.append(name)
+    if differing:
+        raise AssertionError(
+            f"the SVG plots {differing} in {directory} differ from the rendered task; run pytest with {_UPDATE_FLAG} "
+            "to update them"
+        )
+
+
+@dataclass(frozen=True)
+class _Snapshot:
+    """A rendered snapshot, before it is written or compared."""
+
+    markdown: str
+    """The content of ``prompt.md``."""
+    plots: Mapping[str, Signal]
+    """The Signal to plot for each SVG file name that ``prompt.md`` links."""
+
+
+def _snapshot(task: Task, renderer: PromptRenderer, dataset: str | None) -> _Snapshot:
+    """Return the Markdown of the snapshot, and the Signal to plot for each SVG file name."""
+    prompt = render(task, renderer)
+    header = f"`{renderer!r}`" if dataset is None else f"`{dataset}` · `{renderer!r}`"
+    lines = [f"# Task {task.id}", "", header, ""]
+    plots: dict[str, Signal] = {}
+    numbers = count(1)
+    for title, parts in (("Input", prompt.input), ("Target", prompt.target)):
+        lines += [f"## {title}", ""]
+        for part in parts:
+            lines += [*_part_lines(part, numbers, plots), ""]
+    return _Snapshot(markdown="\n".join(lines).rstrip("\n") + "\n", plots=plots)
+
+
+def _part_lines(part: PromptPart, numbers: count, plots: dict[str, Signal]) -> list[str]:
+    """Return the lines of one part. A Signal part adds its plot to ``plots``."""
+    if isinstance(part, TextPart):
+        return _code_block(part.text)
+    signal = part.signal
+    span = signal.span_us
+    extent = f"{signal.n_values} steps" if span is None else f"{render_seconds(span[0])}-{render_seconds(span[1])} s"
+    description = f"{signal.name}, {extent}, {signal.n_values} values"
+    # "--" would end the HTML comment early.
+    lines = [f"<!-- signal: {description.replace('--', '- -')} -->"]
+    number = next(numbers)
+    if _can_plot(signal):
+        name = signal.name if _SAFE_NAME.fullmatch(signal.name) else None
+        file_name = f"signal-{number}-{name}.svg" if name else f"signal-{number}.svg"
+        plots[file_name] = signal
+        lines.append(f"![{signal.name}]({file_name})")
+    else:
+        lines.append(f"*Not plotted: dtype {signal.spec.dtype}, value shape {signal.spec.value_shape}.*")
+    if part.caption:
+        lines += ["", *_code_block(part.caption)]
+    return lines
+
+
+def _code_block(text: str) -> list[str]:
+    """Return the text in a fenced code block whose fence is longer than any run of backticks in it.
+
+    A carriage return shows as ``␍``, so that a reviewer sees it and git keeps the file as written.
+    """
+    text = text.replace("\r", _CARRIAGE_RETURN_SYMBOL)
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return [f"{fence}text", text, fence]
+
+
+def _can_plot(signal: Signal) -> bool:
+    """Return whether a Signal holds numbers with at most one value dimension."""
+    dtype = signal.spec.dtype
+    return (
+        dtype not in {"str", "enum"} and np.issubdtype(np.dtype(dtype), np.number) and len(signal.spec.value_shape) <= 1
+    )
+
+
+def _values_as_floats(signal: Signal) -> np.ndarray:
+    """Return the values as floats, one column per value component, with NaN where a value is missing."""
+    values = signal.to_arrow()
+    if isinstance(values, pa.ExtensionArray):
+        values = values.storage
+    if not pa.types.is_fixed_size_list(values.type):
+        return values.cast(pa.float64()).fill_null(np.nan).to_numpy().reshape(-1, 1)
+    # Fill each missing step first: flatten() drops the slots of a null list, which would shift the later steps.
+    width = values.type.list_size
+    floats = values.cast(pa.list_(pa.float64(), width)).fill_null([np.nan] * width)
+    return floats.flatten().fill_null(np.nan).to_numpy().reshape(-1, width)
+
+
+def _x_axis(signal: Signal) -> tuple[np.ndarray, str]:
+    """Return the x position of each value, and the axis label: seconds since the Record's origin, or steps."""
+    axis = signal.time_axis
+    if isinstance(axis, OrdinalAxis):
+        return np.arange(signal.n_values, dtype=np.float64), "step"
+    if isinstance(axis, IrregularAxis):
+        return signal.time_offsets_us() / 1e6, "time (s)"
+    if isinstance(axis, RegularAxis):
+        indices = axis.start_index + np.arange(signal.n_values, dtype=np.float64)
+        return (axis.offset_us + indices * float(axis.period_us)) / 1e6, "time (s)"
+    raise TimeFValidationError(f"cannot plot a Signal with a {type(axis).__name__}")
+
+
+@dataclass(frozen=True)
+class _BucketSummary:
+    """The values of a long Signal, summarized per bucket of neighboring values, for its plot."""
+
+    middle: np.ndarray
+    """The x position of each bucket: the middle between its first and its last value."""
+    lowest: np.ndarray
+    """The minimum of each bucket, one column per value component."""
+    median: np.ndarray
+    """The median of each bucket, one column per value component."""
+    highest: np.ndarray
+    """The maximum of each bucket, one column per value component."""
+
+
+def _split_into_buckets(values: np.ndarray, size: int) -> np.ndarray:
+    """Return the values as buckets of ``size`` neighboring values, with shape ``(buckets, size, components)``.
+
+    The last bucket can be shorter. It is padded with NaN, which the summary ignores like a missing value.
+    """
+    count = math.ceil(len(values) / size)
+    padded = np.full((count * size, values.shape[1]), np.nan)
+    padded[: len(values)] = values
+    return padded.reshape(count, size, values.shape[1])
+
+
+def _summarize_buckets(x: np.ndarray, values: np.ndarray) -> _BucketSummary:
+    """Split the values into at most ``_PLOT_BUCKETS`` buckets, and summarize each bucket.
+
+    A missing value does not count. A bucket of only missing values gives NaN, so that its plot has a gap.
+
+    Returns:
+        The middle, the minimum, the median and the maximum of each bucket.
+    """
+    size = math.ceil(len(values) / _PLOT_BUCKETS)
+    buckets = _split_into_buckets(values, size)
+    first = np.arange(len(buckets)) * size
+    last = np.minimum(first + size, len(values)) - 1
+    with warnings.catch_warnings():
+        # A bucket of only missing values warns, and gives the NaN that the plot shows as a gap.
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return _BucketSummary(
+            middle=(x[first] + x[last]) / 2,
+            lowest=np.nanmin(buckets, axis=1),
+            median=np.nanmedian(buckets, axis=1),
+            highest=np.nanmax(buckets, axis=1),
+        )
+
+
+_PATH_DATA = re.compile(r'd="([^"]*)"')
+"""The ``d`` attribute of an SVG path, which lists its points."""
+_SPACE_BETWEEN_TAGS = re.compile(r">\s+<")
+"""Line breaks and indentation between two SVG tags."""
+
+
+def _join_path_points(path_data: re.Match[str]) -> str:
+    """Return a path's ``d`` attribute with all its points on one line."""
+    points = path_data.group(1).split()
+    return f'd="{" ".join(points)}"'
+
+
+def _compact_svg(svg: str) -> str:
+    """Return the same SVG image as two lines of text, so that a review tool counts two lines per plot.
+
+    matplotlib writes each point of a path on a line of its own, so a long plot has thousands of lines.
+
+    Returns:
+        The SVG with each path on one line and no whitespace between tags.
+    """
+    svg = _PATH_DATA.sub(_join_path_points, svg)
+    return _SPACE_BETWEEN_TAGS.sub("><", svg)
+
+
+def _write_svg(signal: Signal, path: Path) -> None:
+    """Plot the Signal into an SVG file whose bytes depend only on the values and the matplotlib version.
+
+    Raises:
+        ImportError: If matplotlib is not installed.
+    """
+    # matplotlib is the optional extra timenet[plot]. The rest of timenet.testing does not need it, so a top-level
+    # import would make every user of the test helpers install it.
+    try:
+        import matplotlib  # ruff: ignore[import-outside-top-level] - an optional extra
+        from matplotlib import style  # ruff: ignore[import-outside-top-level] - an optional extra
+        from matplotlib.figure import Figure  # ruff: ignore[import-outside-top-level] - an optional extra
+    except ImportError as error:
+        raise ImportError("prompt snapshot plots need matplotlib; install timenet[plot]") from error
+
+    x, label = _x_axis(signal)
+    values = _values_as_floats(signal)
+    # Start from matplotlib's defaults, so that a user's matplotlibrc does not change the plot.
+    with (
+        style.context("default"),
+        matplotlib.rc_context({"svg.hashsalt": "timenet", "svg.fonttype": "none"}),
+    ):
+        figure = Figure(figsize=(8, 1.8))
+        axes = figure.add_subplot()
+        title = f"{signal.name}: {signal.n_values} values"
+        if len(x) <= MAX_PLOT_POINTS:
+            axes.plot(x, values, linewidth=1)
+        else:
+            summary = _summarize_buckets(x, values)
+            for column in range(values.shape[1]):
+                color = f"C{column}"
+                axes.fill_between(
+                    summary.middle,
+                    summary.lowest[:, column],
+                    summary.highest[:, column],
+                    color=color,
+                    alpha=0.3,
+                    linewidth=0,
+                )
+                axes.plot(summary.middle, summary.median[:, column], color=color, linewidth=1)
+            title += f", min-max band and median of {len(summary.middle)} buckets"
+        axes.set_xlabel(label)
+        axes.set_title(title, loc="left")
+        axes.grid(alpha=0.3)
+        figure.tight_layout()
+        svg = io.StringIO()
+        figure.savefig(svg, format="svg", metadata={"Date": None})
+    path.write_text(_compact_svg(svg.getvalue()), encoding="utf-8")
