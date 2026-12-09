@@ -269,20 +269,29 @@ The tests do not run your connector. They render a selection of tasks that a ful
 small fixture. To add snapshots:
 
 1. Build the version in your card: `timenet-build build <org>/<name>`.
-2. Pick a few task IDs, for example one or two per task type or task family. List them in
-   `tests/prompt_snapshots.yaml`:
+2. Pick a few tasks, for example one or two per task type or task family. List each with its ID
+   and a description of what it shows in `tests/prompt_snapshots.yaml`. The description goes into
+   the header of the task's `prompt.md`, for a reviewer:
 
    ```yaml
-   task_ids: [12, 40, 1033]
+   tasks:
+     - id: 12
+       description: Classification of a short window.
+     - id: 1033
+       description: An answer task with a rationale.
    ```
 
 3. Run `timenet-build prompt-snapshots <connector folder> --refresh-fixture`. It writes
-   `tests/prompt_fixture/` and `tests/prompt_snapshots/`.
+   `tests/prompt_fixture/` and `tests/prompt_snapshots/`. The fixture is a release with its own
+   dataset ID, such as `timenet/hello-world-test-fixture`, so it cannot be taken for the real one.
+   Its card declares your release as its parent, so its manifest records where the tasks come
+   from.
 4. Check the generated `prompt.md` files and commit both folders.
 
-A test in `timenet-connectors` checks every connector that has this file. The fixture must come from
-the current card's `dataset_version`, so a new version fails until you build it and run the command
-with `--refresh-fixture` again. Similarly, a change to `task_ids` needs `--refresh-fixture`.
+A test in `timenet-connectors` checks every connector that has this file. The parent of the fixture
+must be the release of the current card, so a new `dataset_version` fails until you build it and run
+the command with `--refresh-fixture` again. Similarly, a change to the listed task IDs needs `--refresh-fixture`.
+A change to a description needs only the command without the flag.
 
 After a change to a renderer, run the command without `--refresh-fixture`, or
 `pytest --update-prompt-snapshots`. Both render the snapshots again from the fixture, without a

@@ -7,6 +7,7 @@ from timenet.errors import TimeFValidationError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet.testing import SNAPSHOT_RENDERERS, make_dataset
+from timenet.types.references import DatasetRef
 from timenet.writer import TimeFWriter
 from timenet_connectors.builder.cli import app as build_app
 from timenet_connectors.discovery import connector_dir
@@ -18,13 +19,20 @@ _RENDERER_NAME = next(iter(SNAPSHOT_RENDERERS))
 """The folder of one snapshot renderer, whichever renderers SNAPSHOT_RENDERERS holds."""
 
 
-def _hello_world_snapshots(tmp_path: Path, task_ids: list[int], extra: str = "") -> ConnectorSnapshots:
+def _list_tasks(snapshots: ConnectorSnapshots, task_ids: list[int]) -> None:
+    """Write prompt_snapshots.yaml with the tasks, each described as "Task <id>."."""
+    entries = "".join(f"  - id: {task_id}\n    description: Task {task_id}.\n" for task_id in task_ids)
+    (snapshots.tests_dir / "prompt_snapshots.yaml").write_text(f"tasks:\n{entries}")
+
+
+def _hello_world_snapshots(tmp_path: Path, task_ids: list[int]) -> ConnectorSnapshots:
     """A snapshots folder with the hello-world card, which matches the dataset of make_dataset()."""
     directory = tmp_path / "connector"
     (directory / "tests").mkdir(parents=True)
     shutil.copy(connector_dir("timenet/hello-world") / "dataset.yaml", directory / "dataset.yaml")
-    (directory / "tests" / "prompt_snapshots.yaml").write_text(f"task_ids: {task_ids}\n{extra}")
-    return ConnectorSnapshots(directory)
+    snapshots = ConnectorSnapshots(directory)
+    _list_tasks(snapshots, task_ids)
+    return snapshots
 
 
 def _run_refresh(snapshots: ConnectorSnapshots, registry: Path):
@@ -62,12 +70,17 @@ def test_extracts_the_fixture_and_writes_the_snapshots(tmp_path: Path):
     assert result.exit_code == 0, result.output
     shutil.rmtree(registry)
     with TimeFReader(open_local_version(snapshots.fixture_release_dir())) as reader:
-        assert reader.read_task_table().column("task_id").to_pylist() == [1, 5]
+        assert reader.metadata.dataset_id == "timenet/hello-world-test-fixture"
+        assert reader.metadata.parents == {"full_release": DatasetRef.parse("timenet/hello-world@1.0.0")}
+        assert reader.read_task_table().num_rows == 2
     snapshot_dir = snapshots.tests_dir / "prompt_snapshots"
     assert sorted(path.relative_to(snapshot_dir).as_posix() for path in snapshot_dir.glob("*/*")) == sorted(
         f"{renderer_name}/{task_id}" for renderer_name in SNAPSHOT_RENDERERS for task_id in (1, 5)
     )
-    assert "`timenet/hello-world@1.0.0`" in (snapshot_dir / _RENDERER_NAME / "5" / "prompt.md").read_text()
+    prompt = (snapshot_dir / _RENDERER_NAME / "5" / "prompt.md").read_text()
+    assert prompt.startswith("# Task 5\n")
+    assert "`timenet/hello-world@1.0.0`" in prompt
+    assert "Task 5." in prompt
 
 
 def test_fails_and_names_the_build_command_without_a_build(tmp_path: Path):
@@ -103,7 +116,7 @@ def test_a_failed_run_keeps_the_old_fixture_and_snapshots(tmp_path: Path, monkey
     ]
     assert runner.invoke(build_app, arguments).exit_code == 0
     before = _files(snapshots.tests_dir)
-    (snapshots.tests_dir / "prompt_snapshots.yaml").write_text("task_ids: [5]\n")
+    _list_tasks(snapshots, [5])
 
     def fail(*arguments, **keywords):
         raise RuntimeError("plotting failed")
@@ -111,7 +124,7 @@ def test_a_failed_run_keeps_the_old_fixture_and_snapshots(tmp_path: Path, monkey
     monkeypatch.setattr("timenet_connectors.prompt_snapshots.write_prompt_snapshot", fail)
     assert runner.invoke(build_app, arguments).exit_code != 0
 
-    (snapshots.tests_dir / "prompt_snapshots.yaml").write_text("task_ids: [1]\n")
+    _list_tasks(snapshots, [1])
     assert _files(snapshots.tests_dir) == before
 
 
@@ -144,7 +157,7 @@ def test_render_fails_and_names_the_flag_without_a_fixture(tmp_path: Path):
 def test_render_fails_and_names_the_flag_when_the_listed_tasks_changed(tmp_path: Path):
     snapshots = _hello_world_snapshots(tmp_path, [1])
     assert _run_refresh(snapshots, _registry_with_a_build(tmp_path)).exit_code == 0
-    (snapshots.tests_dir / "prompt_snapshots.yaml").write_text("task_ids: [1, 5]\n")
+    _list_tasks(snapshots, [1, 5])
 
     result = _run_render(snapshots)
 

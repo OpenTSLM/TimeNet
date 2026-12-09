@@ -43,6 +43,8 @@ def test_prompt_snapshots(snapshots: ConnectorSnapshots, update_prompt_snapshots
             snapshot_dir / item.folder,
             update=update_prompt_snapshots,
             dataset=item.dataset_label,
+            title=item.title,
+            description=item.description,
         )
 
     if update_prompt_snapshots:
