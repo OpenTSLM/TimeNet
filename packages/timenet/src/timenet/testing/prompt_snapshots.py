@@ -70,8 +70,7 @@ def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header sett
         task: A classification task or an answer task in a dataset.
         renderer: The renderer.
         directory: The snapshot folder.
-        title: The title of ``prompt.md``, such as ``Task 168118`` for a task that a fixture copied
-            under a new ID. By default, ``Task`` and the task's ID.
+        title: The custom title of ``prompt.md``, such as ``Task 168118``. By default, ``Task`` and the task's ID.
         dataset: The dataset and version to name in the header, such as ``timenet/hello-world@1.0.0``.
         description: What the snapshot shows, for a reviewer, as a paragraph below the title.
     """

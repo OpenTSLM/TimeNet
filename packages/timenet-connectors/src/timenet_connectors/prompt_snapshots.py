@@ -9,8 +9,7 @@ command renders again from the fixture. A generic test checks the fixture and th
 connector that opts in.
 
 The fixture has a dataset ID of its own, such as ``timenet/hello-world-test-fixture``. Its card declares
-the connector's release as its parent, so its manifest records where the tasks come from, and a read
-finds each task by the ID that the release gives it.
+the connector's release as its parent.
 """
 
 from collections.abc import Generator, Iterator
