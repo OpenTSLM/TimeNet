@@ -76,6 +76,17 @@ def test_a_refresh_imports_the_fixture_from_the_release_and_writes_the_snapshots
     _check(directory, [5, 1])
 
 
+def test_the_fixture_keeps_only_the_values_that_its_tasks_cover(tmp_path: Path):
+    # Task 5 classifies 0.25 s of Signal a, so the fixture keeps 4 of its values.
+    directory = _refreshed_connector(tmp_path, [5])
+
+    fixture = next((directory / "tests" / "prompt_fixture").glob("**/manifest.json")).parent
+    with TimeFReader(open_local_version(fixture)) as reader:
+        [record] = reader.read().records
+        present = {signal.name: signal.n_values - signal.to_arrow().null_count for signal in record.signals}
+    assert present == {"a": 4}
+
+
 def test_a_refresh_names_the_build_command_without_a_build(tmp_path: Path):
     (tmp_path / "registry").mkdir()
 

@@ -10,7 +10,8 @@ self-contained release in ``tests/prompt_fixture/``, and renders them with each 
 it renders them again from the fixture. Otherwise it checks the fixture and compares the snapshots.
 
 The fixture has a dataset ID of its own, such as ``timenet/hello-world-test-fixture``. Its card declares
-the connector's release as its parent.
+the connector's release as its parent. It keeps only the values that the listed tasks cover, so a task
+that sees a short window of a long Record adds little to it.
 """
 
 from collections.abc import Generator, Iterator, Mapping
@@ -21,6 +22,7 @@ import shutil
 import tempfile
 
 from timenet.dataset import TimeFDataset
+from timenet.dataset.edit import mask_outside_task_scopes
 from timenet.errors import TimeFNotFoundError, TimeFValidationError
 from timenet.prompts import PromptRenderer
 from timenet.reader import LoadPlan, TimeFReader
@@ -28,7 +30,7 @@ from timenet.registry import open_local_version
 from timenet.registry._paths import release_dir  # ruff: ignore[import-private-name]
 from timenet.testing import SNAPSHOT_RENDERERS, assert_prompt_snapshot, write_prompt_snapshot
 from timenet.testing.prompt_snapshots import UPDATE_FLAG
-from timenet.types import DatasetMetadata, Task
+from timenet.types import DatasetMetadata, MissingReason, MissingValues, Task
 from timenet.types.reference_keys import ParentAlias
 from timenet.types.references import DatasetRef
 from timenet.writer import TimeFWriter
@@ -44,6 +46,10 @@ FIXTURE_ID_SUFFIX = "-test-fixture"
 """Appended to the dataset ID for the fixture's own ID, such as ``timenet/hello-world-test-fixture``."""
 FIXTURE_PARENT_ALIAS = ParentAlias("full_release")
 """The parent alias under which the fixture's card declares the connector's release."""
+FIXTURE_MISSING_VALUES = MissingValues(
+    reason=MissingReason.REDACTED, description="Removed from the prompt fixture, because no listed task covers it."
+)
+"""Why the fixture lacks the values that no listed task covers."""
 
 
 def assert_connector_prompt_snapshots(
@@ -218,6 +224,8 @@ def _refresh_prompt_fixture(snapshots: _ConnectorSnapshots, release_dir: Path) -
     with _staging_folder(snapshots) as staging:
         with TimeFReader(open_local_version(release_dir)) as reader:
             fixture.import_from(reader, tasks=snapshots.task_ids)
+            # A task can see a short window of a long Record, so the fixture keeps only what the tasks see.
+            fixture = mask_outside_task_scopes(fixture, missing=FIXTURE_MISSING_VALUES)
             # A compact control.duckdb takes about 300 KB instead of about 4.5 MB.
             with TimeFWriter(
                 staging / FIXTURE_DIR, fixture, self_contained=True, optimize_for_small_release=True

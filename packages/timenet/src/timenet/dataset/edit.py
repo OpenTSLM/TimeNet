@@ -13,6 +13,8 @@ from copy import copy, deepcopy
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
+
 from timenet.dataset.composition import _fits
 from timenet.dataset.dataset import TimeFDataset
 from timenet.dataset.record import Record
@@ -23,7 +25,17 @@ from timenet.errors import TimeFEditError, TimeFValidationError
 from timenet.reader import TimeFReader
 from timenet.registry._paths import release_dir, split_release_dir
 from timenet.registry.dependencies import open_local_version
-from timenet.types import Annotation, DatasetSchema, EntityId, Task, TimeInterval, TimeSpan, Version
+from timenet.types import (
+    Annotation,
+    DatasetSchema,
+    EntityId,
+    MissingValues,
+    Span,
+    Task,
+    TimeInterval,
+    TimeSpan,
+    Version,
+)
 from timenet.types.annotations import _copy_annotation
 from timenet.types.object_kind import ObjectKind
 from timenet.types.references import DatasetRef
@@ -191,6 +203,101 @@ def keep_tasks(dataset: TimeFDataset, task_ids: Iterable[EntityId]) -> TimeFData
         ObjectKind.TASK: removed_task_ids,
     }
     return _edited(dataset, records, annotations, tasks, removed)
+
+
+def mask_outside_task_scopes(dataset: TimeFDataset, *, missing: MissingValues) -> TimeFDataset:
+    """Return a new in-memory dataset in which every value that no task covers is missing.
+
+    A task covers values of the Records it takes as input. A time scope covers the values of the Signals it selects
+    inside its window, and a step scope covers the steps of its Signal. A task without a scope, or with a point scope,
+    covers its inputs whole. A task also covers whole each other Record it references, such as a candidate. A value
+    that one task covers stays, and every other value becomes missing.
+
+    IDs, time axes, scopes, and annotations stay as they are. Each Signal of a spec type that has a missing value
+    afterwards gets ``missing`` in its spec, so that the spec type keeps one spec. A spec that already allows missing
+    values keeps its own reason. A written release stores no missing value, so use the edit to keep a small dataset
+    with long Records small, such as a test fixture whose tasks each see a short window.
+
+    Args:
+        dataset: The base dataset.
+        missing: Why the values are missing, such as ``MissingValues(reason=MissingReason.REDACTED,
+            description="Removed from the test fixture.")``.
+
+    Returns:
+        A new :class:`TimeFDataset` with the masked Signals and its schema re-derived.
+
+    Raises:
+        TimeFEditError: If ``dataset`` streams its tasks.
+        TimeFValidationError: If ``missing`` is not a ``MissingValues``.
+    """  # ruff: ignore[docstring-extraneous-exception] - raised by _refuse_task_stream
+    _refuse_task_stream(dataset)
+    if not isinstance(missing, MissingValues):
+        raise TimeFValidationError(
+            f"missing must be a MissingValues, such as MissingValues(reason=MissingReason.REDACTED), not {missing!r}"
+        )
+    covered = _covered_steps(dataset)
+    masks = {
+        signal.id: ~covered[signal.id] if signal.id in covered else np.ones(signal.n_values, dtype=bool)
+        for record in dataset.records
+        for signal in record.walk_signals()
+    }
+    masked_spec_types = {
+        signal.spec.spec_type
+        for record in dataset.records
+        for signal in record.walk_signals()
+        if masks[signal.id].any()
+    }
+    copies: dict[int, Annotation] = {}
+    annotations = _copied(dataset.annotations, copies)
+    records = [_copy_record(record, copies) for record in dataset.records]
+    for record in records:
+        for signal in record.walk_signals():
+            if signal.spec.spec_type in masked_spec_types:
+                _mask_values(signal, masks[signal.id], missing)
+    reachable = _reachability(dataset, records, copies)
+    tasks = _rebuild_tasks(dataset, set(), {record.id: record for record in records}, reachable, copies)
+    return _edited(dataset, records, annotations, tasks, {})
+
+
+def _covered_steps(dataset: TimeFDataset) -> dict[EntityId, np.ndarray]:
+    """Return, for each Signal that a task covers, which of its steps the tasks cover, by Signal ID."""
+    covered: dict[EntityId, np.ndarray] = {}
+    for task in dataset.tasks:
+        inputs = {record.id for record in task.inputs}
+        scope = task.scope
+        for record in dataset._referenced_records(task):
+            for signal in record.walk_signals():
+                steps = covered.setdefault(signal.id, np.zeros(signal.n_values, dtype=bool))
+                if record.id not in inputs or scope is None or scope.is_point:
+                    steps[:] = True
+                elif (step_range := _steps_in_scope(signal, scope)) is not None:
+                    steps[step_range.start : step_range.stop] = True
+    return covered
+
+
+def _steps_in_scope(signal: Signal, scope: Span) -> range | None:
+    """Return the steps of a Signal that a scope selects, or ``None`` if it selects none, as a task view does."""
+    if not signal.is_selected_by(scope):
+        return None
+    if isinstance(scope, TimeSpan) and (signal.is_ordinal or not signal.overlaps_with(scope)):
+        return None
+    steps = signal._slice_range(scope, clip=True)
+    return range(steps.start, steps.stop)
+
+
+def _mask_values(signal: Signal, mask: np.ndarray, missing: MissingValues) -> None:
+    """Make the values of a Signal copy missing where ``mask`` is true, and let its spec allow missing values.
+
+    The copy keeps its ID, so the edit changes it in place instead of building a new Signal.
+    """
+    masked = signal.with_missing_timesteps(mask, missing_reason=missing)
+    # ruff: ignore[unnecessary-dunder-call] (Signal is frozen)
+    object.__setattr__(signal, "spec", masked.spec)
+    if mask.any():
+        # ruff: ignore[unnecessary-dunder-call]
+        object.__setattr__(signal, "_values", masked._values)
+        # ruff: ignore[unnecessary-dunder-call]
+        object.__setattr__(signal, "null_count", masked.null_count)
 
 
 def _refuse_task_stream(dataset: TimeFDataset) -> None:

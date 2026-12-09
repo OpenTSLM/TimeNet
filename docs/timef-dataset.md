@@ -493,3 +493,33 @@ from timenet.dataset.edit import keep_tasks
 with TimeFReader.open(path) as reader:
     small = keep_tasks(reader.read(), [12, 40])
 ```
+
+## Keep only the values that tasks cover
+
+A few tasks can still hold long Records, such as a day of 100 Hz acceleration for a task that
+classifies a 10 s window. `mask_outside_task_scopes()` in `timenet.dataset.edit` returns a new
+dataset in which every value that no task covers is missing:
+
+- A time scope covers the values of the Signals that it selects inside its window. A step scope
+  covers the steps of its Signal.
+- A task without a scope, or with a point scope, covers its inputs whole. So does a task for each
+  other Record that it references, such as a candidate.
+- A value that one task covers stays.
+
+IDs, time axes, scopes, and annotations do not change, so a task sees the same values as before. A
+written release stores no missing value, so the release stays small. You give the reason for the
+missing values:
+
+```python
+from timenet.dataset.edit import mask_outside_task_scopes
+from timenet.types import MissingReason, MissingValues
+
+removed = MissingValues(
+    reason=MissingReason.REDACTED,
+    description="Removed from the test fixture.",
+)
+small = mask_outside_task_scopes(dataset, missing=removed)
+```
+
+Each Signal of a spec type that has a missing value afterwards gets this reason in its spec, so that
+the spec type keeps one spec. A spec that already allows missing values keeps its own reason.

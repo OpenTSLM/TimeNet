@@ -6,9 +6,9 @@ import duckdb
 import numpy as np
 import pytest
 
-from timenet.dataset import Record, RegularAxis, Signal, Source, TimeFDataset
-from timenet.dataset.edit import edit_version, keep_tasks, remove_records, remove_signals
-from timenet.errors import TimeFEditError
+from timenet.dataset import OrdinalAxis, Record, RegularAxis, Signal, Source, TimeFDataset
+from timenet.dataset.edit import edit_version, keep_tasks, mask_outside_task_scopes, remove_records, remove_signals
+from timenet.errors import TimeFEditError, TimeFValidationError
 from timenet.manifest import Manifest
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
@@ -18,6 +18,9 @@ from timenet.types import (
     AnswerTask,
     DatasetMetadata,
     License,
+    MissingReason,
+    MissingValues,
+    StepInterval,
     TemporalLocalizationTask,
     TimeInterval,
     TimePoint,
@@ -634,6 +637,102 @@ def test_keep_tasks_round_trips(tmp_path):
         restored = reader.read()
     assert [task.id for task in restored.tasks] == [last.id]
     assert [record.id for record in restored.records] == [dataset.records[2].id]
+
+
+# ---- mask_outside_task_scopes --------------------------------------------------------------------
+
+_REMOVED = MissingValues(reason=MissingReason.REDACTED, description="Removed from the fixture.")
+
+
+def _present_values(signal):
+    """Return the step of each value that is not missing."""
+    return [step for step, value in enumerate(signal.to_arrow().to_pylist()) if value is not None]
+
+
+def _scoped(dataset, record, *scopes):
+    """Add one answer task per scope on ``record``, and return the dataset."""
+    dataset.add_tasks([AnswerTask(inputs=(record,), prompt="?", targets="x", scope=scope) for scope in scopes])
+    return dataset
+
+
+def test_mask_keeps_only_the_values_that_a_time_scope_covers():
+    dataset = _noted("a")
+    [record] = dataset.records
+    # 16 values at 16 Hz: two windows far apart keep steps 4 to 7 and 12 to 15.
+    _scoped(dataset, record, TimeInterval.seconds(0.25, 0.5), TimeInterval.seconds(0.75, 1.0))
+
+    masked = mask_outside_task_scopes(dataset, missing=_REMOVED)
+
+    [signal] = masked.records[0].signals
+    assert _present_values(signal) == [4, 5, 6, 7, 12, 13, 14, 15]
+    assert signal.id == record.signals[0].id
+    assert signal.spec.missing == _REMOVED
+    assert [task.scope for task in masked.tasks] == [task.scope for task in dataset.tasks]
+    assert masked.tasks[0].inputs[0] is masked.records[0]
+
+
+def test_mask_keeps_only_the_steps_of_a_step_scope():
+    dataset = _noted()
+    steps = Signal.from_values(np.arange(8, dtype=np.float32), spec=_REF_SPEC, name="steps", time_axis=OrdinalAxis())
+    record = dataset.add_record(record=Record(sources=(Source(name="m", signals=(steps,)),)))
+    _scoped(dataset, record, StepInterval(time_series=steps, start=3, stop=6))
+
+    masked = mask_outside_task_scopes(dataset, missing=_REMOVED)
+
+    assert _present_values(masked.records[0].signals[0]) == [3, 4, 5]
+
+
+def test_mask_keeps_the_record_of_a_task_without_a_scope_whole():
+    dataset = _noted("a", "b")
+    a, b = dataset.records
+    _scoped(dataset, a, TimeInterval.seconds(0, 0.25))
+    _scoped(dataset, b, None)
+
+    masked = mask_outside_task_scopes(dataset, missing=_REMOVED)
+
+    assert _present_values(masked.records[0].signals[0]) == [0, 1, 2, 3]
+    assert _present_values(masked.records[1].signals[0]) == list(range(16))
+    # One spec per spec type, so the whole Signal gets the reason too.
+    assert masked.records[1].signals[0].spec.missing == _REMOVED
+
+
+def test_mask_removes_every_value_of_a_signal_that_no_scope_selects():
+    dataset = _noted()
+    first, second = _signal("first", 0), _signal("second", 0)
+    record = dataset.add_record(record=Record(sources=(Source(name="m", signals=(first, second)),)))
+    _scoped(dataset, record, TimeInterval(start_us=0, end_us=250_000, time_series=(first,)))
+
+    masked = mask_outside_task_scopes(dataset, missing=_REMOVED)
+
+    assert [_present_values(signal) for signal in masked.records[0].signals] == [[0, 1, 2, 3], []]
+
+
+def test_mask_removes_every_value_of_a_record_that_no_task_uses():
+    dataset = _noted("a", "b")
+    _scoped(dataset, dataset.records[0], None)
+
+    masked = mask_outside_task_scopes(dataset, missing=_REMOVED)
+
+    assert _present_values(masked.records[1].signals[0]) == []
+
+
+def test_mask_round_trips_with_the_missing_values(tmp_path):
+    dataset = _noted("a")
+    [record] = dataset.records
+    _scoped(dataset, record, TimeInterval.seconds(0.25, 0.5))
+    masked = mask_outside_task_scopes(dataset, missing=_REMOVED)
+    with TimeFWriter(tmp_path, masked) as writer:
+        writer.write()
+
+    with TimeFReader(open_local_version(tmp_path / "test/pair/1.0.0")) as reader:
+        [signal] = reader.read().records[0].signals
+        assert _present_values(signal) == [4, 5, 6, 7]
+        assert signal.spec.missing == _REMOVED
+
+
+def test_mask_needs_missing_values():
+    with pytest.raises(TimeFValidationError, match="MissingValues"):
+        mask_outside_task_scopes(_noted("a"), missing=MissingReason.REDACTED)  # ty: ignore[invalid-argument-type]
 
 
 def test_edit_version_removes_the_signals_first_and_forwards_cascade(tmp_path):
