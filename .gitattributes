@@ -1,3 +1,5 @@
 # A prompt fixture is a release that timenet-build writes. Mark it as generated, so that a pull request
 # collapses its files.
 packages/timenet-connectors/src/timenet_connectors/datasets/**/tests/prompt_fixture/** linguist-generated=true
+# The plots of a prompt snapshot are generated too. Each prompt.md stays expanded for review.
+packages/timenet-connectors/src/timenet_connectors/datasets/**/tests/prompt_snapshots/**/*.svg linguist-generated=true
