@@ -51,7 +51,7 @@ _SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 _PLOT_GLOB = "signal-*.svg"
 _MIN_TICK_GAP = 0.05
 """How close an automatic tick may come to the start or the end of the span, as a share of the span. A closer tick
-goes, so that its label does not overlap the label of the start or the end."""
+is dropped, so that its label does not overlap the label of the start or the end."""
 _CARRIAGE_RETURN_SYMBOL = "\N{SYMBOL FOR CARRIAGE RETURN}"
 """``␍``, which stands for a carriage return in ``prompt.md``.
 
