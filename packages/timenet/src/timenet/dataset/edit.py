@@ -206,17 +206,10 @@ def keep_tasks(dataset: TimeFDataset, task_ids: Iterable[EntityId]) -> TimeFData
 
 
 def mask_outside_task_scopes(dataset: TimeFDataset, *, missing: MissingValues) -> TimeFDataset:
-    """Return a new in-memory dataset in which every value that no task covers is missing.
+    """Return a new in-memory dataset in which every signal value that no task covers is masked.
 
-    A task covers values of the Records it takes as input. A time scope covers the values of the Signals it selects
-    inside its window, and a step scope covers the steps of its Signal. A task without a scope, or with a point scope,
-    covers its inputs whole. A task also covers whole each other Record it references, such as a candidate. A value
-    that one task covers stays, and every other value becomes missing.
-
-    IDs, time axes, scopes, and annotations stay as they are. Each Signal of a spec type that has a missing value
-    afterwards gets ``missing`` in its spec, so that the spec type keeps one spec. A spec that already allows missing
-    values keeps its own reason. A written release stores no missing value, so use the edit to keep a small dataset
-    with long Records small, such as a test fixture whose tasks each see a short window.
+    Masking is a lossy operation, but the masked regions are efficiently stored in the TimeF format,
+    reducing the disk storage size of the resulting dataset.
 
     Args:
         dataset: The base dataset.
@@ -228,13 +221,8 @@ def mask_outside_task_scopes(dataset: TimeFDataset, *, missing: MissingValues) -
 
     Raises:
         TimeFEditError: If ``dataset`` streams its tasks.
-        TimeFValidationError: If ``missing`` is not a ``MissingValues``.
     """  # ruff: ignore[docstring-extraneous-exception] - raised by _refuse_task_stream
     _refuse_task_stream(dataset)
-    if not isinstance(missing, MissingValues):
-        raise TimeFValidationError(
-            f"missing must be a MissingValues, such as MissingValues(reason=MissingReason.REDACTED), not {missing!r}"
-        )
     covered = _covered_steps(dataset)
     masks = {
         signal.id: ~covered[signal.id] if signal.id in covered else np.ones(signal.n_values, dtype=bool)

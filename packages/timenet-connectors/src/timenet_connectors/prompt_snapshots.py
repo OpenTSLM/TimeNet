@@ -47,7 +47,7 @@ FIXTURE_ID_SUFFIX = "-test-fixture"
 FIXTURE_PARENT_ALIAS = ParentAlias("full_release")
 """The parent alias under which the fixture's card declares the connector's release."""
 FIXTURE_MISSING_VALUES = MissingValues(
-    reason=MissingReason.REDACTED, description="Removed from the prompt fixture, because no listed task covers it."
+    reason=MissingReason.REDACTED, description="Removed from the prompt fixture, because no listed task references it."
 )
 """Why the fixture lacks the values that no listed task covers."""
 

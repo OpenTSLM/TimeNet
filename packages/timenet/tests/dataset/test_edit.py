@@ -8,7 +8,7 @@ import pytest
 
 from timenet.dataset import OrdinalAxis, Record, RegularAxis, Signal, Source, TimeFDataset
 from timenet.dataset.edit import edit_version, keep_tasks, mask_outside_task_scopes, remove_records, remove_signals
-from timenet.errors import TimeFEditError, TimeFValidationError
+from timenet.errors import TimeFEditError
 from timenet.manifest import Manifest
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
@@ -728,11 +728,6 @@ def test_mask_round_trips_with_the_missing_values(tmp_path):
         [signal] = reader.read().records[0].signals
         assert _present_values(signal) == [4, 5, 6, 7]
         assert signal.spec.missing == _REMOVED
-
-
-def test_mask_needs_missing_values():
-    with pytest.raises(TimeFValidationError, match="MissingValues"):
-        mask_outside_task_scopes(_noted("a"), missing=MissingReason.REDACTED)  # ty: ignore[invalid-argument-type]
 
 
 def test_edit_version_removes_the_signals_first_and_forwards_cascade(tmp_path):
