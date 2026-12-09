@@ -3660,7 +3660,7 @@ dependencies = [
     { name = "numpy", version = "2.5.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pyarrow" },
     { name = "scikit-learn" },
-    { name = "timenet", extra = ["build"] },
+    { name = "timenet", extra = ["build", "plot"] },
     { name = "typer" },
 ]
 
@@ -3672,7 +3672,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.1" },
     { name = "pyarrow", specifier = ">=21" },
     { name = "scikit-learn", specifier = "==1.9.1" },
-    { name = "timenet", extras = ["build"], editable = "packages/timenet" },
+    { name = "timenet", extras = ["build", "plot"], editable = "packages/timenet" },
     { name = "typer", specifier = ">=0.12" },
 ]
 

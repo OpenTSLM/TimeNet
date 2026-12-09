@@ -257,6 +257,37 @@ To test and type check these connectors, run `timenet-build check <DATASETS_DIR>
 your package. Set `DATASETS_DIR` to the directory of its datasets package. See
 [`timenet-build check`](cli/build.md#check-command).
 
+## Prompt snapshots
+
+Prompt snapshots show how TimeNet renders a few representative tasks of your dataset into prompts. A
+reviewer sees them in the pull request: `prompt.md` with the rendered text, and a plot of each
+Signal. They are also used as tests: A test fails when the rendered text, the order of the parts, or
+a Signal's span or length changes. See [Snapshot a renderer](prompts.md#snapshot-a-renderer) for
+what a snapshot holds.
+
+The tests do not run your connector. They render a selection of tasks that a full build froze into a
+small fixture. To add snapshots:
+
+1. Build the version in your card: `timenet-build build <org>/<name>`.
+2. Pick a few task IDs, for example one or two per task type or task family. List them in
+   `tests/prompt_snapshots.yaml`:
+
+   ```yaml
+   task_ids: [12, 40, 1033]
+   ```
+
+3. Run `timenet-build prompt-snapshots <connector folder> --refresh-fixture`. It writes
+   `tests/prompt_fixture/` and `tests/prompt_snapshots/`.
+4. Check the generated `prompt.md` files and commit both folders.
+
+A test in `timenet-connectors` checks every connector that has this file. The fixture must come from
+the current card's `dataset_version`, so a new version fails until you build it and run the command
+with `--refresh-fixture` again. Similarly, a change to `task_ids` needs `--refresh-fixture`.
+
+After a change to a renderer, run the command without `--refresh-fixture`, or
+`pytest --update-prompt-snapshots`. Both render the snapshots again from the fixture, without a
+build.
+
 ## Dependencies and credentials
 
 A connector declares the libraries its source needs in a `requirements.txt` beside its

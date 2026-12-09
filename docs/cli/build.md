@@ -131,6 +131,24 @@ only the built-in datasets directory.
 | `1` | A check failed, or uv is missing. The command lists each failed connector and tool. |
 | `2` | A `DATASETS_DIR` does not exist, or `check` found no connector with a `tests` directory. |
 
+## Prompt snapshots command
+
+```bash
+timenet-build prompt-snapshots CONNECTOR_DIR [--refresh-fixture] [--local-registry PATH]
+```
+
+`prompt-snapshots` renders each task that a connector lists in `tests/prompt_snapshots.yaml` with
+each snapshot renderer into `tests/prompt_snapshots/<renderer>/<task id>/`. It reads the tasks from
+the fixture in `tests/prompt_fixture/` and fails when the fixture comes from an outdated
+`dataset_version` relative to the card's, or holds other tasks than the listed ones.
+
+With `--refresh-fixture`, it first reads the full build of the card's `dataset_version` from the
+local registry, keeps the listed tasks and the Records they reference, and writes them as a
+self-contained fixture to `tests/prompt_fixture/`. This reads the whole build, so it takes longer
+for a large dataset. It exits with code `2` when the local registry holds no build of that version.
+
+See also [Prompt snapshots](../connectors.md#prompt-snapshots).
+
 ## Inspect a local build
 
 Build into a local registry of your own, and pass the same registry to the consumer:

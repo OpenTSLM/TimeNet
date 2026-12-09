@@ -88,6 +88,7 @@ nav = [
     { "timenet_connectors.bases" = "api/timenet_connectors.bases.md" },
     { "timenet_connectors.discovery" = "api/timenet_connectors.discovery.md" },
     { "timenet_connectors.download" = "api/timenet_connectors.download.md" },
+    { "timenet_connectors.prompt_snapshots" = "api/timenet_connectors.prompt_snapshots.md" },
     { "timenet_connectors.sources" = "api/timenet_connectors.sources.md" },
     { "timenet_connectors.splitting" = "api/timenet_connectors.splitting.md" },
     { "timenet_connectors.time_axes" = "api/timenet_connectors.time_axes.md" },
