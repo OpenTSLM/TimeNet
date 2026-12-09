@@ -164,12 +164,13 @@ def _member(enum: type[_E], name: str, value: _E | str) -> _E:
 
 
 _MARKER_REPLIES = {OptionReplyFormat.MARKER, OptionReplyFormat.MARKER_AND_NAME}
-# roman.toRoman writes 1 to 4999.
+_LARGEST_ROMAN_NUMBER = 4999
+"""The largest number that ``roman.toRoman`` converts. The library checks it inline and exports no constant."""
 _MARKER_LIMITS = {
     OptionMarker.UPPER_LETTERS: len(string.ascii_uppercase),
     OptionMarker.LOWER_LETTERS: len(string.ascii_lowercase),
-    OptionMarker.UPPER_ROMAN: 4999,
-    OptionMarker.LOWER_ROMAN: 4999,
+    OptionMarker.UPPER_ROMAN: _LARGEST_ROMAN_NUMBER,
+    OptionMarker.LOWER_ROMAN: _LARGEST_ROMAN_NUMBER,
 }
 
 
