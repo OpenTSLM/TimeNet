@@ -106,3 +106,27 @@ def test_a_fixture_from_an_older_version_names_the_refresh_flag(tmp_path: Path, 
 
     with pytest.raises(TimeFValidationError, match=r"card is at 1\.0\.1.*--refresh-prompt-fixture"):
         assert_connector_prompt_snapshots(directory, [1], snapshot, refresh_from=None)
+
+
+_REGISTRY_TEST = """
+from pathlib import Path
+
+
+def test_registry(prompt_fixture_registry, expected_registry):
+    assert prompt_fixture_registry == expected_registry
+"""
+
+
+@pytest.mark.parametrize("refresh", [True, False])
+def test_the_refresh_flag_gives_the_local_registry(pytester: pytest.Pytester, monkeypatch, refresh: bool):
+    monkeypatch.setenv("TIMENET_LOCAL_REGISTRY", str(pytester.path / "registry"))
+    expected = repr(pytester.path / "registry") if refresh else "None"
+    pytester.makeconftest(
+        f"import pytest\nfrom pathlib import PosixPath, WindowsPath\n\n@pytest.fixture\ndef expected_registry():\n"
+        f"    return {expected}\n"
+    )
+    pytester.makepyfile(test_registry=_REGISTRY_TEST)
+
+    result = pytester.runpytest(*(["--refresh-prompt-fixture"] if refresh else []))
+
+    result.assert_outcomes(passed=1)

@@ -266,45 +266,33 @@ a Signal's span or length changes. See [Snapshot a renderer](prompts.md#snapshot
 what a snapshot holds.
 
 The tests do not run your connector. They render a selection of tasks that a full build froze into a
-small fixture. To add snapshots:
+small fixture. The tests need `timenet[snapshots]`, which adds matplotlib and syrupy. To add
+snapshots:
 
 1. Build the version in your card: `timenet-build build <org>/<name>`.
 2. Pick a few task IDs, for example one or two per task type or task family. Add
-   `tests/test_prompt_snapshots.py` to your connector, and list the IDs in it:
+   `tests/test_prompt_snapshots.py` to your connector, and pass the IDs to the
+   `check_prompt_snapshots` fixture:
 
    ```python
-   from pathlib import Path
-
-   from syrupy.assertion import SnapshotAssertion
-
-   from timenet_connectors.prompt_snapshots import (
-       assert_connector_prompt_snapshots,
-   )
-
-
-   def test_prompt_snapshots(
-       snapshot: SnapshotAssertion, prompt_fixture_registry: Path | None
-   ):
-       assert_connector_prompt_snapshots(
-           Path(__file__).parents[1],
-           [12, 40, 1033],
-           snapshot,
-           refresh_from=prompt_fixture_registry,
-       )
+   def test_prompt_snapshots(check_prompt_snapshots):
+       check_prompt_snapshots([12, 40, 1033])
    ```
 
-3. Run `pytest <connector folder>/tests --refresh-prompt-fixture --snapshot-update`. The test reads
-   the listed tasks from the build in your local registry (`TIMENET_LOCAL_REGISTRY`, else
-   `~/.timenet/registry`) and writes them to `tests/prompt_fixture/`. syrupy then writes the
-   snapshots to `tests/__snapshots__/test_prompt_snapshots/`.
+3. Run `pytest <connector folder>/tests/test_prompt_snapshots.py --refresh-prompt-fixture
+   --snapshot-update`. The test reads the listed tasks from the build in your local registry
+   (`TIMENET_LOCAL_REGISTRY`, else `~/.timenet/registry`) and writes them to `tests/prompt_fixture/`.
+   syrupy then writes the snapshots to `tests/__snapshots__/test_prompt_snapshots/`.
 4. Check the generated Markdown files and commit both folders.
 
-`timenet-build check` runs the test with the other tests of your connector. The fixture must come
-from the current card's `dataset_version`, so a new version fails until you build it and run step 3
-again. A change to the listed IDs also needs step 3.
+`timenet-connectors` installs a pytest plugin that adds the fixture and the flag, so they also work in
+a connector package outside the TimeNet repository. `timenet-build check` runs the test with the other
+tests of your connector. The fixture must come from the current card's `dataset_version`, so a new
+version fails until you build it and run step 3 again. A change to the listed IDs also needs step 3.
 
-After a change to a renderer, run `pytest <connector folder>/tests --snapshot-update`. It renders
-the snapshots again from the fixture, without a build.
+After a change to a renderer, run
+`pytest <connector folder>/tests/test_prompt_snapshots.py --snapshot-update`. It renders the
+snapshots again from the fixture, without a build.
 
 ## Dependencies and credentials
 

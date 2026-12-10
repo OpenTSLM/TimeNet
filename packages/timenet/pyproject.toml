@@ -86,6 +86,10 @@ all = [
 [project.scripts]
 timenet = "timenet.cli:main"
 
+[project.entry-points.pytest11]
+# Keeps stored prompt snapshots when a test fails under --snapshot-update. It does nothing without syrupy.
+timenet = "timenet.testing.pytest_plugin"
+
 [tool.uv.sources]
 # uv-only (never in published metadata): pin this repo's own dev/CI torch to the small CPU build.
 torch = { index = "pytorch-cpu" }

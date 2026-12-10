@@ -13,7 +13,7 @@ Record 1:
 ```
 
 <!-- signal: x, 0-600 s, 30000 values -->
-![x](<test_renderer_snapshot[verbose-answer][signal-1-x].svg>)
+![x](test_renderer_snapshot%5Bverbose-answer%5D%5Bsignal-1-x%5D.svg)
 
 ```text
 What is the subject doing?

@@ -7,7 +7,7 @@ The basic renderer on an answer task: the task's prompt as the question, and a r
 ## Input
 
 <!-- signal: x, 0-600 s, 30000 values -->
-![x](<test_renderer_snapshot[basic-answer][signal-1-x].svg>)
+![x](test_renderer_snapshot%5Bbasic-answer%5D%5Bsignal-1-x%5D.svg)
 
 ```text
 What is the subject doing?

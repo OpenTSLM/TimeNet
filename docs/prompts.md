@@ -288,11 +288,17 @@ def test_short_renderer(task, snapshot):
     assert_prompt_snapshot(task, Short(), snapshot)
 ```
 
-syrupy stores the Markdown and each plot as a file of its own in the `__snapshots__` folder next to
-the test file, and the Markdown links each plot by its file name there. The test fails with a diff
-when the rendered text, the order of the parts, or a Signal's span or length changed. It also fails
-when an SVG differs from the stored file. A new matplotlib version can change the SVG files, so
-update the snapshots after an upgrade. Run `pytest --snapshot-update` to write the snapshots again
-and to remove the ones that no test checks.
+syrupy stores the Markdown and each plot as a file of its own in `__snapshots__/<test file>/` next to
+the test file, and the Markdown links each plot by its file name there. The test fails when the
+rendered text, the order of the parts, or a Signal's span or length changed, or when an SVG differs
+from the stored file. It compares the Markdown and every plot first, and then names each difference,
+with a diff of the Markdown. A new matplotlib version can change the SVG files, so update the
+snapshots after an upgrade.
+
+Run `pytest --snapshot-update` to store the snapshots again. It also removes the stored snapshots
+that a test no longer checks, such as the plot of a Signal that the task lost. It keeps every stored
+snapshot in a run in which a test fails, so a test that fails before its check loses nothing. It
+does not remove the files of a test or a parametrized case that no longer exists: delete those
+yourself.
 
 When one test checks several tasks, give each snapshot a `name`, such as `name="short-12"`.

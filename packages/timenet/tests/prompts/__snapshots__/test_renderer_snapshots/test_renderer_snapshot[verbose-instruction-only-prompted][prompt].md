@@ -17,21 +17,21 @@ Record 1:
 ```
 
 <!-- signal: x, 10-20 s, 1000 values -->
-![x](<test_renderer_snapshot[verbose-instruction-only-prompted][signal-1-x].svg>)
+![x](test_renderer_snapshot%5Bverbose-instruction-only-prompted%5D%5Bsignal-1-x%5D.svg)
 
 ```text
     Channel y: Wrist acceleration, unit g, 100 Hz, 10-20 s.
 ```
 
 <!-- signal: y, 10-20 s, 1000 values -->
-![y](<test_renderer_snapshot[verbose-instruction-only-prompted][signal-2-y].svg>)
+![y](test_renderer_snapshot%5Bverbose-instruction-only-prompted%5D%5Bsignal-2-y%5D.svg)
 
 ```text
     Channel z: Wrist acceleration, unit g, 100 Hz, 10-20 s.
 ```
 
 <!-- signal: z, 10-20 s, 1000 values -->
-![z](<test_renderer_snapshot[verbose-instruction-only-prompted][signal-3-z].svg>)
+![z](test_renderer_snapshot%5Bverbose-instruction-only-prompted%5D%5Bsignal-3-z%5D.svg)
 
 ```text
 Context:

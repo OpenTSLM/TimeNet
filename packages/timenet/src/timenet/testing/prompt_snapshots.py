@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 from types import MappingProxyType
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 import warnings
 
 import numpy as np
@@ -34,7 +35,7 @@ if TYPE_CHECKING:
 
 
 SNAPSHOT_RENDERERS: Mapping[str, PromptRenderer] = MappingProxyType({"verbose": VerbosePromptRenderer()})
-"""The renderers used for prompt snapshots of connectors, by the name of their snapshot folder.
+"""The renderers used for prompt snapshots of connectors, by the name that starts the name of each snapshot.
 
 Only the verbose renderer, because it writes everything a task holds, so a snapshot shows what could leak into a
 prompt.
@@ -46,8 +47,11 @@ MAX_PLOT_POINTS = 2000
 _PLOT_BUCKETS = 1000
 _SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 _PLOT_GLOB = "signal-*.svg"
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+"""A terminal color code, which syrupy writes into a diff even when the output is no terminal."""
+_UPDATE_HINT = "Run pytest with --snapshot-update to store the new snapshots."
 _CARRIAGE_RETURN_SYMBOL = "\N{SYMBOL FOR CARRIAGE RETURN}"
-"""``␍``, which stands for a carriage return in ``prompt.md``.
+"""``␍``, which stands for a carriage return in the Markdown of a snapshot.
 
 A raw carriage return is invisible on GitHub and in most editors, and git or an editor can change line endings, so a
 committed snapshot could differ on another machine. The symbol shows the reviewer the carriage return, and keeps the
@@ -96,8 +100,9 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
 ) -> None:
     """Compare the snapshot of the task with the one that syrupy stores, or store it under ``--snapshot-update``.
 
-    syrupy stores the Markdown and each SVG plot as a file of its own in the ``__snapshots__`` folder next to the
-    test file, and the Markdown links each plot by its file name there. A plot is compared byte for byte.
+    syrupy stores the Markdown and each SVG plot as a file of its own in ``__snapshots__/<test file>/`` next to the
+    test file, and the Markdown links each plot by its file name there. A plot is compared byte for byte. The check
+    compares the Markdown and every plot before it fails, so the message names each difference.
 
     Args:
         task: A classification task or an answer task in a dataset.
@@ -109,25 +114,39 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
 
     Raises:
         AssertionError: If the Markdown or a plot differs from the stored one, or is not stored yet. The message
-            shows the difference.
+            shows the difference in the Markdown and names each plot.
         ImportError: If syrupy is not installed.
     """  # ruff: ignore[docstring-extraneous-exception] - raised by _snapshot_extensions
     markdown_extension, svg_extension = _snapshot_extensions()
+    markdown_snapshot = snapshot.use_extension(markdown_extension)
+    svg_snapshot = snapshot.use_extension(svg_extension)
 
-    def plot_file_name(plot: str) -> str:
-        location = svg_extension.get_location(
-            test_location=snapshot.test_location, index=_plot_snapshot_name(name, plot)
-        )
-        return Path(location).name
+    def stored_file(extension: type["SingleFileSnapshotExtension"], snapshot_name: str) -> Path:
+        return Path(extension.get_location(test_location=snapshot.test_location, index=snapshot_name))
 
-    rendered = _snapshot(task, renderer, dataset, description, plot_file_name=plot_file_name)
-    expected = snapshot(name=name or "prompt", extension_class=markdown_extension)
-    if rendered.markdown != expected:
-        raise AssertionError("\n".join(expected.get_assert_diff()))
+    rendered = _snapshot(
+        task,
+        renderer,
+        dataset,
+        description,
+        plot_file_name=lambda plot: stored_file(svg_extension, _plot_snapshot_name(name, plot)).name,
+    )
+    problems = []
+    markdown_name = name or "prompt"
+    if rendered.markdown != markdown_snapshot(name=markdown_name):
+        path = stored_file(markdown_extension, markdown_name)
+        if path.is_file():
+            diff = _ANSI_ESCAPE.sub("", "\n".join(markdown_snapshot.get_assert_diff()))
+            problems.append(f"{path.name} differs from the stored Markdown:\n{diff}")
+        else:
+            problems.append(f"{path.name} is not stored yet")
     for plot, signal in rendered.plots.items():
-        expected = snapshot(name=_plot_snapshot_name(name, plot), extension_class=svg_extension)
-        if _svg_of(signal) != expected:
-            raise AssertionError(f"the plot {plot_file_name(plot)} differs from the stored one")
+        plot_name = _plot_snapshot_name(name, plot)
+        if _svg_of(signal) != svg_snapshot(name=plot_name):
+            path = stored_file(svg_extension, plot_name)
+            problems.append(f"{path.name} {'differs from the stored plot' if path.is_file() else 'is not stored yet'}")
+    if problems:
+        raise AssertionError("\n".join([*problems, _UPDATE_HINT]))
 
 
 def _plot_snapshot_name(name: str | None, plot: str) -> str:
@@ -160,7 +179,7 @@ class _Snapshot:
     """A rendered snapshot, before it is written or compared."""
 
     markdown: str
-    """The content of ``prompt.md``."""
+    """The Markdown of the snapshot."""
     plots: Mapping[str, Signal]
     """The Signal to plot for each plot name, such as ``signal-1-x``."""
 
@@ -209,8 +228,8 @@ def _part_lines(
         name = signal.name if _SAFE_NAME.fullmatch(signal.name) else None
         plot = f"signal-{number}-{name}" if name else f"signal-{number}"
         plots[plot] = signal
-        # The angle brackets let the link hold the square brackets of a syrupy file name.
-        lines.append(f"![{signal.name}](<{plot_file_name(plot)}>)")
+        # A syrupy file name holds square brackets, and a test ID can hold a "#", so the link encodes them.
+        lines.append(f"![{signal.name}]({quote(plot_file_name(plot))})")
     else:
         lines.append(f"*Not plotted: dtype {signal.spec.dtype}, value shape {signal.spec.value_shape}.*")
     if part.caption:

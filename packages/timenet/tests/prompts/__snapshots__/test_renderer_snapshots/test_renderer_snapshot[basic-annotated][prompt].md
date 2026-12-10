@@ -7,7 +7,7 @@ The basic renderer with every kind of annotation: a Signal's annotations go into
 ## Input
 
 <!-- signal: x, 10-20 s, 1000 values -->
-![x](<test_renderer_snapshot[basic-annotated][signal-1-x].svg>)
+![x](test_renderer_snapshot%5Bbasic-annotated%5D%5Bsignal-1-x%5D.svg)
 
 ```text
 spike: big

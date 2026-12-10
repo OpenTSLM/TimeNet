@@ -12,7 +12,7 @@ Record 1:
 ```
 
 <!-- signal: a, 0.5-0.75 s, 4 values -->
-![a](<test_prompt_snapshots[verbose-5-signal-1-a].svg>)
+![a](test_prompt_snapshots%5Bverbose-5-signal-1-a%5D.svg)
 
 ```text
 Question: Which label matches the input?

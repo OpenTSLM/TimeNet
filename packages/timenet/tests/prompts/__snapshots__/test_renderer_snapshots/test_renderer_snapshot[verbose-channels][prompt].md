@@ -13,7 +13,7 @@ Record 1:
 ```
 
 <!-- signal: minutes, 0-180 s, 3 values -->
-![minutes](<test_renderer_snapshot[verbose-channels][signal-1-minutes].svg>)
+![minutes](test_renderer_snapshot%5Bverbose-channels%5D%5Bsignal-1-minutes%5D.svg)
 
 ```text
     Channel stage: Sleep stage, categories awake/deep.
@@ -27,7 +27,7 @@ Record 1:
 ```
 
 <!-- signal: steps, 3 steps, 3 values -->
-![steps](<test_renderer_snapshot[verbose-channels][signal-3-steps].svg>)
+![steps](test_renderer_snapshot%5Bverbose-channels%5D%5Bsignal-3-steps%5D.svg)
 
 ```text
 Question: Which label matches the input?

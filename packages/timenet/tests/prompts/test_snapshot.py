@@ -1,6 +1,7 @@
 from pathlib import Path
 import re
 from typing import Any
+from urllib.parse import unquote
 
 from _prompt_capture import Capture
 import matplotlib
@@ -148,7 +149,7 @@ def test_a_name_that_is_no_safe_file_name_gets_a_numbered_file(capture: Capture,
 
     write_prompt_snapshot(task, BasicPromptRenderer(), tmp_path)
 
-    assert "![lead II/aVR](<signal-1.svg>)" in (tmp_path / "prompt.md").read_text()
+    assert "![lead II/aVR](signal-1.svg)" in (tmp_path / "prompt.md").read_text()
 
 
 def test_the_users_matplotlib_settings_do_not_change_the_plots(capture: Capture, tmp_path: Path):
@@ -161,7 +162,57 @@ def test_the_users_matplotlib_settings_do_not_change_the_plots(capture: Capture,
 
 def test_each_plot_that_a_stored_snapshot_links_is_stored_next_to_it():
     folder = Path(__file__).parent / "__snapshots__" / "test_renderer_snapshots"
-    links = [link for markdown in folder.glob("*.md") for link in re.findall(r"\]\(<([^>]+)>\)", markdown.read_text())]
+    links = [
+        unquote(link)
+        for markdown in folder.glob("*.md")
+        for link in re.findall(r"\]\(([^)]+\.svg)\)", markdown.read_text())
+    ]
 
     assert links
     assert [link for link in links if not (folder / link).is_file()] == []
+
+
+_SNAPSHOT_TEST = """
+import os
+
+from timenet.prompts import BasicPromptRenderer
+from timenet.testing import assert_prompt_snapshot, make_dataset
+
+
+def test_task(snapshot):
+    if os.environ.get("FAIL_BEFORE_THE_CHECK"):
+        raise RuntimeError("the fixture is out of date")
+    assert_prompt_snapshot(make_dataset().tasks[0], BasicPromptRenderer(), snapshot)
+"""
+
+
+def _stored_snapshots(pytester: pytest.Pytester) -> dict[str, Path]:
+    return {path.suffix: path for path in pytester.path.glob("__snapshots__/test_task/*")}
+
+
+def test_a_failed_check_shows_the_markdown_diff_and_names_each_changed_plot(pytester: pytest.Pytester):
+    pytester.makepyfile(test_task=_SNAPSHOT_TEST)
+    pytester.runpytest("--snapshot-update").assert_outcomes(passed=1)
+    stored = _stored_snapshots(pytester)
+    stored[".md"].write_text(stored[".md"].read_text().replace("## Target", "## Target (edited)"))
+    stored[".svg"].write_text(stored[".svg"].read_text().replace("</svg>", "<!-- changed --></svg>"))
+
+    result = pytester.runpytest()
+
+    result.assert_outcomes(failed=1)
+    output = result.stdout.str()
+    assert "test_task[prompt].md differs from the stored Markdown" in output
+    assert "## Target (edited)" in output
+    assert f"{stored['.svg'].name} differs from the stored plot" in output
+    assert "--snapshot-update" in output
+
+
+def test_a_test_that_fails_under_snapshot_update_keeps_its_stored_snapshots(pytester: pytest.Pytester, monkeypatch):
+    pytester.makepyfile(test_task=_SNAPSHOT_TEST)
+    pytester.runpytest("--snapshot-update").assert_outcomes(passed=1)
+    stored = _stored_snapshots(pytester)
+    monkeypatch.setenv("FAIL_BEFORE_THE_CHECK", "1")
+
+    pytester.runpytest("--snapshot-update").assert_outcomes(failed=1)
+
+    assert all(path.is_file() for path in stored.values())

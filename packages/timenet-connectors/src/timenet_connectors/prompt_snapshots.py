@@ -1,7 +1,7 @@
 """Prompt snapshots of connectors: hand-picked tasks, frozen from a full build, and their rendered prompts.
 
 A connector opts in with a test in ``tests/test_prompt_snapshots.py`` that lists the IDs of a few representative
-tasks and calls :func:`assert_connector_prompt_snapshots`. With ``pytest --refresh-prompt-fixture``, the test reads
+tasks and passes them to the ``check_prompt_snapshots`` fixture of :mod:`timenet_connectors.pytest_plugin`. With ``pytest --refresh-prompt-fixture``, the test reads
 those tasks from the connector's full build in the local registry and writes them as a small, self-contained release
 to ``tests/prompt_fixture/``. Every run checks that the fixture is current, and compares the prompts that each
 renderer in :data:`~timenet.testing.SNAPSHOT_RENDERERS` renders with the snapshots that syrupy stores in
@@ -46,7 +46,8 @@ def assert_connector_prompt_snapshots(
     """Check the prompt fixture of a connector, and the snapshot of each listed task with each snapshot renderer.
 
     The fixture must come from the card's version and hold exactly the listed tasks. Each snapshot is named
-    ``<renderer>-<task id>``, such as ``verbose-12``.
+    ``<renderer>-<task id>``, such as ``verbose-12``. The check compares every snapshot before it fails, so the
+    message names each difference. In a test, the ``check_prompt_snapshots`` fixture calls this function.
 
     Args:
         connector_dir: The connector folder, which holds ``dataset.yaml`` and ``tests/``.
@@ -59,8 +60,8 @@ def assert_connector_prompt_snapshots(
     Raises:
         TimeFValidationError: If ``task_ids`` is empty or repeats an ID, if ``refresh_from`` holds no build of the
             card's version, or if the fixture is missing, comes from another version, or holds other tasks.
-        AssertionError: If a snapshot differs from the stored one.
-    """  # ruff: ignore[docstring-extraneous-exception] - raised by the helpers and assert_prompt_snapshot
+        AssertionError: If a snapshot differs from the stored one, or is not stored yet.
+    """
     if not task_ids or len(set(task_ids)) != len(task_ids):
         raise TimeFValidationError(f"the prompt snapshot task IDs must be distinct and not empty, got {list(task_ids)}")
     card = DatasetMetadata.from_yaml(connector_dir / "dataset.yaml")
@@ -71,11 +72,17 @@ def assert_connector_prompt_snapshots(
         _check_fixture(reader, card, task_ids, connector_dir)
         dataset_label = f"{reader.metadata.dataset_id}@{reader.metadata.dataset_version}"
         tasks = reader.get_many(Task, list(task_ids), load=LoadPlan.ALL_EAGER)
+        failures = []
         for renderer_name, renderer in SNAPSHOT_RENDERERS.items():
             for task_id, task in zip(task_ids, tasks, strict=True):
-                assert_prompt_snapshot(
-                    task, renderer, snapshot, name=f"{renderer_name}-{task_id}", dataset=dataset_label
-                )
+                try:
+                    assert_prompt_snapshot(
+                        task, renderer, snapshot, name=f"{renderer_name}-{task_id}", dataset=dataset_label
+                    )
+                except AssertionError as failure:
+                    failures.append(str(failure))
+    if failures:
+        raise AssertionError("\n\n".join(failures))
 
 
 def _refresh_fixture(card: DatasetMetadata, task_ids: Sequence[int], registry: Path, fixture_dir: Path) -> None:
@@ -136,7 +143,7 @@ def _staging_folder(tests_dir: Path) -> Generator[Path]:
 
 def _refresh_hint(connector_dir: Path) -> str:
     """Return the instruction to freeze the fixture again, for an error message."""
-    return f"run `pytest {connector_dir / 'tests'} {REFRESH_FLAG} --snapshot-update`"
+    return f"run `pytest {connector_dir / 'tests' / 'test_prompt_snapshots.py'} {REFRESH_FLAG} --snapshot-update`"
 
 
 def _only_release_dir(folder: Path, connector_dir: Path) -> Path:

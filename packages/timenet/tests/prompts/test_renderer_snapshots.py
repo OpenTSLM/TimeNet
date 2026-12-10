@@ -8,6 +8,7 @@ from collections.abc import Callable
 import dataclasses
 from dataclasses import dataclass
 from fractions import Fraction
+from pathlib import Path
 
 from _prompt_capture import ACCELERATION, Capture
 import numpy as np
@@ -139,7 +140,7 @@ class SnapshotCase:
     make_task: Callable[[Capture], Task]
     """Builds the task in the capture's dataset."""
     description: str
-    """What the case shows, for a reviewer of the snapshot. It goes below the title of ``prompt.md``."""
+    """What the case shows, for a reviewer of the snapshot. It goes below the title of the Markdown."""
 
 
 SNAPSHOT_CASES: dict[str, SnapshotCase] = {
@@ -261,3 +262,11 @@ def test_renderer_snapshot(capture: Capture, case: str, snapshot: SnapshotAssert
     assert_prompt_snapshot(
         snapshot_case.make_task(capture), snapshot_case.renderer, snapshot, description=snapshot_case.description
     )
+
+
+def test_the_stored_snapshots_are_those_of_the_cases():
+    folder = Path(__file__).parent / "__snapshots__" / "test_renderer_snapshots"
+
+    stored_cases = {path.name.removeprefix("test_renderer_snapshot[").split("]")[0] for path in folder.iterdir()}
+
+    assert stored_cases == set(SNAPSHOT_CASES)

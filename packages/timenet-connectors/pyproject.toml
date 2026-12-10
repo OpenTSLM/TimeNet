@@ -42,6 +42,10 @@ Issues = "https://github.com/OpenTSLM/TimeNet/issues"
 [project.scripts]
 timenet-build = "timenet_connectors.builder.cli:main"
 
+[project.entry-points.pytest11]
+# --refresh-prompt-fixture and the check_prompt_snapshots fixture, for the prompt snapshots of connectors.
+timenet_connectors = "timenet_connectors.pytest_plugin"
+
 [project.entry-points."timenet.builders"]
 connectors = "timenet_connectors.builder.backend:ConnectorBuilder"
 

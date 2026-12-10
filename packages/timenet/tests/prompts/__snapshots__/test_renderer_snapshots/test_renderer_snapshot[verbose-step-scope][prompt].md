@@ -14,7 +14,7 @@ Record 1:
 ```
 
 <!-- signal: steps, 2 steps, 2 values -->
-![steps](<test_renderer_snapshot[verbose-step-scope][signal-1-steps].svg>)
+![steps](test_renderer_snapshot%5Bverbose-step-scope%5D%5Bsignal-1-steps%5D.svg)
 
 ```text
 Question: Which label matches the input?
