@@ -1,7 +1,7 @@
 """Prompt snapshots of connectors: hand-picked tasks, frozen from a full build, and their rendered prompts.
 
-A connector opts in with a test in ``tests/test_prompt_snapshots.py``. It lists a few representative tasks, each
-with a description, and passes them to the ``check_prompt_snapshots`` fixture of
+A connector opts in with a test in its ``tests/`` folder. The test lists a few representative tasks, each with a
+description, and passes them to the ``check_prompt_snapshots`` fixture of
 :mod:`timenet_connectors.pytest_plugin`, which calls :func:`assert_connector_prompt_snapshots`.
 
 With ``--refresh-prompt-fixture``, the test reads those tasks from a full local build, imports them into a small,
@@ -38,8 +38,6 @@ FIXTURE_DIR = "prompt_fixture"
 """The folder in a connector's ``tests/`` folder that holds the frozen tasks, as a TimeF release."""
 SNAPSHOTS_DIR = "prompt_snapshots"
 """The folder in a connector's ``tests/`` folder that holds a snapshot per renderer and task."""
-TEST_FILE = "test_prompt_snapshots.py"
-"""The file in a connector's ``tests/`` folder that lists the tasks to snapshot."""
 REFRESH_FLAG = "--refresh-prompt-fixture"
 """The pytest flag that freezes the listed tasks from a full build again."""
 FIXTURE_ID_SUFFIX = "-test-fixture"
@@ -254,7 +252,7 @@ def _fixture_card(snapshots: _ConnectorSnapshots) -> DatasetMetadata:
         update={
             "dataset_id": snapshots.fixture_dataset_id,
             "name": f"{card.name} (test fixture)",
-            "description": f"The tasks of {snapshots.release} that {TEST_FILE} lists, for the prompt snapshot tests.",
+            "description": f"The tasks of {snapshots.release} that its prompt snapshot test lists.",
             "parents": {FIXTURE_PARENT_ALIAS: snapshots.release},
         }
     )
@@ -329,7 +327,7 @@ def _write_snapshots(snapshots: _ConnectorSnapshots, release_dir: Path, target: 
 
 def _refresh_hint(snapshots: _ConnectorSnapshots) -> str:
     """Return the instruction to freeze the fixture again, for an error message."""
-    return f"run `pytest {snapshots.tests_dir / TEST_FILE} {REFRESH_FLAG}`"
+    return f"run the prompt snapshot test of {snapshots.connector_dir} with {REFRESH_FLAG}"
 
 
 def _only_release_dir(folder: Path, snapshots: _ConnectorSnapshots) -> Path:
