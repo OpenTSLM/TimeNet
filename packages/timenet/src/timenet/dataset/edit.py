@@ -216,16 +216,6 @@ def mask_outside_task_scopes(dataset: TimeFDataset, *, missing: MissingValues) -
     Masking is a lossy operation, but the masked regions are efficiently stored in the TimeF format,
     reducing the disk storage size of the resulting dataset.
 
-    A task covers the values that its scope and its span targets select in its inputs, and its inputs whole if it
-    has no scope or a point. It covers whole every other Record it references, such as a Record or Signal target or
-    a candidate, and a correspondence task without candidates covers the whole dataset. Each task sees the same
-    values as before, and IDs, time axes, scopes, and annotations stay. An irregular Signal loses its uncovered
-    values except its first and its last, which stay as missing values, so that it keeps its window.
-
-    Every Signal of a spec type that gets a missing value gets ``missing`` in its spec, but a spec that already
-    allows missing values keeps its own reason. Mask after your last import from a parent: a later import reuses the
-    masked copies.
-
     Args:
         dataset: The base dataset.
         missing: Why the values are missing, such as ``MissingValues(reason=MissingReason.REDACTED,
@@ -267,7 +257,7 @@ def _covered_steps(dataset: TimeFDataset) -> dict[EntityId, np.ndarray]:
 
     The scope and the span targets of a task cover its inputs, and a task without a scope covers them whole. A task
     covers whole each other Record and Signal that it references: its Record and Signal targets, and its candidates.
-    A correspondence task without candidates has the whole dataset as its candidates.
+    Note: A correspondence task without candidates has the whole dataset as its candidates.
 
     Returns:
         One boolean per step of each covered Signal, true where a task covers the step. A Signal that no task
@@ -311,7 +301,7 @@ def _signals_of(records: Iterable[Record]) -> Iterator[Signal]:
 
 
 def _steps_in_scope(signal: Signal, scope: Span) -> range | None:
-    """Return the steps of a Signal that a scope selects, or ``None`` if it selects none, as a task view does."""
+    """Return the steps of a Signal that a scope selects, or ``None``."""
     if not signal.is_selected_by(scope):
         return None
     if isinstance(scope, TimeSpan) and (signal.is_ordinal or not signal.overlaps_with(scope)):
@@ -324,8 +314,9 @@ def _mask_values(signal: Signal, mask: np.ndarray, missing: MissingValues) -> No
     """Make the values of a Signal copy missing where ``mask`` is true, and let its spec allow missing values.
 
     An irregular Signal loses those values instead, except its first and its last, so that it keeps its window. The
-    copy keeps its ID, so the edit changes it in place instead of building a new Signal. It always gets its values
-    in memory, because a writer that reuses the stored values would find them under another spec.
+    copy keeps its ID, so the edit changes it in place instead of building a new Signal. It always replaces the
+    values with an in-memory copy, also when no value is masked. A copy read from a release points at the stored
+    values of that release, and a writer refuses to reuse them under the changed spec.
     """
     masked = signal.with_missing_timesteps(mask, missing_reason=missing)
     values = masked.to_arrow()
