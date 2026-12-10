@@ -38,7 +38,6 @@ from timenet.types.references import DatasetRef, is_latest, split_ref
 from timenet_connectors import datasets
 from timenet_connectors.builder.backend import ConnectorBuilder
 from timenet_connectors.discovery import find_card_paths, known_ids
-from timenet_connectors.prompt_snapshots import ConnectorSnapshots, refresh_prompt_fixture, render_prompt_snapshots
 
 
 app = typer.Typer(help="Build TimeNet datasets from connectors.", no_args_is_help=True)
@@ -301,52 +300,6 @@ def check(
             typer.echo(f"  - {failure}")
         raise typer.Exit(1)
     typer.echo("\nall connector checks passed")
-
-
-@app.command("prompt-snapshots")
-def prompt_snapshots(
-    connector_dir: Path = typer.Argument(
-        ...,
-        metavar="CONNECTOR_DIR",
-        help="The connector folder, with dataset.yaml and tests/prompt_snapshots.yaml.",
-        exists=True,
-        file_okay=False,
-    ),
-    refresh_fixture: bool = typer.Option(
-        False,
-        "--refresh-fixture",
-        help="Freeze the listed tasks from the full build in the local registry again, before rendering.",
-    ),
-    local_registry: str | None = LOCAL_REGISTRY,
-) -> None:
-    """Render the prompt snapshots of a connector, from its fixture or from a full build.
-
-    The command renders each task that ``tests/prompt_snapshots.yaml`` lists with each snapshot
-    renderer into ``tests/prompt_snapshots/<renderer>/<task id>/``. By default it reads the tasks
-    from the fixture in ``tests/prompt_fixture/``. With ``--refresh-fixture``, it first takes the
-    tasks, and the Records they reference, from the full build of the card's version in the local
-    registry, and writes them as a new self-contained fixture. Build the version first with
-    ``timenet-build build``. The command replaces the folders only when everything succeeded.
-    \f
-
-    Raises:
-        BadParameter: If ``--refresh-fixture`` is set and the local registry holds no build of the card's version.
-    """  # ruff: ignore[escape-sequence-in-docstring] - the form feed ends the help text
-    snapshots = ConnectorSnapshots(connector_dir)
-    if not refresh_fixture:
-        render_prompt_snapshots(snapshots)
-        typer.echo(f"wrote {snapshots.tests_dir / 'prompt_snapshots'}")
-        return
-    card = snapshots.card()
-    registry = local_registry_from_flag(local_registry)
-    release = release_dir(registry.root, DatasetRef(dataset_id=card.dataset_id, version=card.dataset_version))
-    if not (release / "manifest.json").is_file():
-        raise typer.BadParameter(
-            f"the local registry {registry.root} holds no build of {card.dataset_id}@{card.dataset_version}; "
-            f"run `timenet-build build {card.dataset_id}@{card.dataset_version}` first"
-        )
-    refresh_prompt_fixture(snapshots, release)
-    typer.echo(f"wrote {snapshots.tests_dir / 'prompt_fixture'} and {snapshots.tests_dir / 'prompt_snapshots'}")
 
 
 @app.command("build-prepared-release", hidden=True)

@@ -48,26 +48,19 @@ def test_the_header_names_the_dataset(capture: Capture, tmp_path: Path):
     )
 
 
-def test_assert_fails_with_a_diff_when_the_text_changes(capture: Capture, tmp_path: Path):
+def test_assert_fails_with_the_text_diff_and_each_changed_plot(capture: Capture, tmp_path: Path):
     write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path)
     prompt = tmp_path / "prompt.md"
     prompt.write_text(prompt.read_text().replace("sleep\n```", "light\n```"))
+    plot = tmp_path / "signal-2-y.svg"
+    plot.write_bytes(plot.read_bytes().replace(b"</svg>", b"<!-- changed --></svg>"))
 
-    with pytest.raises(AssertionError, match=r"(?s)--update-prompt-snapshots.*-light\n\+sleep"):
+    with pytest.raises(AssertionError, match=r"(?s)-light\n\+sleep.*signal-2-y\.svg.*--update-prompt-snapshots"):
         assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False)
 
 
 def test_assert_fails_and_names_the_update_flag_without_a_snapshot(capture: Capture, tmp_path: Path):
     with pytest.raises(AssertionError, match=r"no prompt snapshot.*--update-prompt-snapshots"):
-        assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False)
-
-
-def test_assert_fails_when_an_svg_differs(capture: Capture, tmp_path: Path):
-    write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path)
-    plot = tmp_path / "signal-2-y.svg"
-    plot.write_bytes(plot.read_bytes().replace(b"</svg>", b"<!-- changed --></svg>"))
-
-    with pytest.raises(AssertionError, match=r"signal-2-y\.svg.*--update-prompt-snapshots"):
         assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False)
 
 
