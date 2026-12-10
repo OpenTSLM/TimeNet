@@ -15,7 +15,7 @@ import pytest
 
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import OrdinalAxis, RegularAxis, TimeAxis
-from timenet.prompts import BasicPromptRenderer, PromptRenderer, VerbosePromptRenderer
+from timenet.prompts import BasicPromptRenderer, OptionSettings, PromptRenderer, VerbosePromptRenderer
 from timenet.testing import assert_prompt_snapshot
 from timenet.types import (
     Annotation,
@@ -128,6 +128,11 @@ def _channels_task(capture: Capture) -> Task:
     return capture.add(ClassificationTask(inputs=[record], targets="sleep", label_set=capture.label_set()))
 
 
+def _multi_label_task(capture: Capture) -> Task:
+    """The classification task with a multi-label label set and two targets."""
+    return capture.replace(label_set=Capture.label_set(multi_label=True), targets=["sleep", "light"])
+
+
 @dataclass(frozen=True)
 class SnapshotCase:
     """A renderer with its settings, and the task to render with it."""
@@ -152,48 +157,48 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
         BasicPromptRenderer(),
         _annotated_task,
         description=(
-            "The basic renderer with every kind of annotation: a Signal's annotations go into its caption, and a "
-            "text list becomes a numbered list."
+            "The basic renderer with every kind of annotation: a Signal's annotations go into its caption, and a text"
+            " list becomes a numbered list."
         ),
     ),
     "basic/answer": SnapshotCase(
         BasicPromptRenderer(),
         _answer_task,
         description=(
-            "The basic renderer on an answer task: the task's prompt as the question, and a reply with the "
-            "rationale and two targets."
+            "The basic renderer on an answer task: the task's prompt as the question, and a reply with the rationale "
+            "and two targets."
         ),
     ),
     "verbose/classification": SnapshotCase(
         VerbosePromptRenderer(),
         _classification_task,
         description=(
-            "The verbose renderer with its default settings: the Records, Sources and Signals, the label set, and "
-            "the options as a list."
+            "The verbose renderer with its default settings: the Records, Sources and Signals, the label set, and the"
+            " options as a list."
         ),
     ),
     "verbose/annotated": SnapshotCase(
         VerbosePromptRenderer(),
         _annotated_task,
         description=(
-            "Every kind of annotation: text lists with and without a span, a span, a time point, a description, "
-            "and a value with a line break. A Source sits below a Source."
+            "Every kind of annotation: text lists with and without a span, a span, a time point, a description, and a"
+            " value with a line break. A Source sits below a Source."
         ),
     ),
     "verbose/answer": SnapshotCase(
         VerbosePromptRenderer(),
         _answer_task,
         description=(
-            "An answer task with a Signal of 30,000 values, so the plot shows a band and the median. The reply "
-            "holds the rationale and two targets."
+            "An answer task with a Signal of 30,000 values, so the plot shows a band and the median. The reply holds "
+            "the rationale and two targets."
         ),
     ),
     "verbose/prompted": SnapshotCase(
         VerbosePromptRenderer(),
         _prompted_task,
         description=(
-            "A task with its own prompt, which replaces the question from the label set. The options and the "
-            "answer instruction still follow it."
+            "A task with its own prompt, which replaces the question from the label set. The options and the answer "
+            "instruction still follow it."
         ),
     ),
     "verbose/step-scope": SnapshotCase(
@@ -203,19 +208,43 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
         VerbosePromptRenderer(),
         _channels_task,
         description=(
-            "A Signal without unit, rate or span, an enum Signal with its categories, and a rate that the "
-            "renderer rounds."
+            "A Signal without unit, rate or span, an enum Signal with its categories, and a rate that the renderer "
+            "rounds."
         ),
     ),
+    "verbose-letter-markers/classification": SnapshotCase(
+        VerbosePromptRenderer(options=OptionSettings(marker="upper_letters", reply_format="marker")),
+        _classification_task,
+        description="Upper-case letter markers, and a reply that gives only the marker.",
+    ),
+    "verbose-roman-markers-and-names/classification": SnapshotCase(
+        VerbosePromptRenderer(
+            options=OptionSettings(
+                bullet="asterisk", marker="lower_roman", marker_separator="parens", reply_format="marker_and_name"
+            )
+        ),
+        _classification_task,
+        description=(
+            "Asterisk bullets, lower-case Roman numerals in parentheses, and a reply that gives the marker and the "
+            "name."
+        ),
+    ),
+    "verbose-number-markers/multi-label": SnapshotCase(
+        VerbosePromptRenderer(
+            options=OptionSettings(bullet="none", marker="numbers", marker_separator="dot", reply_format="marker")
+        ),
+        _multi_label_task,
+        description="A multi-label task with number markers and no bullet. The reply gives one marker per line.",
+    ),
     "verbose-instruction-only/prompted": SnapshotCase(
-        VerbosePromptRenderer(render_options=False),
+        VerbosePromptRenderer(options=OptionSettings(show=False)),
         _prompted_task,
         description=(
             "A task with its own prompt, and the options not listed. Only the answer instruction follows the prompt."
         ),
     ),
     "verbose-prompt-only/prompted": SnapshotCase(
-        VerbosePromptRenderer(render_options=False, render_answer_instructions=False),
+        VerbosePromptRenderer(options=OptionSettings(show=False), render_answer_instructions=False),
         _prompted_task,
         description=(
             "A task with its own prompt, and neither the options nor the answer instruction, for a dataset whose "

@@ -2,7 +2,7 @@
 
 Every kind of annotation: text lists with and without a span, a span, a time point, a description, and a value with a line break. A Source sits below a Source.
 
-`VerbosePromptRenderer(render_options=True, render_answer_instructions=True, shuffle_options=False)`
+`VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
 ## Input
 

@@ -2,7 +2,7 @@
 
 The verbose renderer with its default settings: the Records, Sources and Signals, the label set, and the options as a list.
 
-`VerbosePromptRenderer(render_options=True, render_answer_instructions=True, shuffle_options=False)`
+`VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
 ## Input
 

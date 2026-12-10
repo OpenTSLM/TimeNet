@@ -83,6 +83,9 @@ Task IDs count from 1 in each dataset, so tasks with the same ID in two datasets
 for one seed. If you train on several datasets, put the dataset into the seed, such as
 `random_seed=f"{dataset_id}:{epoch}"`.
 
+A setting of `RANDOM`, such as `OptionSettings(marker=OptionMarker.RANDOM)`, draws among the values that
+the installed TimeNet has (hence, an upgrade that adds a value can change the draws).
+
 ## Default renderers
 
 TimeNet has default renderers for classification and answer tasks. Your code chooses the renderer.
@@ -90,7 +93,7 @@ TimeNet has default renderers for classification and answer tasks. Your code cho
 | Renderer | Question |
 | --- | --- |
 | `BasicPromptRenderer` | The task's own prompt as it is. Without one, a classification task gets "Which label matches the input?" with the options on one line, and an answer task gets no question after its input. With `shuffle_options=True`, the options come in an order that the seed fixes. |
-| `VerbosePromptRenderer` | A prompt renderer that passes all available information to the rendered prompt, also supports classification option random shuffling. Useful for checking for information leakage in connector tests. |
+| `VerbosePromptRenderer` | A prompt renderer that passes all available information to the rendered prompt. Useful for checking for information leakage in connector tests. `options=OptionSettings(...)` sets how it displays the classification options: their order, a bullet and a marker such as `A)`, and whether the reply gives the name, the marker or both. A setting of `RANDOM` lets the seed pick it per task. |
 
 The renderers reply with the rationale and an empty line, if the task has a rationale, then one
 label or answer per line. A label with a line break fails with a `TimeFValidationError`, because it

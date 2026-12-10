@@ -2,7 +2,7 @@
 
 A Signal without unit, rate or span, an enum Signal with its categories, and a rate that the renderer rounds.
 
-`VerbosePromptRenderer(render_options=True, render_answer_instructions=True, shuffle_options=False)`
+`VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
 ## Input
 
