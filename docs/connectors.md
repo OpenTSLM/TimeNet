@@ -287,8 +287,7 @@ small fixture. To add snapshots:
 3. Run the test with `--refresh-prompt-fixture`, for example
    `pytest <connector folder>/tests --refresh-prompt-fixture`. The test reads the listed tasks from the
    build in your local registry (`TIMENET_LOCAL_REGISTRY`, else `~/.timenet/registry`), and writes
-   `tests/prompt_fixture/` and `tests/prompt_snapshots/`. The fixture keeps only the values that the
-   listed tasks cover, so a task on a short window of a long Record stays small.
+   `tests/prompt_fixture/` and `tests/prompt_snapshots/`.
 4. Check the generated `prompt.md` files and commit both folders.
 
 `timenet-connectors` installs a pytest plugin that adds the fixture and the flags, so they also work
