@@ -309,27 +309,40 @@ def _summarize_buckets(x: np.ndarray, values: np.ndarray) -> _BucketSummary:
         )
 
 
-_PATH_DATA = re.compile(r'd="([^"]*)"')
+_PATH_DATA = re.compile(r'\bd="([^"]*)"')
 """The ``d`` attribute of an SVG path, which lists its points."""
 _SPACE_BETWEEN_TAGS = re.compile(r">\s+<")
 """Line breaks and indentation between two SVG tags."""
 
 
-def _join_path_points(path_data: re.Match[str]) -> str:
-    """Return a path's ``d`` attribute with all its points on one line."""
-    points = path_data.group(1).split()
-    return f'd="{" ".join(points)}"'
+def _join_and_round_path_points(path_data: re.Match[str]) -> str:
+    """Return a path's ``d`` attribute with all its points on one line, and each coordinate rounded."""
+    tokens = [_round_path_coordinate(token) for token in path_data.group(1).split()]
+    return f'd="{" ".join(tokens)}"'
+
+
+def _round_path_coordinate(token: str) -> str:
+    """Return a coordinate of a path rounded to a tenth of a point, or a path command such as ``M`` unchanged.
+
+    matplotlib writes six decimals. A tenth of a point is below what a reader sees on a plot of this size, and the
+    shorter numbers make a plot about a quarter smaller.
+    """
+    if token.isalpha():
+        return token
+    # Adding 0.0 turns a rounded -0.0 into 0.0.
+    return f"{round(float(token), 1) + 0.0:.1f}".removesuffix(".0")
 
 
 def _compact_svg(svg: str) -> str:
-    """Return the same SVG image as two lines of text, so that a review tool counts two lines per plot.
+    """Return the SVG image as two lines of text, so that a review tool counts two lines per plot.
 
     matplotlib writes each point of a path on a line of its own, so a long plot has thousands of lines.
 
     Returns:
-        The SVG with each path on one line and no whitespace between tags.
+        The SVG with each path on one line, its coordinates rounded to a tenth of a point, and no whitespace
+        between tags.
     """
-    svg = _PATH_DATA.sub(_join_path_points, svg)
+    svg = _PATH_DATA.sub(_join_and_round_path_points, svg)
     return _SPACE_BETWEEN_TAGS.sub("><", svg)
 
 
