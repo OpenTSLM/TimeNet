@@ -1,6 +1,6 @@
 # Task 2
 
-A task with its own prompt, and neither the options nor the answer instruction, for a dataset whose prompts hold both, such as TSAQA.
+A task whose own prompt lists the options and says how to answer, as TSAQA prompts do, so the renderer adds neither.
 
 `VerbosePromptRenderer(options=OptionSettings(show=False, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=False)`
 
@@ -36,7 +36,7 @@ Record 1:
 ```text
 Context:
   instructions: Use only the acceleration.
-What is the subject doing?
+What is the subject doing? Choose one of: light, moderate-vigorous, sedentary, sleep. Answer with the label only.
 Label set: walmsley_2020: Movement behavior.
 ```
 
