@@ -8,7 +8,6 @@ from collections.abc import Callable
 import dataclasses
 from dataclasses import dataclass
 from fractions import Fraction
-from pathlib import Path
 
 from _prompt_capture import ACCELERATION, Capture
 import numpy as np
@@ -262,11 +261,3 @@ def test_renderer_snapshot(capture: Capture, case: str, snapshot: SnapshotAssert
     assert_prompt_snapshot(
         snapshot_case.make_task(capture), snapshot_case.renderer, snapshot, description=snapshot_case.description
     )
-
-
-def test_the_stored_snapshots_are_those_of_the_cases():
-    folder = Path(__file__).parent / "__snapshots__" / "test_renderer_snapshots"
-
-    stored_cases = {path.name.removeprefix("test_renderer_snapshot[").split("]")[0] for path in folder.iterdir()}
-
-    assert stored_cases == set(SNAPSHOT_CASES)

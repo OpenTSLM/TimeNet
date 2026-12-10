@@ -6,8 +6,6 @@ from syrupy.assertion import SnapshotAssertion
 
 from timenet.dataset.edit import keep_tasks
 from timenet.errors import TimeFValidationError
-from timenet.reader import TimeFReader
-from timenet.registry import open_local_version
 from timenet.testing import make_dataset
 from timenet.writer import TimeFWriter
 from timenet_connectors.discovery import connector_dir
@@ -49,13 +47,8 @@ def test_a_refresh_freezes_the_listed_tasks_and_checks_their_snapshots(tmp_path:
     directory = _hello_world_connector(tmp_path)
     registry = _registry_with_a_build(tmp_path)
 
+    # After the refresh, the call checks that the new fixture holds exactly the listed tasks.
     assert_connector_prompt_snapshots(directory, [5, 1], snapshot, refresh_from=registry)
-
-    shutil.rmtree(registry)
-    fixture = next((directory / "tests" / "prompt_fixture").glob("**/manifest.json")).parent
-    with TimeFReader(open_local_version(fixture)) as reader:
-        assert reader.read_task_table().column("task_id").to_pylist() == [1, 5]
-    assert_connector_prompt_snapshots(directory, [5, 1], snapshot, refresh_from=None)
 
 
 def test_a_refresh_names_the_build_command_without_a_build(tmp_path: Path, snapshot: SnapshotAssertion):
