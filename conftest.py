@@ -1,26 +1,39 @@
 """Give each test an empty TimeNet store, registry and cache."""
 
 import os
+from pathlib import Path
 
 import pytest
 
+from timenet.client import default_local_registry
 from timenet.config import TimeNetSettings
 
 
+_PROMPT_FIXTURE_REGISTRY = pytest.StashKey[Path | None]()
+"""The local registry to refresh the prompt fixtures from, or ``None`` without ``--refresh-prompt-fixture``."""
+
+
 def pytest_addoption(parser: pytest.Parser) -> None:
-    """Add ``--update-prompt-snapshots``, which rewrites prompt snapshots instead of comparing them."""
+    """Add ``--refresh-prompt-fixture``, which copies the listed tasks of a connector's build into its fixture."""
     parser.addoption(
-        "--update-prompt-snapshots",
+        "--refresh-prompt-fixture",
         action="store_true",
         default=False,
-        help="Rewrite the prompt snapshots (prompt.md and SVG plots) instead of comparing them.",
+        help="Copy the listed tasks of each connector from its build in the local registry into its prompt fixture "
+        "before the prompt snapshots are checked. Use it with --snapshot-update.",
     )
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    """Remember the local registry before ``_timenet_state`` points each test at an empty one."""
+    refresh = config.getoption("--refresh-prompt-fixture")
+    config.stash[_PROMPT_FIXTURE_REGISTRY] = default_local_registry().root if refresh else None
+
+
 @pytest.fixture
-def update_prompt_snapshots(request: pytest.FixtureRequest) -> bool:
-    """Whether the run rewrites prompt snapshots, as ``--update-prompt-snapshots`` asks."""
-    return bool(request.config.getoption("--update-prompt-snapshots"))
+def prompt_fixture_registry(request: pytest.FixtureRequest) -> Path | None:
+    """The local registry to refresh the prompt fixtures from, as ``--refresh-prompt-fixture`` asks, else ``None``."""
+    return request.config.stash[_PROMPT_FIXTURE_REGISTRY]
 
 
 @pytest.fixture(autouse=True)

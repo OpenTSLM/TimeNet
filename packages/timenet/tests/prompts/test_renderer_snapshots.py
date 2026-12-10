@@ -1,17 +1,18 @@
 """Snapshots of the built-in renderers, each case a renderer with its settings and a task that shows them.
 
-Run ``pytest --update-prompt-snapshots`` to rewrite them after a renderer change.
+Run ``pytest --snapshot-update`` to rewrite them after a renderer change. syrupy stores them in
+``__snapshots__/test_renderer_snapshots/``.
 """
 
 from collections.abc import Callable
 import dataclasses
 from dataclasses import dataclass
 from fractions import Fraction
-from pathlib import Path
 
 from _prompt_capture import ACCELERATION, Capture
 import numpy as np
 import pytest
+from syrupy.assertion import SnapshotAssertion
 
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import OrdinalAxis, RegularAxis, TimeAxis
@@ -27,9 +28,6 @@ from timenet.types import (
     TimePoint,
     TimeSeriesSpec,
 )
-
-
-SNAPSHOTS = Path(__file__).parent / "snapshots"
 
 
 def _long_record() -> Record:
@@ -145,7 +143,7 @@ class SnapshotCase:
 
 
 SNAPSHOT_CASES: dict[str, SnapshotCase] = {
-    "basic/classification": SnapshotCase(
+    "basic-classification": SnapshotCase(
         BasicPromptRenderer(),
         _classification_task,
         description=(
@@ -153,7 +151,7 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             "options on one line."
         ),
     ),
-    "basic/annotated": SnapshotCase(
+    "basic-annotated": SnapshotCase(
         BasicPromptRenderer(),
         _annotated_task,
         description=(
@@ -161,7 +159,7 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             " list becomes a numbered list."
         ),
     ),
-    "basic/answer": SnapshotCase(
+    "basic-answer": SnapshotCase(
         BasicPromptRenderer(),
         _answer_task,
         description=(
@@ -169,7 +167,7 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             "and two targets."
         ),
     ),
-    "verbose/classification": SnapshotCase(
+    "verbose-classification": SnapshotCase(
         VerbosePromptRenderer(),
         _classification_task,
         description=(
@@ -177,7 +175,7 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             " options as a list."
         ),
     ),
-    "verbose/annotated": SnapshotCase(
+    "verbose-annotated": SnapshotCase(
         VerbosePromptRenderer(),
         _annotated_task,
         description=(
@@ -185,7 +183,7 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             " value with a line break. A Source sits below a Source."
         ),
     ),
-    "verbose/answer": SnapshotCase(
+    "verbose-answer": SnapshotCase(
         VerbosePromptRenderer(),
         _answer_task,
         description=(
@@ -193,7 +191,7 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             "the rationale and two targets."
         ),
     ),
-    "verbose/prompted": SnapshotCase(
+    "verbose-prompted": SnapshotCase(
         VerbosePromptRenderer(),
         _prompted_task,
         description=(
@@ -201,10 +199,10 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             "instruction still follow it."
         ),
     ),
-    "verbose/step-scope": SnapshotCase(
+    "verbose-step-scope": SnapshotCase(
         VerbosePromptRenderer(), _step_scope_task, description="A scope in steps of an ordinal Signal, not in seconds."
     ),
-    "verbose/channels": SnapshotCase(
+    "verbose-channels": SnapshotCase(
         VerbosePromptRenderer(),
         _channels_task,
         description=(
@@ -212,12 +210,12 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             "rounds."
         ),
     ),
-    "verbose-letter-markers/classification": SnapshotCase(
+    "verbose-letter-markers-classification": SnapshotCase(
         VerbosePromptRenderer(options=OptionSettings(marker="upper_letters", reply_format="marker")),
         _classification_task,
         description="Upper-case letter markers, and a reply that gives only the marker.",
     ),
-    "verbose-roman-markers-and-names/classification": SnapshotCase(
+    "verbose-roman-markers-and-names-classification": SnapshotCase(
         VerbosePromptRenderer(
             options=OptionSettings(
                 bullet="asterisk", marker="lower_roman", marker_separator="parens", reply_format="marker_and_name"
@@ -229,21 +227,21 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             "name."
         ),
     ),
-    "verbose-number-markers/multi-label": SnapshotCase(
+    "verbose-number-markers-multi-label": SnapshotCase(
         VerbosePromptRenderer(
             options=OptionSettings(bullet="none", marker="numbers", marker_separator="dot", reply_format="marker")
         ),
         _multi_label_task,
         description="A multi-label task with number markers and no bullet. The reply gives one marker per line.",
     ),
-    "verbose-instruction-only/prompted": SnapshotCase(
+    "verbose-instruction-only-prompted": SnapshotCase(
         VerbosePromptRenderer(options=OptionSettings(show=False)),
         _prompted_task,
         description=(
             "A task with its own prompt, and the options not listed. Only the answer instruction follows the prompt."
         ),
     ),
-    "verbose-prompt-only/prompted": SnapshotCase(
+    "verbose-prompt-only-prompted": SnapshotCase(
         VerbosePromptRenderer(options=OptionSettings(show=False), render_answer_instructions=False),
         _prompted_task,
         description=(
@@ -252,18 +250,14 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
         ),
     ),
 }
-"""Each snapshot folder, with the renderer and its settings, and the task to render. Connectors use
+"""Each snapshot, with the renderer and its settings, and the task to render. Connectors use
 ``SNAPSHOT_RENDERERS`` instead."""
 
 
 @pytest.mark.parametrize("case", sorted(SNAPSHOT_CASES))
-def test_renderer_snapshot(capture: Capture, case: str, update_prompt_snapshots: bool):
+def test_renderer_snapshot(capture: Capture, case: str, snapshot: SnapshotAssertion):
     snapshot_case = SNAPSHOT_CASES[case]
 
     assert_prompt_snapshot(
-        snapshot_case.make_task(capture),
-        snapshot_case.renderer,
-        SNAPSHOTS / case,
-        update=update_prompt_snapshots,
-        description=snapshot_case.description,
+        snapshot_case.make_task(capture), snapshot_case.renderer, snapshot, description=snapshot_case.description
     )

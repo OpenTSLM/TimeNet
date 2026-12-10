@@ -1,231 +1,145 @@
 """Prompt snapshots of connectors: hand-picked tasks, frozen from a full build, and their rendered prompts.
 
-A connector opts in with ``tests/prompt_snapshots.yaml``, which lists the IDs of a few
-representative tasks. ``timenet-build prompt-snapshots --refresh-fixture`` reads those tasks from a
-full local build, writes them as a small, self-contained release to ``tests/prompt_fixture/``, and
-renders them with each renderer in
-:data:`~timenet.testing.SNAPSHOT_RENDERERS` into ``tests/prompt_snapshots/``. Without the flag, the
-command renders again from the fixture. A generic test checks the fixture and the snapshots of every
-connector that opts in.
+A connector opts in with a test in ``tests/test_prompt_snapshots.py`` that lists the IDs of a few representative
+tasks and calls :func:`assert_connector_prompt_snapshots`. With ``pytest --refresh-prompt-fixture``, the test reads
+those tasks from the connector's full build in the local registry and writes them as a small, self-contained release
+to ``tests/prompt_fixture/``. Every run checks that the fixture is current, and compares the prompts that each
+renderer in :data:`~timenet.testing.SNAPSHOT_RENDERERS` renders with the snapshots that syrupy stores in
+``tests/__snapshots__/``.
 """
 
-from collections.abc import Generator, Iterator
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 import shutil
 import tempfile
-from typing import Any
-
-import yaml
+from typing import TYPE_CHECKING
 
 from timenet.dataset.edit import keep_tasks
 from timenet.errors import TimeFValidationError
-from timenet.prompts import PromptRenderer
 from timenet.reader import LoadPlan, TimeFReader
 from timenet.registry import open_local_version
-from timenet.testing import SNAPSHOT_RENDERERS, write_prompt_snapshot
+from timenet.registry._paths import release_dir  # ruff: ignore[import-private-name]
+from timenet.testing import SNAPSHOT_RENDERERS, assert_prompt_snapshot
 from timenet.types import DatasetMetadata, Task
+from timenet.types.references import DatasetRef
 from timenet.writer import TimeFWriter
-from timenet_connectors.discovery import find_card_paths
 
 
-TASKS_FILE = "prompt_snapshots.yaml"
-"""The file in a connector's ``tests/`` folder that lists the task IDs to snapshot."""
+if TYPE_CHECKING:
+    from syrupy.assertion import SnapshotAssertion
+
+
 FIXTURE_DIR = "prompt_fixture"
 """The folder in a connector's ``tests/`` folder that holds the frozen tasks, as a TimeF release."""
-SNAPSHOTS_DIR = "prompt_snapshots"
-"""The folder in a connector's ``tests/`` folder that holds a snapshot per renderer and task."""
-REFRESH_FLAG = "--refresh-fixture"
-"""The flag of ``timenet-build prompt-snapshots`` that freezes the tasks from a full build again."""
+REFRESH_FLAG = "--refresh-prompt-fixture"
+"""The pytest flag that freezes the listed tasks from a full build again."""
 
 
-@dataclass(frozen=True)
-class ConnectorSnapshots:
-    """The prompt snapshots of one connector folder: its card, the listed tasks, the fixture and the snapshots."""
+def assert_connector_prompt_snapshots(
+    connector_dir: Path,
+    task_ids: Sequence[int],
+    snapshot: "SnapshotAssertion",
+    *,
+    refresh_from: Path | None,
+) -> None:
+    """Check the prompt fixture of a connector, and the snapshot of each listed task with each snapshot renderer.
 
-    connector_dir: Path
-    """The connector folder, which holds ``dataset.yaml`` and ``tests/``."""
-
-    @property
-    def dataset_id(self) -> str:
-        """The dataset ID of the connector, for test IDs and messages."""
-        return self.card().dataset_id
-
-    @property
-    def tests_dir(self) -> Path:
-        """The connector's ``tests/`` folder."""
-        return self.connector_dir / "tests"
-
-    def card(self) -> DatasetMetadata:
-        """Return the connector's dataset card."""
-        return DatasetMetadata.from_yaml(self.connector_dir / "dataset.yaml")
-
-    def task_ids(self) -> list[int]:
-        """Return the task IDs that ``tests/prompt_snapshots.yaml`` lists, in its order.
-
-        Raises:
-            TimeFValidationError: If the file does not hold a non-empty list ``task_ids`` of distinct integers.
-        """
-        path = self.tests_dir / TASKS_FILE
-        task_ids = self._read_settings_file().get("task_ids")
-        if (
-            not isinstance(task_ids, list)
-            or not task_ids
-            or not all(isinstance(task_id, int) and not isinstance(task_id, bool) for task_id in task_ids)
-            or len(set(task_ids)) != len(task_ids)
-        ):
-            raise TimeFValidationError(f"{path} must hold a non-empty list 'task_ids' of distinct integers")
-        return task_ids
-
-    def _read_settings_file(self) -> dict[str, Any]:
-        """Return the content of ``tests/prompt_snapshots.yaml``, or an empty dict if it holds no mapping."""
-        content = yaml.safe_load((self.tests_dir / TASKS_FILE).read_text(encoding="utf-8"))
-        return content if isinstance(content, dict) else {}
-
-    def fixture_release_dir(self) -> Path:
-        """Return the folder of the release in ``tests/prompt_fixture/``.
-
-        Raises:
-            TimeFValidationError: If the folder does not hold exactly one release.
-        """  # ruff: ignore[docstring-extraneous-exception] - raised by _only_release_dir
-        return _only_release_dir(self.tests_dir / FIXTURE_DIR, self)
-
-    @contextmanager
-    def open_fixture(self) -> Generator[TimeFReader]:
-        """Open the fixture release."""
-        with TimeFReader(open_local_version(self.fixture_release_dir())) as reader:
-            yield reader
-
-
-def find_connector_snapshots(datasets_dir: Path) -> list[ConnectorSnapshots]:
-    """Return the connectors under ``datasets_dir`` that list tasks for prompt snapshots."""
-    return [
-        ConnectorSnapshots(card.parent)
-        for card in find_card_paths(datasets_dir)
-        if (card.parent / "tests" / TASKS_FILE).is_file()
-    ]
-
-
-@dataclass(frozen=True)
-class SnapshotTask:
-    """One snapshot to write or to check: a listed task with one snapshot renderer."""
-
-    folder: str
-    """The snapshot's folder below ``tests/prompt_snapshots/``: ``<renderer name>/<task id>``."""
-    task: Task
-    renderer: PromptRenderer
-    dataset_label: str
-    """The dataset and version for the snapshot's header, such as ``timenet/hello-world@1.0.0``."""
-
-
-def snapshot_tasks(snapshots: ConnectorSnapshots, release_dir: Path) -> Iterator[SnapshotTask]:
-    """Yield each listed task of the release with each snapshot renderer.
-
-    The release stays open while the caller iterates, because a task reads its values from it.
-    """
-    task_ids = snapshots.task_ids()
-    with TimeFReader(open_local_version(release_dir)) as reader:
-        dataset_label = f"{reader.metadata.dataset_id}@{reader.metadata.dataset_version}"
-        tasks = reader.get_many(Task, task_ids, load=LoadPlan.ALL_EAGER)
-        for renderer_name, renderer in SNAPSHOT_RENDERERS.items():
-            for task_id, task in zip(task_ids, tasks, strict=True):
-                yield SnapshotTask(f"{renderer_name}/{task_id}", task, renderer, dataset_label)
-
-
-def refresh_prompt_fixture(snapshots: ConnectorSnapshots, release_dir: Path) -> None:
-    """Freeze the listed tasks of a full build into the fixture, and render the snapshots from it.
-
-    Both ``tests/prompt_fixture/`` and ``tests/prompt_snapshots/`` are replaced. The call writes them
-    into a staging folder first, so a failure leaves the old ones as they were.
+    The fixture must come from the card's version and hold exactly the listed tasks. Each snapshot is named
+    ``<renderer>-<task id>``, such as ``verbose-12``.
 
     Args:
-        snapshots: The prompt snapshots of the connector.
-        release_dir: The folder of the full build, such as ``<registry>/<dataset id>/<version>``.
+        connector_dir: The connector folder, which holds ``dataset.yaml`` and ``tests/``.
+        task_ids: The IDs of the tasks to snapshot, in the order of the snapshots.
+        snapshot: The ``snapshot`` fixture of syrupy.
+        refresh_from: The local registry with a full build of the card's version, to freeze the listed tasks
+            from into a new fixture first, or ``None`` to use the committed fixture. The
+            ``prompt_fixture_registry`` fixture gives the registry under ``--refresh-prompt-fixture``.
+
+    Raises:
+        TimeFValidationError: If ``task_ids`` is empty or repeats an ID, if ``refresh_from`` holds no build of the
+            card's version, or if the fixture is missing, comes from another version, or holds other tasks.
+        AssertionError: If a snapshot differs from the stored one.
+    """  # ruff: ignore[docstring-extraneous-exception] - raised by the helpers and assert_prompt_snapshot
+    if not task_ids or len(set(task_ids)) != len(task_ids):
+        raise TimeFValidationError(f"the prompt snapshot task IDs must be distinct and not empty, got {list(task_ids)}")
+    card = DatasetMetadata.from_yaml(connector_dir / "dataset.yaml")
+    fixture_dir = connector_dir / "tests" / FIXTURE_DIR
+    if refresh_from is not None:
+        _refresh_fixture(card, task_ids, refresh_from, fixture_dir)
+    with TimeFReader(open_local_version(_only_release_dir(fixture_dir, connector_dir))) as reader:
+        _check_fixture(reader, card, task_ids, connector_dir)
+        dataset_label = f"{reader.metadata.dataset_id}@{reader.metadata.dataset_version}"
+        tasks = reader.get_many(Task, list(task_ids), load=LoadPlan.ALL_EAGER)
+        for renderer_name, renderer in SNAPSHOT_RENDERERS.items():
+            for task_id, task in zip(task_ids, tasks, strict=True):
+                assert_prompt_snapshot(
+                    task, renderer, snapshot, name=f"{renderer_name}-{task_id}", dataset=dataset_label
+                )
+
+
+def _refresh_fixture(card: DatasetMetadata, task_ids: Sequence[int], registry: Path, fixture_dir: Path) -> None:
+    """Freeze the listed tasks of the card's build in the registry into a new fixture.
+
+    The call writes the fixture into a staging folder first, so a failure leaves the old one as it was.
+
+    Raises:
+        TimeFValidationError: If the registry holds no build of the card's version.
     """
-    task_ids = snapshots.task_ids()
-    with _staging_folder(snapshots) as staging:
-        with TimeFReader(open_local_version(release_dir)) as reader:
-            kept = keep_tasks(reader.read(), task_ids)
+    release = release_dir(registry, DatasetRef(dataset_id=card.dataset_id, version=card.dataset_version))
+    if not (release / "manifest.json").is_file():
+        raise TimeFValidationError(
+            f"the local registry {registry} holds no build of {card.dataset_id}@{card.dataset_version}; run "
+            f"`timenet-build build {card.dataset_id}@{card.dataset_version}` first"
+        )
+    with _staging_folder(fixture_dir.parent) as staging:
+        with TimeFReader(open_local_version(release)) as reader:
+            kept = keep_tasks(reader.read(), list(task_ids))
             # A compact control.duckdb takes about 300 KB instead of about 4.5 MB.
-            with TimeFWriter(
-                staging / FIXTURE_DIR, kept, self_contained=True, optimize_for_small_release=True
-            ) as writer:
+            with TimeFWriter(staging, kept, self_contained=True, optimize_for_small_release=True) as writer:
                 writer.write()
-        _write_snapshots(snapshots, _only_release_dir(staging / FIXTURE_DIR, snapshots), staging / SNAPSHOTS_DIR)
-        _replace_folders_from_staging(staging, snapshots, (FIXTURE_DIR, SNAPSHOTS_DIR))
+        shutil.rmtree(fixture_dir, ignore_errors=True)
+        staging.rename(fixture_dir)
 
 
-def check_prompt_fixture(snapshots: ConnectorSnapshots) -> None:
+def _check_fixture(reader: TimeFReader, card: DatasetMetadata, task_ids: Sequence[int], connector_dir: Path) -> None:
     """Check that the fixture comes from the card's version and holds exactly the listed tasks.
 
     Raises:
-        TimeFValidationError: If there is no fixture, or it comes from another version than the
-            card's, or it holds other tasks than the listed ones. The message names the command that
-            refreshes the fixture.
+        TimeFValidationError: If the fixture comes from another version than the card's, or holds other tasks than
+            the listed ones. The message names the flag that refreshes the fixture.
     """
-    with snapshots.open_fixture() as reader:
-        fixture_version = reader.metadata.dataset_version
-        fixture_task_ids = reader.read_task_table().column("task_id").to_pylist()
-    hint = _refresh_hint(snapshots)
-    card_version = snapshots.card().dataset_version
-    if fixture_version != card_version:
+    fixture_version = reader.metadata.dataset_version
+    fixture_task_ids = reader.read_task_table().column("task_id").to_pylist()
+    hint = _refresh_hint(connector_dir)
+    if fixture_version != card.dataset_version:
         raise TimeFValidationError(
-            f"the prompt fixture of {snapshots.dataset_id} comes from {fixture_version}, but the card is at "
-            f"{card_version}; {hint}"
+            f"the prompt fixture of {card.dataset_id} comes from {fixture_version}, but the card is at "
+            f"{card.dataset_version}; {hint}"
         )
-    if sorted(fixture_task_ids) != sorted(snapshots.task_ids()):
+    if sorted(fixture_task_ids) != sorted(task_ids):
         raise TimeFValidationError(
-            f"the prompt fixture of {snapshots.dataset_id} holds tasks {sorted(fixture_task_ids)}, but {TASKS_FILE} lists "
-            f"{sorted(snapshots.task_ids())}; {hint}"
+            f"the prompt fixture of {card.dataset_id} holds tasks {sorted(fixture_task_ids)}, but the test lists "
+            f"{sorted(task_ids)}; {hint}"
         )
-
-
-def render_prompt_snapshots(snapshots: ConnectorSnapshots) -> None:
-    """Render the snapshots again from the fixture.
-
-    ``tests/prompt_snapshots/`` is replaced only when every snapshot rendered.
-
-    Raises:
-        TimeFValidationError: If there is no fixture, or it comes from another version than the
-            card's, or it holds other tasks than the listed ones.
-    """  # ruff: ignore[docstring-extraneous-exception] - raised by check_prompt_fixture
-    check_prompt_fixture(snapshots)
-    release_dir = snapshots.fixture_release_dir()
-    with _staging_folder(snapshots) as staging:
-        _write_snapshots(snapshots, release_dir, staging / SNAPSHOTS_DIR)
-        _replace_folders_from_staging(staging, snapshots, (SNAPSHOTS_DIR,))
 
 
 @contextmanager
-def _staging_folder(snapshots: ConnectorSnapshots) -> Generator[Path]:
-    """Yield a new folder in ``tests/`` for the output of a run, and remove it afterwards."""
-    staging = Path(tempfile.mkdtemp(prefix=".prompt-snapshots-", dir=snapshots.tests_dir))
+def _staging_folder(tests_dir: Path) -> Generator[Path]:
+    """Yield a path in ``tests/`` for a new fixture, and remove what is left there afterwards."""
+    parent = Path(tempfile.mkdtemp(prefix=".prompt-fixture-", dir=tests_dir))
     try:
-        yield staging
+        yield parent / FIXTURE_DIR
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        shutil.rmtree(parent, ignore_errors=True)
 
 
-def _replace_folders_from_staging(staging: Path, snapshots: ConnectorSnapshots, names: tuple[str, ...]) -> None:
-    """Replace each named folder in ``tests/`` with the one in the staging folder."""
-    for name in names:
-        shutil.rmtree(snapshots.tests_dir / name, ignore_errors=True)
-        (staging / name).rename(snapshots.tests_dir / name)
-
-
-def _write_snapshots(snapshots: ConnectorSnapshots, release_dir: Path, target: Path) -> None:
-    """Write a snapshot per listed task and snapshot renderer, from the release, into ``target``."""
-    for item in snapshot_tasks(snapshots, release_dir):
-        write_prompt_snapshot(item.task, item.renderer, target / item.folder, dataset=item.dataset_label)
-
-
-def _refresh_hint(snapshots: ConnectorSnapshots) -> str:
+def _refresh_hint(connector_dir: Path) -> str:
     """Return the instruction to freeze the fixture again, for an error message."""
-    return f"run `timenet-build prompt-snapshots {snapshots.connector_dir} {REFRESH_FLAG}`"
+    return f"run `pytest {connector_dir / 'tests'} {REFRESH_FLAG} --snapshot-update`"
 
 
-def _only_release_dir(folder: Path, snapshots: ConnectorSnapshots) -> Path:
+def _only_release_dir(folder: Path, connector_dir: Path) -> Path:
     """Return the folder of the one release under ``folder``.
 
     Raises:
@@ -234,6 +148,6 @@ def _only_release_dir(folder: Path, snapshots: ConnectorSnapshots) -> Path:
     manifests = sorted(folder.glob("**/manifest.json"))
     if len(manifests) != 1:
         raise TimeFValidationError(
-            f"{folder} must hold exactly one release, found {len(manifests)}; {_refresh_hint(snapshots)}"
+            f"{folder} must hold exactly one release, found {len(manifests)}; {_refresh_hint(connector_dir)}"
         )
     return manifests[0].parent

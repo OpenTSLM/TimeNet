@@ -55,9 +55,11 @@ cli = [
 torch = [
     "torch>=2.2",
 ]
-# Plots of Signals in prompt snapshots (timenet.testing.prompt_snapshots). Only the SVG writer imports it.
-plot = [
+# Prompt snapshots (timenet.testing.prompt_snapshots): matplotlib draws the plot of each Signal, and syrupy stores
+# and compares the snapshots in pytest. Only the functions that need them import them.
+snapshots = [
     "matplotlib>=3.8",
+    "syrupy>=5",
 ]
 # Building a dataset loads its human-authored card YAML and validates it with Pydantic, then runs the
 # connector in an environment built from its own requirements. The PyPI `uv` package ships

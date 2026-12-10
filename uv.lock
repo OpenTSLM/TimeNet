@@ -3572,6 +3572,18 @@ wheels = [
 ]
 
 [[package]]
+name = "syrupy"
+version = "7.0.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pytest" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/4c/a9/515be2da46399aadc6d87b4564fa8060f0e81f37b1a89cc6dff85610d14d/syrupy-7.0.4.tar.gz", hash = "sha256:c800567e58860075a8b1da7743f5eb2f711edb3cf55895207cb897c3948b792a", size = 126385, upload-time = "2026-12-06T15:36:14.555Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ae/8a/45acb0af2a16a8028d017d9c225ba5a38721d8621b6c5ab1331a6b8b1822/syrupy-7.0.4-py3-none-any.whl", hash = "sha256:c64bb3fab57ba4f2b1d2f0453648fa4e0be423b092582398f8cdf41557bf21af", size = 70301, upload-time = "2026-12-06T15:36:12.953Z" },
+]
+
+[[package]]
 name = "threadpoolctl"
 version = "3.7.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3619,11 +3631,12 @@ cli = [
     { name = "rich" },
     { name = "typer" },
 ]
-plot = [
-    { name = "matplotlib" },
-]
 s3 = [
     { name = "boto3" },
+]
+snapshots = [
+    { name = "matplotlib" },
+    { name = "syrupy" },
 ]
 torch = [
     { name = "torch", version = "2.13.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'darwin'" },
@@ -3642,7 +3655,7 @@ requires-dist = [
     { name = "fsspec", extras = ["http"], specifier = ">=2025.12.0" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "jaxtyping", specifier = ">=0.3" },
-    { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.8" },
+    { name = "matplotlib", marker = "extra == 'snapshots'", specifier = ">=3.8" },
     { name = "numpy", specifier = ">=2.1" },
     { name = "pint", specifier = ">=0.25" },
     { name = "pyarrow", specifier = ">=21" },
@@ -3651,13 +3664,14 @@ requires-dist = [
     { name = "pyyaml", marker = "extra == 'build'", specifier = ">=6" },
     { name = "rich", marker = "extra == 'cli'", specifier = ">=13" },
     { name = "roman", specifier = ">=5" },
+    { name = "syrupy", marker = "extra == 'snapshots'", specifier = ">=5" },
     { name = "timenet", extras = ["cli", "torch", "build", "zarr", "s3"], marker = "extra == 'all'" },
     { name = "torch", marker = "extra == 'torch'", specifier = ">=2.2", index = "https://download.pytorch.org/whl/cpu" },
     { name = "typer", marker = "extra == 'cli'", specifier = ">=0.12" },
     { name = "uv", marker = "extra == 'build'", specifier = ">=0.10.10" },
     { name = "zarr", marker = "extra == 'zarr'", specifier = ">=3" },
 ]
-provides-extras = ["cli", "torch", "plot", "build", "zarr", "s3", "all"]
+provides-extras = ["cli", "torch", "snapshots", "build", "zarr", "s3", "all"]
 
 [[package]]
 name = "timenet-connectors"
@@ -3671,7 +3685,7 @@ dependencies = [
     { name = "numpy", version = "2.5.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pyarrow" },
     { name = "scikit-learn" },
-    { name = "timenet", extra = ["build", "plot"] },
+    { name = "timenet", extra = ["build"] },
     { name = "typer" },
 ]
 
@@ -3683,7 +3697,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.1" },
     { name = "pyarrow", specifier = ">=21" },
     { name = "scikit-learn", specifier = "==1.9.1" },
-    { name = "timenet", extras = ["build", "plot"], editable = "packages/timenet" },
+    { name = "timenet", extras = ["build"], editable = "packages/timenet" },
     { name = "typer", specifier = ">=0.12" },
 ]
 

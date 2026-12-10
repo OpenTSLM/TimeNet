@@ -262,9 +262,9 @@ Follow these rules, so that the same seed always gives the same text:
 
 ## Snapshot a renderer
 
-A prompt snapshot shows what a renderer makes of a task. It is a folder with `prompt.md` and one SVG
-plot per Signal that the Markdown links to. In `prompt.md`, each text part is a code block, and each
-Signal part is its plot. An HTML comment above the plot names the Signal, its span and its number of
+A prompt snapshot shows what a renderer makes of a task. It is a Markdown file and one SVG plot per
+Signal that the Markdown links to. In the Markdown, each text part is a code block, and each Signal
+part is its plot. An HTML comment above the plot names the Signal, its span and its number of
 values. GitHub shows the Markdown with the plots in a pull request, and it shows a changed
 plot side by side with the old one.
 
@@ -279,19 +279,20 @@ from timenet.testing import write_prompt_snapshot
 write_prompt_snapshot(task, Short(), Path("snapshots/short/12"))
 ```
 
-`assert_prompt_snapshot()` checks a committed snapshot in a test. It compares `prompt.md`, and it
-fails with a diff when the rendered text, the order of the parts, or a Signal's span or length
-changed. It also fails when a linked plot is missing, a plot is not linked, or an SVG differs from
-the committed file. A new matplotlib version can change the SVG files, so update the snapshots after
-an upgrade. With `update=True`, it writes the folder instead. In the TimeNet repository, the fixture
-`update_prompt_snapshots` is true when pytest runs with `--update-prompt-snapshots`:
+`assert_prompt_snapshot()` checks a snapshot in a pytest test through
+[syrupy](https://syrupy-project.github.io/syrupy/). Install `timenet[snapshots]` for it, and pass
+the `snapshot` fixture of syrupy:
 
 ```python
-def test_short_renderer(task, update_prompt_snapshots):
-    assert_prompt_snapshot(
-        task,
-        Short(),
-        Path("snapshots/short/12"),
-        update=update_prompt_snapshots,
-    )
+def test_short_renderer(task, snapshot):
+    assert_prompt_snapshot(task, Short(), snapshot)
 ```
+
+syrupy stores the Markdown and each plot as a file of its own in the `__snapshots__` folder next to
+the test file, and the Markdown links each plot by its file name there. The test fails with a diff
+when the rendered text, the order of the parts, or a Signal's span or length changed. It also fails
+when an SVG differs from the stored file. A new matplotlib version can change the SVG files, so
+update the snapshots after an upgrade. Run `pytest --snapshot-update` to write the snapshots again
+and to remove the ones that no test checks.
+
+When one test checks several tasks, give each snapshot a `name`, such as `name="short-12"`.

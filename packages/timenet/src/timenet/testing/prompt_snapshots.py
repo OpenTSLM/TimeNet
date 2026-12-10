@@ -1,20 +1,19 @@
 """Write and check prompt snapshots: a task rendered into Markdown, with an SVG plot per Signal.
 
-A snapshot is a folder with ``prompt.md`` and one SVG per Signal that the Markdown links to. GitHub
-shows both in a pull request, so a reviewer sees the rendered prompt and the plots. A test compares
-``prompt.md`` and the SVGs with the committed ones.
+A snapshot is a Markdown file and one SVG file per Signal that the Markdown links to. GitHub shows both in a pull
+request, so a reviewer sees the rendered prompt and the plots. A test compares them with the committed ones through
+syrupy.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-import difflib
 import io
 from itertools import count
 import math
 from pathlib import Path
 import re
-import tempfile
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 import warnings
 
 import numpy as np
@@ -29,6 +28,11 @@ from timenet.prompts.verbose_renderer import VerbosePromptRenderer
 from timenet.types import Task
 
 
+if TYPE_CHECKING:
+    from syrupy.assertion import SnapshotAssertion
+    from syrupy.extensions.single_file import SingleFileSnapshotExtension
+
+
 SNAPSHOT_RENDERERS: Mapping[str, PromptRenderer] = MappingProxyType({"verbose": VerbosePromptRenderer()})
 """The renderers used for prompt snapshots of connectors, by the name of their snapshot folder.
 
@@ -40,7 +44,6 @@ MAX_PLOT_POINTS = 2000
 """Above this many values, a signal is processed into buckets, and a plot shows a band from the minimum to the maximum, and the median of each bucket instead."""
 
 _PLOT_BUCKETS = 1000
-_UPDATE_FLAG = "--update-prompt-snapshots"
 _SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 _PLOT_GLOB = "signal-*.svg"
 _CARRIAGE_RETURN_SYMBOL = "\N{SYMBOL FOR CARRIAGE RETURN}"
@@ -72,88 +75,84 @@ def write_prompt_snapshot(
         dataset: The dataset and version to name in the header, such as ``timenet/hello-world@1.0.0``.
         description: What the snapshot shows, for a reviewer, as a paragraph below the title.
     """
-    snapshot = _snapshot(task, renderer, dataset, description)
+    snapshot = _snapshot(task, renderer, dataset, description, plot_file_name=lambda plot: f"{plot}.svg")
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "prompt.md").write_bytes(snapshot.markdown.encode("utf-8"))
-    for name, signal in snapshot.plots.items():
-        _write_svg(signal, directory / name)
+    for plot, signal in snapshot.plots.items():
+        (directory / f"{plot}.svg").write_text(_svg_of(signal), encoding="utf-8")
     for path in directory.glob(_PLOT_GLOB):
-        if path.name not in snapshot.plots:
+        if path.stem not in snapshot.plots:
             path.unlink()
 
 
 def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header settings are keywords
     task: Task,
     renderer: PromptRenderer,
-    directory: Path,
+    snapshot: "SnapshotAssertion",
     *,
-    update: bool,
+    name: str | None = None,
     dataset: str | None = None,
     description: str | None = None,
 ) -> None:
-    """Check the committed snapshot of the task, or write it with ``update``.
+    """Compare the snapshot of the task with the one that syrupy stores, or store it under ``--snapshot-update``.
 
-    The check compares ``prompt.md``, makes sure that the folder holds exactly the plots it links, and
-    compares each SVG byte for byte.
+    syrupy stores the Markdown and each SVG plot as a file of its own in the ``__snapshots__`` folder next to the
+    test file, and the Markdown links each plot by its file name there. A plot is compared byte for byte.
 
     Args:
         task: A classification task or an answer task in a dataset.
         renderer: The renderer.
-        directory: The snapshot folder.
-        update: Write the snapshot instead of checking it, as ``--update-prompt-snapshots`` asks.
+        snapshot: The ``snapshot`` fixture of syrupy.
+        name: Tells the snapshots of one test apart, such as ``verbose-12``, when the test checks several tasks.
         dataset: The dataset and version to name in the header, as for :func:`write_prompt_snapshot`.
         description: What the snapshot shows, as for :func:`write_prompt_snapshot`.
 
     Raises:
-        AssertionError: If ``prompt.md`` is missing or differs, a linked plot is missing, a plot is not
-            linked, or an SVG plot differs.
-    """
-    if update:
-        write_prompt_snapshot(task, renderer, directory, dataset=dataset, description=description)
-        return
-    path = directory / "prompt.md"
-    if not path.is_file():
-        raise AssertionError(f"no prompt snapshot at {path}; run pytest with {_UPDATE_FLAG} to write it")
-    snapshot = _snapshot(task, renderer, dataset, description)
-    markdown, plots = snapshot.markdown, snapshot.plots
-    committed = path.read_bytes().decode("utf-8")
-    if committed != markdown:
-        diff = difflib.unified_diff(
-            committed.splitlines(keepends=True), markdown.splitlines(keepends=True), "committed", "rendered"
+        AssertionError: If the Markdown or a plot differs from the stored one, or is not stored yet. The message
+            shows the difference.
+        ImportError: If syrupy is not installed.
+    """  # ruff: ignore[docstring-extraneous-exception] - raised by _snapshot_extensions
+    markdown_extension, svg_extension = _snapshot_extensions()
+
+    def plot_file_name(plot: str) -> str:
+        location = svg_extension.get_location(
+            test_location=snapshot.test_location, index=_plot_snapshot_name(name, plot)
         )
-        raise AssertionError(
-            f"prompt snapshot {path} differs from the rendered task; run pytest with {_UPDATE_FLAG} to update it:\n"
-            + "".join(diff)
-        )
-    missing = [name for name in plots if not (directory / name).is_file()]
-    if missing:
-        raise AssertionError(f"prompt snapshot {path} links missing plots {missing}; run pytest with {_UPDATE_FLAG}")
-    unlinked = sorted(plot.name for plot in directory.glob(_PLOT_GLOB) if plot.name not in plots)
-    if unlinked:
-        raise AssertionError(
-            f"prompt snapshot {path} does not link the plots {unlinked}; run pytest with {_UPDATE_FLAG}"
-        )
-    _check_svg_plots(directory, plots)
+        return Path(location).name
+
+    rendered = _snapshot(task, renderer, dataset, description, plot_file_name=plot_file_name)
+    expected = snapshot(name=name or "prompt", extension_class=markdown_extension)
+    if rendered.markdown != expected:
+        raise AssertionError("\n".join(expected.get_assert_diff()))
+    for plot, signal in rendered.plots.items():
+        expected = snapshot(name=_plot_snapshot_name(name, plot), extension_class=svg_extension)
+        if _svg_of(signal) != expected:
+            raise AssertionError(f"the plot {plot_file_name(plot)} differs from the stored one")
 
 
-def _check_svg_plots(directory: Path, plots: Mapping[str, Signal]) -> None:
-    """Plot each Signal again and compare the bytes with the committed SVG file.
+def _plot_snapshot_name(name: str | None, plot: str) -> str:
+    """Return the name of a plot's snapshot within its test, such as ``verbose-12-signal-1-x``."""
+    return plot if name is None else f"{name}-{plot}"
+
+
+def _snapshot_extensions() -> tuple[type["SingleFileSnapshotExtension"], type["SingleFileSnapshotExtension"]]:
+    """Return the syrupy extensions that store a snapshot's Markdown and its SVG plots.
 
     Raises:
-        AssertionError: If an SVG plot differs, naming each one.
+        ImportError: If syrupy is not installed.
     """
-    with tempfile.TemporaryDirectory() as scratch:
-        differing = []
-        for name, signal in plots.items():
-            rendered = Path(scratch) / name
-            _write_svg(signal, rendered)
-            if rendered.read_bytes() != (directory / name).read_bytes():
-                differing.append(name)
-    if differing:
-        raise AssertionError(
-            f"the SVG plots {differing} in {directory} differ from the rendered task; run pytest with {_UPDATE_FLAG} "
-            "to update them"
+    # syrupy is the optional extra timenet[snapshots], so only a check through syrupy imports it.
+    try:
+        from syrupy.extensions.image import (  # ruff: ignore[import-outside-top-level] - an optional extra
+            SVGImageSnapshotExtension,
         )
+
+        from timenet.testing._syrupy_extensions import (  # ruff: ignore[import-outside-top-level] - an optional extra
+            MarkdownSnapshotExtension,
+        )
+    except ImportError as error:
+        raise ImportError("checking prompt snapshots needs syrupy; install timenet[snapshots]") from error
+    return MarkdownSnapshotExtension, SVGImageSnapshotExtension
 
 
 @dataclass(frozen=True)
@@ -163,11 +162,21 @@ class _Snapshot:
     markdown: str
     """The content of ``prompt.md``."""
     plots: Mapping[str, Signal]
-    """The Signal to plot for each SVG file name that ``prompt.md`` links."""
+    """The Signal to plot for each plot name, such as ``signal-1-x``."""
 
 
-def _snapshot(task: Task, renderer: PromptRenderer, dataset: str | None, description: str | None) -> _Snapshot:
-    """Return the Markdown of the snapshot, and the Signal to plot for each SVG file name."""
+def _snapshot(
+    task: Task,
+    renderer: PromptRenderer,
+    dataset: str | None,
+    description: str | None,
+    *,
+    plot_file_name: Callable[[str], str],
+) -> _Snapshot:
+    """Return the Markdown of the snapshot, and the Signal to plot for each plot name.
+
+    The Markdown links each plot by ``plot_file_name(plot name)``.
+    """
     prompt = render(task, renderer)
     header = f"`{renderer!r}`" if dataset is None else f"`{dataset}` · `{renderer!r}`"
     lines = [f"# Task {task.id}", ""]
@@ -179,11 +188,13 @@ def _snapshot(task: Task, renderer: PromptRenderer, dataset: str | None, descrip
     for title, parts in (("Input", prompt.input), ("Target", prompt.target)):
         lines += [f"## {title}", ""]
         for part in parts:
-            lines += [*_part_lines(part, numbers, plots), ""]
+            lines += [*_part_lines(part, numbers, plots, plot_file_name), ""]
     return _Snapshot(markdown="\n".join(lines).rstrip("\n") + "\n", plots=plots)
 
 
-def _part_lines(part: PromptPart, numbers: count, plots: dict[str, Signal]) -> list[str]:
+def _part_lines(
+    part: PromptPart, numbers: count, plots: dict[str, Signal], plot_file_name: Callable[[str], str]
+) -> list[str]:
     """Return the lines of one part. A Signal part adds its plot to ``plots``."""
     if isinstance(part, TextPart):
         return _code_block(part.text)
@@ -196,9 +207,10 @@ def _part_lines(part: PromptPart, numbers: count, plots: dict[str, Signal]) -> l
     number = next(numbers)
     if _can_plot(signal):
         name = signal.name if _SAFE_NAME.fullmatch(signal.name) else None
-        file_name = f"signal-{number}-{name}.svg" if name else f"signal-{number}.svg"
-        plots[file_name] = signal
-        lines.append(f"![{signal.name}]({file_name})")
+        plot = f"signal-{number}-{name}" if name else f"signal-{number}"
+        plots[plot] = signal
+        # The angle brackets let the link hold the square brackets of a syrupy file name.
+        lines.append(f"![{signal.name}](<{plot_file_name(plot)}>)")
     else:
         lines.append(f"*Not plotted: dtype {signal.spec.dtype}, value shape {signal.spec.value_shape}.*")
     if part.caption:
@@ -323,20 +335,20 @@ def _compact_svg(svg: str) -> str:
     return _SPACE_BETWEEN_TAGS.sub("><", svg)
 
 
-def _write_svg(signal: Signal, path: Path) -> None:
-    """Plot the Signal into an SVG file whose bytes depend only on the values and the matplotlib version.
+def _svg_of(signal: Signal) -> str:
+    """Return a plot of the Signal as SVG text that depends only on the values and the matplotlib version.
 
     Raises:
         ImportError: If matplotlib is not installed.
     """
-    # matplotlib is the optional extra timenet[plot]. The rest of timenet.testing does not need it, so a top-level
+    # matplotlib is the optional extra timenet[snapshots]. The rest of timenet.testing does not need it, so a top-level
     # import would make every user of the test helpers install it.
     try:
         import matplotlib  # ruff: ignore[import-outside-top-level] - an optional extra
         from matplotlib import style  # ruff: ignore[import-outside-top-level] - an optional extra
         from matplotlib.figure import Figure  # ruff: ignore[import-outside-top-level] - an optional extra
     except ImportError as error:
-        raise ImportError("prompt snapshot plots need matplotlib; install timenet[plot]") from error
+        raise ImportError("prompt snapshot plots need matplotlib; install timenet[snapshots]") from error
 
     x, label = _x_axis(signal)
     values = _values_as_floats(signal)
@@ -370,4 +382,4 @@ def _write_svg(signal: Signal, path: Path) -> None:
         figure.tight_layout()
         svg = io.StringIO()
         figure.savefig(svg, format="svg", metadata={"Date": None})
-    path.write_text(_compact_svg(svg.getvalue()), encoding="utf-8")
+    return _compact_svg(svg.getvalue())

@@ -13,7 +13,7 @@ from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import OrdinalAxis, RegularAxis
 from timenet.prompts import BasicPromptRenderer, PromptBuilder, PromptRenderer, RenderContext
 from timenet.prompts.views import TaskInputView, TaskTargetView
-from timenet.testing import assert_prompt_snapshot, write_prompt_snapshot
+from timenet.testing import write_prompt_snapshot
 from timenet.testing.prompt_snapshots import _summarize_buckets, _x_axis
 from timenet.types import ClassificationTask, MissingReason, MissingValues, TimeSeriesSpec, ureg
 
@@ -46,44 +46,6 @@ def test_the_header_names_the_dataset(capture: Capture, tmp_path: Path):
         .read_text()
         .startswith(f"# Task {capture.task.id}\n\n`timenet/test@1.0.0` · `{BasicPromptRenderer()!r}`\n\n## Input\n\n")
     )
-
-
-def test_assert_fails_with_a_diff_when_the_text_changes(capture: Capture, tmp_path: Path):
-    write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path)
-    prompt = tmp_path / "prompt.md"
-    prompt.write_text(prompt.read_text().replace("sleep\n```", "light\n```"))
-
-    with pytest.raises(AssertionError, match=r"(?s)--update-prompt-snapshots.*-light\n\+sleep"):
-        assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False)
-
-
-def test_assert_fails_and_names_the_update_flag_without_a_snapshot(capture: Capture, tmp_path: Path):
-    with pytest.raises(AssertionError, match=r"no prompt snapshot.*--update-prompt-snapshots"):
-        assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False)
-
-
-def test_assert_fails_when_an_svg_differs(capture: Capture, tmp_path: Path):
-    write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path)
-    plot = tmp_path / "signal-2-y.svg"
-    plot.write_bytes(plot.read_bytes().replace(b"</svg>", b"<!-- changed --></svg>"))
-
-    with pytest.raises(AssertionError, match=r"signal-2-y\.svg.*--update-prompt-snapshots"):
-        assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False)
-
-
-def test_a_plot_that_prompt_md_does_not_link_fails_until_an_update_removes_it(capture: Capture, tmp_path: Path):
-    write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path)
-    (tmp_path / "signal-9-old.svg").write_text("<svg/>")
-    (tmp_path / "diagram.svg").write_text("<svg/>")
-
-    with pytest.raises(AssertionError, match=re.escape("signal-9-old.svg")):
-        assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False)
-
-    assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=True)
-
-    assert not (tmp_path / "signal-9-old.svg").exists()
-    assert (tmp_path / "diagram.svg").exists()
-    assert_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path, update=False)
 
 
 def test_fence_is_longer_than_the_backticks_in_the_text(capture: Capture, tmp_path: Path):
@@ -146,7 +108,6 @@ def test_signals_that_cannot_be_plotted_get_a_placeholder(capture, tmp_path, spe
     text = (tmp_path / "prompt.md").read_text()
     assert f"*Not plotted: {placeholder}.*" in text
     assert list(tmp_path.glob("*.svg")) == []
-    assert_prompt_snapshot(task, BasicPromptRenderer(), tmp_path, update=False)
 
 
 def test_ordinal_signal_counts_steps(capture: Capture, tmp_path: Path):
@@ -187,7 +148,7 @@ def test_a_name_that_is_no_safe_file_name_gets_a_numbered_file(capture: Capture,
 
     write_prompt_snapshot(task, BasicPromptRenderer(), tmp_path)
 
-    assert "![lead II/aVR](signal-1.svg)" in (tmp_path / "prompt.md").read_text()
+    assert "![lead II/aVR](<signal-1.svg>)" in (tmp_path / "prompt.md").read_text()
 
 
 def test_the_users_matplotlib_settings_do_not_change_the_plots(capture: Capture, tmp_path: Path):
@@ -196,3 +157,11 @@ def test_the_users_matplotlib_settings_do_not_change_the_plots(capture: Capture,
         write_prompt_snapshot(capture.task, BasicPromptRenderer(), tmp_path / "custom")
 
     assert _files(tmp_path / "default") == _files(tmp_path / "custom")
+
+
+def test_each_plot_that_a_stored_snapshot_links_is_stored_next_to_it():
+    folder = Path(__file__).parent / "__snapshots__" / "test_renderer_snapshots"
+    links = [link for markdown in folder.glob("*.md") for link in re.findall(r"\]\(<([^>]+)>\)", markdown.read_text())]
+
+    assert links
+    assert [link for link in links if not (folder / link).is_file()] == []
