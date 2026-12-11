@@ -45,7 +45,7 @@ Options:
   - standing
   - vehicle
   - walking
-Answer with one label.
+Answer with one label (bicycling, sleep, ...).
 ```
 
 ## Target

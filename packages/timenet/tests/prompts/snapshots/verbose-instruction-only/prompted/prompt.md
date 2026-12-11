@@ -38,7 +38,7 @@ Context:
   instructions: Use only the acceleration.
 What is the subject doing?
 Label set: walmsley_2020: Movement behavior.
-Answer with one label.
+Answer with one label (moderate-vigorous, sleep, ...).
 ```
 
 ## Target

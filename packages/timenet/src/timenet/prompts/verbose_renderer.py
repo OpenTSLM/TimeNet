@@ -93,7 +93,7 @@ class VerbosePromptRenderer(PromptRenderer):
         for record_number, record in enumerate(task.input_records, start=1):
             prompt += render_record(record_number, record)
         prompt += render_dataset_annotations(task.dataset_annotations)
-        prompt += self._render_question(task, settings)
+        prompt += self._render_question(task, settings, ctx)
         return prompt
 
     @override
@@ -113,7 +113,9 @@ class VerbosePromptRenderer(PromptRenderer):
             prompt.add_text(task.rationale, "")
         return prompt.add_text(*(reply_line(target, markers, settings) for target in task.targets))
 
-    def _render_question(self, task: TaskInputView, option_settings: OptionSettings) -> PromptBuilder:
+    def _render_question(
+        self, task: TaskInputView, option_settings: OptionSettings, ctx: RenderContext
+    ) -> PromptBuilder:
         """Render the question: either the task's own prompt, or else the question from the label set."""
         prompt = PromptBuilder()
         if not isinstance(task, ClassificationInputView):
@@ -124,7 +126,7 @@ class VerbosePromptRenderer(PromptRenderer):
         if option_settings.show:
             prompt.add_text(*render_options_lines(task.label_set, option_settings))
         if self.render_answer_instructions:
-            prompt.add_text(render_answer_instructions(task.label_set, option_settings))
+            prompt.add_text(render_answer_instructions(task.label_set, option_settings, ctx))
         return prompt
 
 
@@ -262,6 +264,18 @@ def render_options_lines(label_set: LabelSetView, settings: OptionSettings) -> l
     ]
 
 
+_MAX_EXAMPLE_LABEL_NAMES = 2
+
+
+def _render_example_label_names(label_set: LabelSetView, ctx: RenderContext) -> str:
+    """Return every label name of a small label set, or else two that the seed picks, in label set order, and "..."."""
+    names = [label.name for label in label_set.labels]
+    if len(names) <= _MAX_EXAMPLE_LABEL_NAMES:
+        return ", ".join(names)
+    picked = set(ctx.rng("answer_examples").sample(range(len(names)), _MAX_EXAMPLE_LABEL_NAMES))
+    return ", ".join([*(name for index, name in enumerate(names) if index in picked), "..."])
+
+
 _MARKER_NOUNS = {
     OptionMarker.NUMBERS: "number",
     OptionMarker.UPPER_LETTERS: "letter",
@@ -271,12 +285,17 @@ _MARKER_NOUNS = {
 }
 
 
-def render_answer_instructions(label_set: LabelSetView, settings: OptionSettings) -> str:
-    """Return the sentence that says how many labels to answer with, and in which form."""
+def render_answer_instructions(label_set: LabelSetView, settings: OptionSettings, ctx: RenderContext) -> str:
+    """Return the sentence that says how many labels to answer with, and in which form.
+
+    A reply with label names gives example names in brackets, such as ``(sitting, walking, ...)``, so the reader
+    knows that a label is the name before the colon of an option.
+    """
     if settings.reply_format is OptionReplyFormat.NAME:
+        example_names = _render_example_label_names(label_set, ctx)
         if label_set.multi_label:
-            return "Answer with every label that applies, one per line."
-        return "Answer with one label."
+            return f"Answer with every label that applies ({example_names}), one per line."
+        return f"Answer with one label ({example_names})."
     noun = _MARKER_NOUNS[settings.marker]
     what = noun if settings.reply_format is OptionReplyFormat.MARKER else f"{noun} and the name"
     if label_set.multi_label:

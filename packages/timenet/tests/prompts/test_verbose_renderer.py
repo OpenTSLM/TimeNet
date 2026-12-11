@@ -1,4 +1,4 @@
-from _prompt_capture import Capture
+from _prompt_capture import WALMSLEY, Capture
 import pytest
 
 from timenet.errors import TimeFValidationError
@@ -51,10 +51,11 @@ def test_shuffle_options_shuffles_the_options_but_not_the_reply(capture: Capture
     assert render(task, renderer, random_seed=3).target == (TextPart("sleep"),)
 
 
-def test_without_shuffle_options_the_seed_changes_nothing(capture: Capture):
+def test_without_shuffle_options_the_seed_changes_only_the_answer_instruction(capture: Capture):
     with_seed = render(capture.task, VerbosePromptRenderer(), random_seed=3)
+    without_seed = render(capture.task, VerbosePromptRenderer())
 
-    assert _text(with_seed.input) == _text(render(capture.task, VerbosePromptRenderer()).input)
+    assert _text(with_seed.input).splitlines()[:-1] == _text(without_seed.input).splitlines()[:-1]
 
 
 def _sleep_line(text: str) -> str:
@@ -83,7 +84,7 @@ def test_random_settings_agree_between_input_and_reply(capture: Capture):
         marker = (
             _sleep_line(text).strip().removeprefix("- ").removeprefix("* ").removesuffix("sleep: Non-waking behavior.")
         )
-        if instruction == "Answer with one label.":
+        if instruction.startswith("Answer with one label ("):
             forms.add("name")
             expected = "sleep"
         elif instruction.endswith("and the name of one option."):
@@ -112,3 +113,29 @@ def test_option_settings_leave_an_answer_task_alone(capture: Capture):
     plain = render(task, VerbosePromptRenderer())
 
     assert (_text(marked.input), _text(marked.target)) == (_text(plain.input), _text(plain.target))
+
+
+def _instruction(task, seed: int = 0) -> str:
+    return _text(render(task, VerbosePromptRenderer(), random_seed=seed).input).splitlines()[-1]
+
+
+@pytest.mark.parametrize(
+    ("multi_label", "instruction"),
+    [
+        (False, "Answer with one label (yes, no)."),
+        (True, "Answer with every label that applies (yes, no), one per line."),
+    ],
+)
+def test_the_answer_instruction_names_every_label_of_two(capture: Capture, multi_label: bool, instruction: str):
+    label_set = capture.label_set(multi_label=multi_label, labels={"yes": None, "no": None})
+
+    assert _instruction(capture.replace(label_set=label_set, targets="yes")) == instruction
+
+
+def test_the_answer_instruction_names_two_labels_of_more_in_label_set_order(capture: Capture):
+    instructions = {_instruction(capture.task, seed) for seed in range(20)}
+
+    pairs = {(first, second) for first in WALMSLEY for second in WALMSLEY if first < second}
+    assert instructions <= {f"Answer with one label ({first}, {second}, ...)." for first, second in pairs}
+    assert len(instructions) > 1
+    assert _instruction(capture.task, 3) == _instruction(capture.task, 3)
