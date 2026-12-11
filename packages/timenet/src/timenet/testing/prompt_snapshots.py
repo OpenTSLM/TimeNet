@@ -99,7 +99,7 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
 
     The check compares ``prompt.md``, makes sure that the folder holds exactly the plots it links, and
     compares each SVG byte for byte. It makes every comparison before it fails, so the message names
-    each difference.
+    all differences.
 
     Args:
         task: A classification task or an answer task in a dataset.
