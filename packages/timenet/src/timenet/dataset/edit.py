@@ -8,7 +8,7 @@ and the system never reuses them, so surviving references stay valid without ren
 content-addressed or deduplicating backend, the rewrite stores only the chunks that changed.
 """
 
-from collections.abc import Callable, Collection, Container, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Container, Iterable, Iterator, Mapping, Sequence
 from copy import copy, deepcopy
 from dataclasses import replace
 from itertools import product
@@ -228,70 +228,125 @@ def mask_outside_task_scopes(dataset: TimeFDataset, *, missing: MissingValues) -
         TimeFEditError: If ``dataset`` streams its tasks.
     """  # ruff: ignore[docstring-extraneous-exception] - raised by _refuse_task_stream
     _refuse_task_stream(dataset)
-    covered = _covered_steps(dataset)
-    masks = {
-        signal.id: ~covered[signal.id] if signal.id in covered else np.ones(signal.n_values, dtype=bool)
-        for record in dataset.records
-        for signal in record.walk_signals()
-    }
-    masked_spec_types = {
-        signal.spec.spec_type
-        for record in dataset.records
-        for signal in record.walk_signals()
-        if masks[signal.id].any()
-    }
+    drop_masks = _compute_drop_masks_by_signal(dataset)
+    dropped_spec_types = _spec_types_with_dropped_values(dataset, drop_masks)
     copies: dict[int, Annotation] = {}
     annotations = _copied(dataset.annotations, copies)
     records = [_copy_record(record, copies) for record in dataset.records]
-    for record in records:
-        for signal in record.walk_signals():
-            if signal.spec.spec_type in masked_spec_types:
-                _mask_values(signal, masks[signal.id], missing)
+    _drop_uncovered_values(records, drop_masks, dropped_spec_types, missing)
     reachable = _reachability(dataset, records, copies)
     tasks = _rebuild_tasks(dataset, set(), {record.id: record for record in records}, reachable, copies)
     return _edited(dataset, records, annotations, tasks, {})
 
 
-def _covered_steps(dataset: TimeFDataset) -> dict[EntityId, np.ndarray]:
-    """Return, for each Signal that a task covers, which of its steps the tasks cover, by Signal ID.
+def _compute_drop_masks_by_signal(dataset: TimeFDataset) -> dict[EntityId, np.ndarray]:
+    """Return, for every Signal, one boolean per step that is true where no task covers the step, by Signal ID."""
+    keep_masks = _compute_keep_masks_by_signal(dataset)
+    drop_masks: dict[EntityId, np.ndarray] = {}
+    for signal in _signals_of(dataset.records):
+        if signal.id in drop_masks:
+            continue
+        keep_mask = keep_masks.get(signal.id)
+        # The keep mask is not needed afterwards, so it turns into the drop mask in place.
+        drop_masks[signal.id] = (
+            np.ones(signal.n_values, dtype=bool) if keep_mask is None else np.logical_not(keep_mask, out=keep_mask)
+        )
+    return drop_masks
+
+
+def _spec_types_with_dropped_values(dataset: TimeFDataset, drop_masks: Mapping[EntityId, np.ndarray]) -> set[str]:
+    """Return the spec types of the Signals that get at least one missing value."""
+    return {signal.spec.spec_type for signal in _signals_of(dataset.records) if drop_masks[signal.id].any()}
+
+
+def _drop_uncovered_values(
+    records: Sequence[Record], drop_masks: Mapping[EntityId, np.ndarray], spec_types: set[str], missing: MissingValues
+) -> None:
+    """Apply its drop mask to each Signal copy of one of ``spec_types``.
+
+    Every Signal of such a spec type gets ``missing`` in its spec, also one without a dropped value, so that the
+    Signals of a spec type keep one spec.
+    """
+    axis_keep_masks = _compute_keep_masks_by_irregular_axis(_signals_of(records), drop_masks)
+    for signal in _signals_of(records):
+        if signal.spec.spec_type in spec_types:
+            _apply_drop_mask(signal, drop_masks[signal.id], missing, axis_keep_masks.get(id(signal.time_axis)))
+
+
+def _compute_keep_masks_by_irregular_axis(
+    signals: Iterable[Signal], drop_masks: Mapping[EntityId, np.ndarray]
+) -> dict[int, np.ndarray]:
+    """Return, for each irregular axis, which of its samples stay.
+
+    A sample stays when any Signal on the axis keeps its value, so the Signals that share an axis keep the same
+    time offsets. The first and the last sample always stay, so that each Signal keeps its window.
+
+    Returns:
+        One boolean per sample, true where the sample stays, by the ``id`` of the axis object.
+    """
+    keep_masks: dict[int, np.ndarray] = {}
+    for signal in signals:
+        if not isinstance(signal.time_axis, IrregularAxis):
+            continue
+        keep_mask = ~drop_masks[signal.id]
+        keep_mask[[0, -1]] = True
+        axis = id(signal.time_axis)
+        if axis in keep_masks:
+            keep_masks[axis] |= keep_mask
+        else:
+            keep_masks[axis] = keep_mask
+    return keep_masks
+
+
+def _compute_keep_masks_by_signal(dataset: TimeFDataset) -> dict[EntityId, np.ndarray]:
+    """Return, for each Signal that a task covers, one boolean per step that is true where a task covers the step.
 
     The scope and the span targets of a task cover its inputs, and a task without a scope covers them whole. A task
     covers whole each other Record and Signal that it references: its Record and Signal targets, and its candidates.
-    Note: A correspondence task without candidates has the whole dataset as its candidates.
+    A correspondence task without candidates has the whole dataset as its candidates.
 
     Returns:
-        One boolean per step of each covered Signal, true where a task covers the step. A Signal that no task
-        covers is absent.
+        The keep masks by Signal ID. A Signal that no task covers is absent.
     """
-    covered: dict[EntityId, np.ndarray] = {}
-
-    def steps_of(signal: Signal) -> np.ndarray:
-        if signal.id not in covered:
-            covered[signal.id] = np.zeros(signal.n_values, dtype=bool)
-        return covered[signal.id]
-
-    def cover_whole(records: Iterable[Record]) -> None:
-        for signal in _signals_of(records):
-            steps_of(signal)[:] = True
-
+    keep_masks: dict[EntityId, np.ndarray] = {}
     for task in dataset.tasks:
-        spans = task.spans()
-        if task.scope is None or any(span.is_point for span in spans):
-            # A point covers no range of values, so the task keeps its inputs whole.
-            cover_whole(task.inputs)
-        else:
-            for signal, span in product(_signals_of(task.inputs), spans):
-                if (steps := _steps_in_scope(signal, span)) is not None:
-                    steps_of(signal)[steps.start : steps.stop] = True
-        # A candidate or a Record target stays whole, also when it is an input too.
-        targets = task.targets or ()
-        cover_whole((*getattr(task, "candidate_records", ()), *(t for t in targets if isinstance(t, Record))))
-        for target in targets:
-            if isinstance(target, Signal):
-                steps_of(target)[:] = True
-        if isinstance(task, TSCorrespondenceTask) and not task.candidate_records:
-            cover_whole(dataset.records)
-    return covered
+        _mark_kept_steps_of_task(keep_masks, task, dataset)
+    return keep_masks
+
+
+def _mark_kept_steps_of_task(keep_masks: dict[EntityId, np.ndarray], task: Task, dataset: TimeFDataset) -> None:
+    """Set to true in ``keep_masks`` every step that one task covers."""
+    spans = task.spans()
+    # A point covers no range of values, so a task with a point keeps its inputs whole.
+    if task.scope is not None and not any(span.is_point for span in spans):
+        for signal, span in product(_signals_of(task.inputs), spans):
+            if (steps := _steps_in_scope(signal, span)) is not None:
+                _keep_mask_of(keep_masks, signal)[steps.start : steps.stop] = True
+    for signal in _signals_kept_whole(task, dataset):
+        _keep_mask_of(keep_masks, signal)[:] = True
+
+
+def _signals_kept_whole(task: Task, dataset: TimeFDataset) -> Iterator[Signal]:
+    """Yield the Signals whose every step a task keeps.
+
+    They are its inputs if it has no scope or a point, its candidates, its Record and Signal targets, and every
+    Signal of the dataset for a correspondence task without candidates. A candidate or a Record target stays whole,
+    also when it is an input too.
+    """
+    if task.scope is None or any(span.is_point for span in task.spans()):
+        yield from _signals_of(task.inputs)
+    targets = task.targets or ()
+    yield from _signals_of((*getattr(task, "candidate_records", ()), *(t for t in targets if isinstance(t, Record))))
+    yield from (target for target in targets if isinstance(target, Signal))
+    if isinstance(task, TSCorrespondenceTask) and not task.candidate_records:
+        yield from _signals_of(dataset.records)
+
+
+def _keep_mask_of(keep_masks: dict[EntityId, np.ndarray], signal: Signal) -> np.ndarray:
+    """Return the keep mask of a Signal, and add one in which no step is kept yet if it has none."""
+    if signal.id not in keep_masks:
+        keep_masks[signal.id] = np.zeros(signal.n_values, dtype=bool)
+    return keep_masks[signal.id]
 
 
 def _signals_of(records: Iterable[Record]) -> Iterator[Signal]:
@@ -310,26 +365,26 @@ def _steps_in_scope(signal: Signal, scope: Span) -> range | None:
     return range(steps.start, steps.stop)
 
 
-def _mask_values(signal: Signal, mask: np.ndarray, missing: MissingValues) -> None:
-    """Make the values of a Signal copy missing where ``mask`` is true, and let its spec allow missing values.
+def _apply_drop_mask(
+    signal: Signal, drop_mask: np.ndarray, missing: MissingValues, axis_keep_mask: np.ndarray | None
+) -> None:
+    """Make the values of a Signal copy missing where ``drop_mask`` is true, and let its spec allow missing values.
 
-    An irregular Signal loses those values instead, except its first and its last, so that it keeps its window. The
-    copy keeps its ID, so the edit changes it in place instead of building a new Signal. It always replaces the
-    values with an in-memory copy, also when no value is masked. A copy read from a release points at the stored
-    values of that release, and a writer refuses to reuse them under the changed spec.
+    An irregular Signal also loses the samples that ``axis_keep_mask`` does not keep, so the Signals on its axis keep
+    the same time offsets. The copy keeps its ID, so the edit changes it in place instead of building a new Signal.
+    It always replaces the values with an in-memory copy, also when no value is dropped. A copy read from a release
+    points at the stored values of that release, and a writer refuses to reuse them under the changed spec.
     """
-    masked = signal.with_missing_timesteps(mask, missing_reason=missing)
+    masked = signal.with_missing_timesteps(drop_mask, missing_reason=missing)
     values = masked.to_arrow()
     fields: dict[str, object] = {"spec": masked.spec}
-    if isinstance(signal.time_axis, IrregularAxis):
-        keep = ~mask
-        keep[[0, -1]] = True
-        kept_steps = pa.array(np.flatnonzero(keep))
+    if axis_keep_mask is not None:
+        kept_samples = pa.array(np.flatnonzero(axis_keep_mask))
         if isinstance(values, pa.ExtensionArray):
-            values = pa.ExtensionArray.from_storage(values.type, values.storage.take(kept_steps))
+            values = pa.ExtensionArray.from_storage(values.type, values.storage.take(kept_samples))
         else:
-            values = values.take(kept_steps)
-        fields["_time_offsets"] = NumpyArray(signal.time_offsets_us()[keep].copy())
+            values = values.take(kept_samples)
+        fields["_time_offsets"] = NumpyArray(signal.time_offsets_us()[axis_keep_mask].copy())
     fields |= {"_values": ArrowArray(values), "n_values": len(values), "null_count": values.null_count}
     for name, value in fields.items():
         # ruff: ignore[unnecessary-dunder-call] (Signal is frozen)

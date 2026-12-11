@@ -4,9 +4,11 @@ import re
 
 import duckdb
 import numpy as np
+import pyarrow as pa
 import pytest
 
 from timenet.dataset import OrdinalAxis, Record, RegularAxis, Signal, Source, TimeFDataset
+from timenet.dataset.axis import IrregularAxis
 from timenet.dataset.edit import edit_version, keep_tasks, mask_outside_task_scopes, remove_records, remove_signals
 from timenet.errors import TimeFEditError
 from timenet.manifest import Manifest
@@ -803,6 +805,37 @@ def test_mask_removes_the_uncovered_samples_of_an_irregular_signal_but_its_ends(
     assert kept.span_us == signal.span_us
 
 
+def test_signals_on_one_irregular_axis_keep_the_same_time_offsets(tmp_path):
+    dataset = _noted()
+    offsets = [i * 100_000 for i in range(10)]
+    axis = IrregularAxis.spanning(offsets)
+    a, b = (
+        Signal.from_loader(
+            name=name,
+            spec=_REF_SPEC,
+            time_axis=axis,
+            loader=lambda factor=factor: pa.array(np.arange(10, dtype=np.float32) * factor),
+            n_values=10,
+            time_offsets_loader=lambda: pa.array(offsets, type=pa.int64()),
+        )
+        for name, factor in (("a", 1), ("b", 10))
+    )
+    record = dataset.add_record(record=Record(sources=(Source(name="m", signals=(a, b)),)))
+    _scoped(dataset, record, TimeInterval(start_us=150_000, end_us=350_000, time_series=(a,)))
+    _scoped(dataset, record, TimeInterval(start_us=650_000, end_us=850_000, time_series=(b,)))
+
+    masked = mask_outside_task_scopes(dataset, missing=_REMOVED)
+
+    kept_a, kept_b = masked.records[0].signals
+    # Each keeps the samples that either keeps, and the first and the last, but only its own values.
+    assert kept_a.time_offsets_us().tolist() == [0, 200_000, 300_000, 700_000, 800_000, 900_000]
+    assert kept_b.time_offsets_us().tolist() == kept_a.time_offsets_us().tolist()
+    assert _present_values(kept_a) == [2, 3]
+    assert _present_values(kept_b) == [70, 80]
+    with TimeFWriter(tmp_path, masked) as writer:
+        writer.write()
+
+
 def _rendered_parts(task):
     """Return each rendered part of a task: its text, or its Signal's name and values."""
     parts = render(task, VerbosePromptRenderer())
@@ -819,12 +852,13 @@ def test_each_task_renders_the_same_values_after_the_mask():
         np.arange(10, dtype=np.float32), time_offsets_us=[i * 100_000 for i in range(10)], spec=_REF_SPEC, name="irr"
     )
     record = dataset.add_record(record=Record(sources=(Source(name="m", signals=(_signal("reg", 0), irregular)),)))
-    _scoped(dataset, record, TimeInterval.seconds(0.25, 0.5), TimeInterval.seconds(0.7, 0.9), None)
+    _scoped(dataset, record, TimeInterval.seconds(0.25, 0.5), TimeInterval.seconds(0.7, 0.9))
     before = [_rendered_parts(task) for task in dataset.tasks]
 
     masked = mask_outside_task_scopes(dataset, missing=_REMOVED)
 
     assert [_rendered_parts(task) for task in masked.tasks] == before
+    assert all(signal.to_arrow().null_count for signal in masked.records[0].signals)
 
 
 def test_mask_writes_a_release_read_from_disk(tmp_path):
