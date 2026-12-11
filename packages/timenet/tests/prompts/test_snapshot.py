@@ -162,6 +162,23 @@ def test_an_irregular_signal_plots_at_its_times():
     assert (x.tolist(), label) == ([0, 2, 5.5], "time (s)")
 
 
+def _x_tick_labels(svg: str) -> list[str]:
+    return re.findall(r'<g id="xtick_\d+">.*?<text[^>]*>([^<]*)</text>', svg)
+
+
+@pytest.mark.parametrize(("rate_hz", "n_values", "end"), [(16, 16, "1.0"), (10, 7, "0.7")])
+def test_the_x_axis_marks_the_start_and_the_end_of_the_span(
+    capture: Capture, tmp_path: Path, rate_hz: int, n_values: int, end: str
+):
+    # The last value lies one period before the end of the span, so the axis must reach past it.
+    signal = _signal(time_axis=RegularAxis.from_rate_hz(rate_hz), data=[float(i % 3) for i in range(n_values)])
+
+    write_prompt_snapshot(_task_with(capture, signal), BasicPromptRenderer(), tmp_path)
+
+    labels = _x_tick_labels(next(tmp_path.glob("*.svg")).read_text())
+    assert (labels[0], labels[-1]) == ("0.0", end)
+
+
 def test_buckets_give_the_minimum_median_and_maximum_of_each_bucket():
     # 6000 values give 1000 buckets of 6, and each bucket holds 1 to 6.
     values = np.tile(np.arange(1.0, 7.0), 1000).reshape(-1, 1)

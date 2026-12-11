@@ -5,7 +5,7 @@ shows both in a pull request, so a reviewer sees the rendered prompt and the plo
 ``prompt.md`` and the SVGs with the committed ones.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 import difflib
 import io
@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import tempfile
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 import warnings
 
 import numpy as np
@@ -27,6 +28,10 @@ from timenet.prompts.formatting import render_seconds
 from timenet.prompts.render import PromptPart, PromptRenderer, TextPart, render
 from timenet.prompts.verbose_renderer import VerbosePromptRenderer
 from timenet.types import Task
+
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 
 SNAPSHOT_RENDERERS: Mapping[str, PromptRenderer] = MappingProxyType({"verbose": VerbosePromptRenderer()})
@@ -44,6 +49,9 @@ UPDATE_FLAG = "--update-prompt-snapshots"
 """The pytest flag of :mod:`timenet.testing.pytest_plugin` that rewrites the snapshots."""
 _SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 _PLOT_GLOB = "signal-*.svg"
+_MIN_TICK_GAP = 0.05
+"""How close an automatic tick may come to the start or the end of the span, as a share of the span. A closer tick
+is dropped, so that its label does not overlap the label of the start or the end."""
 _CARRIAGE_RETURN_SYMBOL = "\N{SYMBOL FOR CARRIAGE RETURN}"
 """``␍``, which stands for a carriage return in ``prompt.md``.
 
@@ -301,28 +309,59 @@ def _summarize_buckets(x: np.ndarray, values: np.ndarray) -> _BucketSummary:
         )
 
 
-_PATH_DATA = re.compile(r'd="([^"]*)"')
+_PATH_DATA = re.compile(r'\bd="([^"]*)"')
 """The ``d`` attribute of an SVG path, which lists its points."""
 _SPACE_BETWEEN_TAGS = re.compile(r">\s+<")
 """Line breaks and indentation between two SVG tags."""
 
 
-def _join_path_points(path_data: re.Match[str]) -> str:
-    """Return a path's ``d`` attribute with all its points on one line."""
-    points = path_data.group(1).split()
-    return f'd="{" ".join(points)}"'
+def _join_and_round_path_points(path_data: re.Match[str]) -> str:
+    """Return a path's ``d`` attribute with all its points on one line, and each coordinate rounded."""
+    tokens = [_round_path_coordinate(token) for token in path_data.group(1).split()]
+    return f'd="{" ".join(tokens)}"'
+
+
+def _round_path_coordinate(token: str) -> str:
+    """Return a coordinate of a path rounded to a tenth of a point, or a path command such as ``M`` unchanged.
+
+    matplotlib writes six decimals. A tenth of a point is below what a reader sees on a plot of this size, and the
+    shorter numbers make a plot about a quarter smaller.
+    """
+    if token.isalpha():
+        return token
+    # Adding 0.0 turns a rounded -0.0 into 0.0.
+    return f"{round(float(token), 1) + 0.0:.1f}".removesuffix(".0")
 
 
 def _compact_svg(svg: str) -> str:
-    """Return the same SVG image as two lines of text, so that a review tool counts two lines per plot.
+    """Return the SVG image as two lines of text, so that a review tool counts two lines per plot.
 
     matplotlib writes each point of a path on a line of its own, so a long plot has thousands of lines.
 
     Returns:
-        The SVG with each path on one line and no whitespace between tags.
+        The SVG with each path on one line, its coordinates rounded to a tenth of a point, and no whitespace
+        between tags.
     """
-    svg = _PATH_DATA.sub(_join_path_points, svg)
+    svg = _PATH_DATA.sub(_join_and_round_path_points, svg)
     return _SPACE_BETWEEN_TAGS.sub("><", svg)
+
+
+def _mark_the_span(axes: "Axes", start_s: float, end_s: float) -> None:
+    """Let the x-axis run over the span and matplotlib's margin on both sides, with a tick at its start and its end.
+
+    The last value of a regular Signal lies one period before the end of its span. Without the end tick, the axis
+    stops near the last value, and the span looks cut short.
+    """
+    margin = axes.get_xmargin() * (end_s - start_s)
+    axes.set_xlim(start_s - margin, end_s + margin)
+    gap = _MIN_TICK_GAP * (end_s - start_s)
+    inner_ticks = _drop_ticks_outside_span(axes.get_xticks(), start_s + gap, end_s - gap)
+    axes.set_xticks([start_s, *inner_ticks, end_s])
+
+
+def _drop_ticks_outside_span(ticks: Iterable[float], start_s: float, end_s: float) -> list[float]:
+    """Return the ticks that lie strictly between ``start_s`` and ``end_s``."""
+    return [tick for tick in ticks if start_s < tick < end_s]
 
 
 def _write_svg(signal: Signal, path: Path) -> None:
@@ -366,6 +405,9 @@ def _write_svg(signal: Signal, path: Path) -> None:
                 )
                 axes.plot(summary.middle, summary.median[:, column], color=color, linewidth=1)
             title += f", min-max band and median of {len(summary.middle)} buckets"
+        if signal.span_us is not None:
+            start_us, end_us = signal.span_us
+            _mark_the_span(axes, start_us / 1e6, end_us / 1e6)
         axes.set_xlabel(label)
         axes.set_title(title, loc="left")
         axes.grid(alpha=0.3)
