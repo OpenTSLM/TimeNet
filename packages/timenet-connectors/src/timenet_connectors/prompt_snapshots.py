@@ -224,7 +224,6 @@ def _refresh_prompt_fixture(snapshots: _ConnectorSnapshots, release_dir: Path) -
     with _staging_folder(snapshots) as staging:
         with TimeFReader(open_local_version(release_dir)) as reader:
             fixture.import_from(reader, tasks=snapshots.task_ids)
-            # A task can see a short window of a long Record, so the fixture keeps only what the tasks see.
             fixture = mask_outside_task_scopes(fixture, missing=FIXTURE_MISSING_VALUES)
             # A compact control.duckdb takes about 300 KB instead of about 4.5 MB.
             with TimeFWriter(
