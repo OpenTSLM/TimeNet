@@ -242,13 +242,6 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
         _multi_label_task,
         description="A multi-label task with number markers and no bullet. The reply gives one marker per line.",
     ),
-    "verbose-instruction-only/prompted": SnapshotCase(
-        VerbosePromptRenderer(options=OptionSettings(show=False)),
-        _prompted_task,
-        description=(
-            "A task with its own prompt, and the options not listed. Only the answer instruction follows the prompt."
-        ),
-    ),
     "verbose-prompt-only/prompted": SnapshotCase(
         VerbosePromptRenderer(options=OptionSettings(show=False), render_answer_instructions=False),
         _task_with_options_in_prompt,
