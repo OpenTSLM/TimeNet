@@ -5,7 +5,7 @@ shows both in a pull request, so a reviewer sees the rendered prompt and the plo
 ``prompt.md`` and the SVGs with the committed ones.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 import difflib
 import io
@@ -355,8 +355,13 @@ def _mark_the_span(axes: "Axes", start_s: float, end_s: float) -> None:
     margin = axes.get_xmargin() * (end_s - start_s)
     axes.set_xlim(start_s - margin, end_s + margin)
     gap = _MIN_TICK_GAP * (end_s - start_s)
-    inner_ticks = [tick for tick in axes.get_xticks() if start_s + gap < tick < end_s - gap]
+    inner_ticks = _drop_ticks_outside_span(axes.get_xticks(), start_s + gap, end_s - gap)
     axes.set_xticks([start_s, *inner_ticks, end_s])
+
+
+def _drop_ticks_outside_span(ticks: Iterable[float], start_s: float, end_s: float) -> list[float]:
+    """Return the ticks that lie strictly between ``start_s`` and ``end_s``."""
+    return [tick for tick in ticks if start_s < tick < end_s]
 
 
 def _write_svg(signal: Signal, path: Path) -> None:
@@ -400,9 +405,9 @@ def _write_svg(signal: Signal, path: Path) -> None:
                 )
                 axes.plot(summary.middle, summary.median[:, column], color=color, linewidth=1)
             title += f", min-max band and median of {len(summary.middle)} buckets"
-        span_us = signal.span_us
-        if span_us is not None:
-            _mark_the_span(axes, span_us[0] / 1e6, span_us[1] / 1e6)
+        if signal.span_us is not None:
+            start_us, end_us = signal.span_us
+            _mark_the_span(axes, start_us / 1e6, end_us / 1e6)
         axes.set_xlabel(label)
         axes.set_title(title, loc="left")
         axes.grid(alpha=0.3)

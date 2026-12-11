@@ -57,7 +57,7 @@ torch = [
 ]
 # Plots of Signals in prompt snapshots (timenet.testing.prompt_snapshots). Only the SVG writer imports it.
 plot = [
-    "matplotlib>=3.8",
+    "matplotlib>=3.9",
 ]
 # Building a dataset loads its human-authored card YAML and validates it with Pydantic, then runs the
 # connector in an environment built from its own requirements. The PyPI `uv` package ships
