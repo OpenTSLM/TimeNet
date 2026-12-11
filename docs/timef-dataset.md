@@ -494,5 +494,5 @@ with TimeFReader.open(path) as reader:
     small = keep_tasks(reader.read(), [12, 40])
 ```
 
-If the kept tasks see short windows of long Records, `mask_outside_task_scopes()` in the same module
-also masks all values that no task covers, so the written release stays small.
+If the kept tasks only cover short windows of long Records, `mask_outside_task_scopes()` in the same
+module also masks all values that no task covers, so the written release stays small.
