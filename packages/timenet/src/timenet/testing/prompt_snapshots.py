@@ -40,7 +40,8 @@ MAX_PLOT_POINTS = 2000
 """Above this many values, a signal is processed into buckets, and a plot shows a band from the minimum to the maximum, and the median of each bucket instead."""
 
 _PLOT_BUCKETS = 1000
-_UPDATE_FLAG = "--update-prompt-snapshots"
+UPDATE_FLAG = "--update-prompt-snapshots"
+"""The pytest flag of :mod:`timenet.testing.pytest_plugin` that rewrites the snapshots."""
 _SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 _PLOT_GLOB = "signal-*.svg"
 _CARRIAGE_RETURN_SYMBOL = "\N{SYMBOL FOR CARRIAGE RETURN}"
@@ -52,11 +53,12 @@ file the same everywhere.
 """
 
 
-def write_prompt_snapshot(
+def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header settings are keywords
     task: Task,
     renderer: PromptRenderer,
     directory: Path,
     *,
+    title: str | None = None,
     dataset: str | None = None,
     description: str | None = None,
 ) -> None:
@@ -69,10 +71,11 @@ def write_prompt_snapshot(
         task: A classification task or an answer task in a dataset.
         renderer: The renderer.
         directory: The snapshot folder.
+        title: The custom title of ``prompt.md``, such as ``Task 168118``. By default, ``Task`` and the task's ID.
         dataset: The dataset and version to name in the header, such as ``timenet/hello-world@1.0.0``.
         description: What the snapshot shows, for a reviewer, as a paragraph below the title.
     """
-    snapshot = _snapshot(task, renderer, dataset, description)
+    snapshot = _snapshot(task, renderer, title, dataset, description)
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "prompt.md").write_bytes(snapshot.markdown.encode("utf-8"))
     for name, signal in snapshot.plots.items():
@@ -88,60 +91,61 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
     directory: Path,
     *,
     update: bool,
+    title: str | None = None,
     dataset: str | None = None,
     description: str | None = None,
 ) -> None:
     """Check the committed snapshot of the task, or write it with ``update``.
 
     The check compares ``prompt.md``, makes sure that the folder holds exactly the plots it links, and
-    compares each SVG byte for byte.
+    compares each SVG byte for byte. It makes every comparison before it fails, so the message names
+    all differences.
 
     Args:
         task: A classification task or an answer task in a dataset.
         renderer: The renderer.
         directory: The snapshot folder.
         update: Write the snapshot instead of checking it, as ``--update-prompt-snapshots`` asks.
+        title: The title of ``prompt.md``, as for :func:`write_prompt_snapshot`.
         dataset: The dataset and version to name in the header, as for :func:`write_prompt_snapshot`.
         description: What the snapshot shows, as for :func:`write_prompt_snapshot`.
 
     Raises:
         AssertionError: If ``prompt.md`` is missing or differs, a linked plot is missing, a plot is not
-            linked, or an SVG plot differs.
+            linked, or an SVG plot differs. The message names each difference and the flag that updates
+            the snapshot.
     """
     if update:
-        write_prompt_snapshot(task, renderer, directory, dataset=dataset, description=description)
+        write_prompt_snapshot(task, renderer, directory, title=title, dataset=dataset, description=description)
         return
     path = directory / "prompt.md"
     if not path.is_file():
-        raise AssertionError(f"no prompt snapshot at {path}; run pytest with {_UPDATE_FLAG} to write it")
-    snapshot = _snapshot(task, renderer, dataset, description)
-    markdown, plots = snapshot.markdown, snapshot.plots
+        raise AssertionError(f"no prompt snapshot at {path}; run pytest with {UPDATE_FLAG} to write it")
+    snapshot = _snapshot(task, renderer, title, dataset, description)
+    problems = []
     committed = path.read_bytes().decode("utf-8")
-    if committed != markdown:
+    if committed != snapshot.markdown:
         diff = difflib.unified_diff(
-            committed.splitlines(keepends=True), markdown.splitlines(keepends=True), "committed", "rendered"
+            committed.splitlines(keepends=True), snapshot.markdown.splitlines(keepends=True), "committed", "rendered"
         )
-        raise AssertionError(
-            f"prompt snapshot {path} differs from the rendered task; run pytest with {_UPDATE_FLAG} to update it:\n"
-            + "".join(diff)
-        )
-    missing = [name for name in plots if not (directory / name).is_file()]
+        problems.append(f"{path} differs from the rendered task:\n{''.join(diff)}")
+    missing = [name for name in snapshot.plots if not (directory / name).is_file()]
     if missing:
-        raise AssertionError(f"prompt snapshot {path} links missing plots {missing}; run pytest with {_UPDATE_FLAG}")
-    unlinked = sorted(plot.name for plot in directory.glob(_PLOT_GLOB) if plot.name not in plots)
+        problems.append(f"{path} links the missing plots {missing}")
+    unlinked = sorted(plot.name for plot in directory.glob(_PLOT_GLOB) if plot.name not in snapshot.plots)
     if unlinked:
-        raise AssertionError(
-            f"prompt snapshot {path} does not link the plots {unlinked}; run pytest with {_UPDATE_FLAG}"
-        )
-    _check_svg_plots(directory, plots)
+        problems.append(f"{path} does not link the plots {unlinked}")
+    differing = _differing_svg_plots(
+        directory, {name: signal for name, signal in snapshot.plots.items() if name not in missing}
+    )
+    if differing:
+        problems.append(f"the SVG plots {differing} in {directory} differ from the rendered task")
+    if problems:
+        raise AssertionError("\n".join([*problems, f"Run pytest with {UPDATE_FLAG} to update the snapshot."]))
 
 
-def _check_svg_plots(directory: Path, plots: Mapping[str, Signal]) -> None:
-    """Plot each Signal again and compare the bytes with the committed SVG file.
-
-    Raises:
-        AssertionError: If an SVG plot differs, naming each one.
-    """
+def _differing_svg_plots(directory: Path, plots: Mapping[str, Signal]) -> list[str]:
+    """Plot each Signal again, and return the names of the SVG files in ``directory`` whose bytes differ."""
     with tempfile.TemporaryDirectory() as scratch:
         differing = []
         for name, signal in plots.items():
@@ -149,11 +153,7 @@ def _check_svg_plots(directory: Path, plots: Mapping[str, Signal]) -> None:
             _write_svg(signal, rendered)
             if rendered.read_bytes() != (directory / name).read_bytes():
                 differing.append(name)
-    if differing:
-        raise AssertionError(
-            f"the SVG plots {differing} in {directory} differ from the rendered task; run pytest with {_UPDATE_FLAG} "
-            "to update them"
-        )
+    return differing
 
 
 @dataclass(frozen=True)
@@ -166,18 +166,20 @@ class _Snapshot:
     """The Signal to plot for each SVG file name that ``prompt.md`` links."""
 
 
-def _snapshot(task: Task, renderer: PromptRenderer, dataset: str | None, description: str | None) -> _Snapshot:
+def _snapshot(
+    task: Task, renderer: PromptRenderer, title: str | None, dataset: str | None, description: str | None
+) -> _Snapshot:
     """Return the Markdown of the snapshot, and the Signal to plot for each SVG file name."""
     prompt = render(task, renderer)
     header = f"`{renderer!r}`" if dataset is None else f"`{dataset}` · `{renderer!r}`"
-    lines = [f"# Task {task.id}", ""]
+    lines = [f"# {title or f'Task {task.id}'}", ""]
     if description is not None:
         lines += [description, ""]
     lines += [header, ""]
     plots: dict[str, Signal] = {}
     numbers = count(1)
-    for title, parts in (("Input", prompt.input), ("Target", prompt.target)):
-        lines += [f"## {title}", ""]
+    for section, parts in (("Input", prompt.input), ("Target", prompt.target)):
+        lines += [f"## {section}", ""]
         for part in parts:
             lines += [*_part_lines(part, numbers, plots), ""]
     return _Snapshot(markdown="\n".join(lines).rstrip("\n") + "\n", plots=plots)

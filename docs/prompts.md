@@ -92,8 +92,8 @@ TimeNet has default renderers for classification and answer tasks. Your code cho
 
 | Renderer | Question |
 | --- | --- |
-| `BasicPromptRenderer` | The task's own prompt as it is. Without one, a classification task gets "Which label matches the input?" with the options on one line, and an answer task gets no question after its input. With `shuffle_options=True`, the options come in an order that the seed fixes. |
-| `VerbosePromptRenderer` | A prompt renderer that passes all available information to the rendered prompt. Useful for checking for information leakage in connector tests. `options=OptionSettings(...)` sets how it displays the classification options: their order, a bullet and a marker such as `A)`, and whether the reply gives the name, the marker or both. A setting of `RANDOM` lets the seed pick it per task. |
+| `BasicPromptRenderer` | The task's own prompt as it is. Without one, a classification task gets "Which label matches the input?" with the options on one line, and an answer task gets no question after its input. |
+| `VerbosePromptRenderer` | A prompt renderer that passes all available information to the rendered prompt. Useful for checking for information leakage in connector tests. `options=OptionSettings(...)` sets how it displays the classification options. A setting of `RANDOM` lets the seed vary it across tasks. |
 
 The renderers reply with the rationale and an empty line, if the task has a rationale, then one
 label or answer per line. A label with a line break fails with a `TimeFValidationError`, because it
@@ -223,7 +223,7 @@ def key_styles(count: int) -> list[list[str]]:
     return styles
 
 
-class Keyed(PromptRenderer):
+class KeyedPromptRenderer(PromptRenderer):
     def keys(self, labels, ctx: RenderContext) -> dict[str, str]:
         style = ctx.rng("key_style").choice(key_styles(len(labels)))
         return {label.name: key for label, key in zip(labels, style)}
@@ -283,8 +283,10 @@ write_prompt_snapshot(task, Short(), Path("snapshots/short/12"))
 fails with a diff when the rendered text, the order of the parts, or a Signal's span or length
 changed. It also fails when a linked plot is missing, a plot is not linked, or an SVG differs from
 the committed file. A new matplotlib version can change the SVG files, so update the snapshots after
-an upgrade. With `update=True`, it writes the folder instead. In the TimeNet repository, the fixture
-`update_prompt_snapshots` is true when pytest runs with `--update-prompt-snapshots`:
+an upgrade. With `update=True`, it writes the folder instead. The pytest plugin
+`timenet.testing.pytest_plugin` adds the fixture `update_prompt_snapshots`, which is true when
+pytest runs with `--update-prompt-snapshots`. Load it in your `conftest.py` with
+`pytest_plugins = ["timenet.testing.pytest_plugin"]`:
 
 ```python
 def test_short_renderer(task, update_prompt_snapshots):

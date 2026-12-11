@@ -111,8 +111,8 @@ class TimeFWriter:
                 a pinned file differs, :meth:`close` raises and discards the staged release.
             self_contained: Write a release that needs no other release, for example a small test
                 fixture cut out of a full build.
-            optimize_for_small_release: Minimize the disk size of a small release. A large release
-                reads more slowly.
+            optimize_for_small_release: Minimize the disk size of a small release, and write its
+                ``manifest.json`` on one line. A large release reads more slowly.
 
         Raises:
             TimeFValidationError: If ``dataset.metadata.dataset_id`` is empty, ``values_backend`` or
@@ -500,7 +500,7 @@ class TimeFWriter:
             build_env=BuildEnvironment.capture(git=self._snapshot.to_source_map()),
             timef_format_version=TIMEF_FORMAT_VERSION,
         )
-        (self._staging_dir / MANIFEST_FILE).write_text(manifest.to_json())
+        (self._staging_dir / MANIFEST_FILE).write_text(manifest.to_json(compact=self._optimize_for_small_release))
         return manifest
 
     # ---- helpers -------------------------------------------------------------------------------

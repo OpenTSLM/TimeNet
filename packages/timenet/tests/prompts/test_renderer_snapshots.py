@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
-from _prompt_capture import ACCELERATION, Capture
+from _prompt_capture import ACCELERATION, WALMSLEY, Capture
 import numpy as np
 import pytest
 
@@ -93,6 +93,12 @@ def _classification_task(capture: Capture) -> Task:
 def _prompted_task(capture: Capture) -> Task:
     """The classification task with its own prompt, which replaces the question from the label set."""
     return capture.replace(prompt="What is the subject doing?")
+
+
+def _task_with_options_in_prompt(capture: Capture) -> Task:
+    """The classification task with a prompt that lists the labels and says how to answer, as TSAQA prompts do."""
+    labels = ", ".join(WALMSLEY)
+    return capture.replace(prompt=f"What is the subject doing? Choose one of: {labels}. Answer with the label only.")
 
 
 def _step_count(time_axis: TimeAxis, name: str = "steps") -> Signal:
@@ -245,10 +251,10 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
     ),
     "verbose-prompt-only/prompted": SnapshotCase(
         VerbosePromptRenderer(options=OptionSettings(show=False), render_answer_instructions=False),
-        _prompted_task,
+        _task_with_options_in_prompt,
         description=(
-            "A task with its own prompt, and neither the options nor the answer instruction, for a dataset whose "
-            "prompts hold both, such as TSAQA."
+            "A task whose own prompt lists the options and says how to answer, as TSAQA prompts do, so the renderer "
+            "adds neither."
         ),
     ),
 }
