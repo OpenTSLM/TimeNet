@@ -1,16 +1,8 @@
-"""Prompt snapshots of connectors: hand-picked tasks, frozen from a full build, and their rendered prompts.
+"""Save and check prompt snapshots for selected connector tasks.
 
-A connector opts in with a test in its ``tests/`` folder. The test lists a few representative tasks, each with a
-description, and passes them to the ``check_prompt_snapshots`` fixture of
-:mod:`timenet_connectors.pytest_plugin`, which calls :func:`assert_connector_prompt_snapshots`.
-
-With ``--refresh-prompt-fixture``, the test reads those tasks from a full local build, imports them into a small,
-self-contained release in ``tests/prompt_fixture/``, and renders them with each renderer in
-:data:`~timenet.testing.SNAPSHOT_RENDERERS` into ``tests/prompt_snapshots/``. With ``--update-prompt-snapshots``,
-it renders them again from the fixture. Otherwise it checks the fixture and compares the snapshots.
-
-The fixture has a dataset ID of its own, such as ``timenet/hello-world-test-fixture``. Its card declares
-the connector's release as its parent.
+A connector opts in with a test that passes its tasks to the ``check_prompt_snapshots`` fixture of
+:mod:`timenet_connectors.pytest_plugin`. Use ``--refresh-prompt-fixture`` to rebuild the fixture from a full local release and update the snapshots.
+Use ``--update-prompt-snapshots`` to update snapshots from the saved fixture.
 """
 
 from collections.abc import Generator, Iterator, Mapping
@@ -21,6 +13,7 @@ import shutil
 import tempfile
 
 from timenet.dataset import TimeFDataset
+from timenet.dataset.edit import mask_outside_task_scopes
 from timenet.errors import TimeFNotFoundError, TimeFValidationError
 from timenet.prompts import PromptRenderer
 from timenet.reader import LoadPlan, TimeFReader
@@ -28,7 +21,7 @@ from timenet.registry import open_local_version
 from timenet.registry._paths import release_dir  # ruff: ignore[import-private-name]
 from timenet.testing import SNAPSHOT_RENDERERS, assert_prompt_snapshot, write_prompt_snapshot
 from timenet.testing.prompt_snapshots import UPDATE_FLAG
-from timenet.types import DatasetMetadata, Task
+from timenet.types import DatasetMetadata, MissingReason, MissingValues, Task
 from timenet.types.reference_keys import ParentAlias
 from timenet.types.references import DatasetRef
 from timenet.writer import TimeFWriter
@@ -44,6 +37,10 @@ FIXTURE_ID_SUFFIX = "-test-fixture"
 """Appended to the dataset ID for the fixture's own ID, such as ``timenet/hello-world-test-fixture``."""
 FIXTURE_PARENT_ALIAS = ParentAlias("full_release")
 """The parent alias under which the fixture's card declares the connector's release."""
+FIXTURE_MISSING_VALUES = MissingValues(
+    reason=MissingReason.REDACTED, description="Removed from the prompt fixture, because no listed task references it."
+)
+"""The reason given for fixture values removed outside task scopes."""
 
 
 def assert_connector_prompt_snapshots(
@@ -206,18 +203,19 @@ def _compare_snapshots(snapshots: _ConnectorSnapshots, release_dir: Path) -> Non
 
 
 def _refresh_prompt_fixture(snapshots: _ConnectorSnapshots, release_dir: Path) -> None:
-    """Freeze the listed tasks of a full build into the fixture, and render the snapshots from it.
+    """Save selected tasks from a full build as a fixture and render their prompt snapshots.
 
-    Both ``tests/prompt_fixture/`` and ``tests/prompt_snapshots/`` are replaced. The call writes them
-    into a staging folder first, so a failure leaves the old ones as they were.
+    Replace ``tests/prompt_fixture/`` and ``tests/prompt_snapshots/`` after both are ready.
+    Mask the Signal values outside the scopes of the selected tasks.
 
     Raises:
-        TimeFValidationError: If the build is of another release than the card's.
+        TimeFValidationError: If the build's release differs from the card's release.
     """  # ruff: ignore[docstring-extraneous-exception] - raised by import_from
     fixture = TimeFDataset(metadata=_fixture_card(snapshots))
     with _staging_folder(snapshots) as staging:
         with TimeFReader(open_local_version(release_dir)) as reader:
             fixture.import_from(reader, tasks=snapshots.task_ids)
+            fixture = mask_outside_task_scopes(fixture, missing=FIXTURE_MISSING_VALUES)
             # A compact control.duckdb takes about 300 KB instead of about 4.5 MB.
             with TimeFWriter(
                 staging / FIXTURE_DIR, fixture, self_contained=True, optimize_for_small_release=True
