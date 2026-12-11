@@ -22,7 +22,7 @@ Label set: event
 Options:
   - onset: The moment the wave starts.
   - offset
-Answer with one label.
+Answer with one label (onset, offset).
 ```
 
 ## Target

@@ -28,7 +28,7 @@ Label set: rhythm
 Options:
   - normal: A regular wave.
   - abnormal
-Answer with one label.
+Answer with one label (normal, abnormal).
 ```
 
 ## Target

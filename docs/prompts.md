@@ -93,7 +93,7 @@ TimeNet has default renderers for classification and answer tasks. Your code cho
 | Renderer | Question |
 | --- | --- |
 | `BasicPromptRenderer` | The task's own prompt as it is. Without one, a classification task gets "Which label matches the input?" with the options on one line, and an answer task gets no question after its input. |
-| `VerbosePromptRenderer` | A prompt renderer that passes all available information to the rendered prompt. Useful for checking for information leakage in connector tests. `options=OptionSettings(...)` sets how it displays the classification options. A setting of `RANDOM` lets the seed vary it across tasks. |
+| `VerbosePromptRenderer` | A prompt renderer that passes all available information to the rendered prompt. Useful for checking for information leakage in connector tests. `options=OptionSettings(...)` sets how it displays the classification options. A setting of `RANDOM` lets the seed vary it across tasks. When the reply is a label name, the answer instruction names every label of a label set with two labels, or else two labels that the seed picks, such as "Answer with one label (sitting, walking, ...)." |
 
 The renderers reply with the rationale and an empty line, if the task has a rationale, then one
 label or answer per line. A label with a line break fails with a `TimeFValidationError`, because it

@@ -39,7 +39,7 @@ Options:
   - moderate-vigorous: Behavior with high energy use, such as brisk walking, cycling or sports. Most of it is above 3 METs.
   - sedentary: Waking behavior in a sitting, lying or reclining posture with low energy use, such as sitting at a desk, watching TV or driving.
   - sleep: Non-waking behavior.
-Answer with one label.
+Answer with one label (moderate-vigorous, sleep, ...).
 ```
 
 ## Target
