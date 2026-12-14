@@ -298,19 +298,27 @@ def test_build_signal_loader_logs_bytes_after_the_last_record_only_when_the_file
 _ANY_SPEC = TimeSeriesSpec(spec_type="eeg", name="Any", unit_value=ureg.microvolt)
 
 
-def test_build_gives_named_signals_in_header_order_whatever_the_order_of_names(tmp_path):
+def test_build_channels_gives_each_channel_its_name_and_its_own_samples(tmp_path):
     file = reader.open_edf(_write_psg(tmp_path))
-    specs = {"EEG Fpz-Cz": _ANY_SPEC, "Resp oro-nasal": _ANY_SPEC}
-    signals = timeseries.build(file, specs, names={1: "resp", 0: "eeg"})
-    assert [signal.name for signal in signals] == ["eeg", "resp"]
-    assert len(signals[1].to_numpy()) == _SLOW_RATE * _NUM_RECORDS
+    channels = [
+        timeseries.EdfChannel(index=1, label="Resp oro-nasal", name="resp", spec=_ANY_SPEC),
+        timeseries.EdfChannel(index=0, label="EEG Fpz-Cz", name="eeg", spec=_ANY_SPEC),
+    ]
+    signals = timeseries.build_channels(file, channels)
+    assert [signal.name for signal in signals] == ["resp", "eeg"]
+    assert len(signals[0].to_numpy()) == _SLOW_RATE * _NUM_RECORDS
 
 
-@pytest.mark.parametrize("position", [2, -1])
-def test_build_refuses_a_position_the_header_does_not_have(tmp_path, position):
+@pytest.mark.parametrize(
+    ("index", "label"),
+    [(2, "EEG Fpz-Cz"), (-1, "Resp oro-nasal"), (0, "Resp oro-nasal")],
+    ids=["past the end", "negative", "another label"],
+)
+def test_build_channels_refuses_a_channel_the_header_does_not_hold_at_its_position(tmp_path, index, label):
     file = reader.open_edf(_write_psg(tmp_path))
-    with pytest.raises(TimeFValidationError, match="do not exist"):
-        timeseries.build(file, {}, names={position: "x"})
+    channel = timeseries.EdfChannel(index=index, label=label, name="x", spec=_ANY_SPEC)
+    with pytest.raises(TimeFValidationError, match=f"holds no signal {label!r} at position {index}"):
+        timeseries.build_channels(file, [channel])
 
 
 def test_read_annotations_gives_each_labelled_entry_in_microseconds(tmp_path):

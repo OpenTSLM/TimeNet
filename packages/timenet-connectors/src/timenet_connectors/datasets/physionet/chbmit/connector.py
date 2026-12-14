@@ -238,11 +238,7 @@ def _add_case_records(dataset: TimeFDataset, case: ChbMitCase) -> list[_Converte
         entry = summary.entry_for(file.path.name)
         entry.check_channels(file.header.signals, file.path)
         channels = select_channels(file.header.signals, file.header.units, file.path.name)
-        series = timeseries.build(
-            file,
-            {channel.label: channel.spec for channel in channels},
-            names={channel.index: channel.name for channel in channels},
-        )
+        series = timeseries.build_channels(file, channels)
 
         duration_us = reader.compute_signal_end_microseconds(file.header)
         seizures = RecordingSeizures(recording_id=file.path.name, duration_us=duration_us, seizures=entry.seizures)
