@@ -6,8 +6,9 @@ import edfio
 import numpy as np
 import pytest
 
-from timenet.errors import TimeFFormatError
-from timenet_connectors.bases.edf import reader
+from timenet.errors import TimeFFormatError, TimeFValidationError
+from timenet.types import TimeSeriesSpec, ureg
+from timenet_connectors.bases.edf import reader, timeseries
 
 
 _NUM_RECORDS = 10
@@ -292,6 +293,24 @@ def test_build_signal_loader_logs_bytes_after_the_last_record_only_when_the_file
     load()
 
     assert "bytes after the last one" not in caplog.text
+
+
+_ANY_SPEC = TimeSeriesSpec(spec_type="eeg", name="Any", unit_value=ureg.microvolt)
+
+
+def test_build_gives_named_signals_in_header_order_whatever_the_order_of_names(tmp_path):
+    file = reader.open_edf(_write_psg(tmp_path))
+    specs = {"EEG Fpz-Cz": _ANY_SPEC, "Resp oro-nasal": _ANY_SPEC}
+    signals = timeseries.build(file, specs, names={1: "resp", 0: "eeg"})
+    assert [signal.name for signal in signals] == ["eeg", "resp"]
+    assert len(signals[1].to_numpy()) == _SLOW_RATE * _NUM_RECORDS
+
+
+@pytest.mark.parametrize("position", [2, -1])
+def test_build_refuses_a_position_the_header_does_not_have(tmp_path, position):
+    file = reader.open_edf(_write_psg(tmp_path))
+    with pytest.raises(TimeFValidationError, match="do not exist"):
+        timeseries.build(file, {}, names={position: "x"})
 
 
 def test_read_annotations_gives_each_labelled_entry_in_microseconds(tmp_path):
