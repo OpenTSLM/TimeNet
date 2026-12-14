@@ -15,7 +15,6 @@ connector builds, and each place where the release disagrees with itself or with
 | records, one per EDF file | 664 |
 | marked seizures | 182 |
 | `TemporalLocalizationTask`, one per record | 664 |
-| `ClassificationTask`, one per whole 2 s window | 1 730 932, of which 5644 are `seizure` |
 
 All counts are *(measured)*.
 
@@ -70,30 +69,37 @@ The connector keeps both. The first keeps the name `T8-P8`, so selecting `T8-P8`
 every file that has it. The second is `T8-P8 (2)` in every montage. Its header position (23, 28 or
 29) varies, so the name does not use it.
 
-### Tasks
+### Tasks: only what the release states
 
-- **Where are the seizures?** One exhaustive `TemporalLocalizationTask` for each record. The
-  release marks every seizure, so unmarked time holds none. A file with no seizure gets an empty
-  target, which states that answer.
-- **Does this window hold a seizure?** One `ClassificationTask` for each whole 2 s window from the
-  file start, with the labels `seizure` and `no seizure`. A window is `seizure` when it overlaps a
-  marked seizure by any amount. A last stretch shorter than 2 s gets no task (36 files have an odd
-  length in seconds). The 2 s epoch is the one that Shoeb and Guttag (ICML 2010) use. Their paper
-  ships with the release. It is the authors' choice, not part of the annotations. Their classifier
-  stacks three of these epochs. A consumer can do the same with adjacent windows.
+The connector adds what the release states, and no task modelling of its own.
+
+- **Where are the seizures?** One exhaustive `TemporalLocalizationTask` for each record: unmarked
+  time holds no seizure, and a file with no seizure gets an empty target that states this answer.
+  The release supports that claim:
+  - The dataset page: "the beginning ( [ ) and end ( ] ) of each seizure is annotated".
+  - The paper that ships with the release (Shoeb and Guttag, ICML 2010, `shoeb-icml-2010.pdf`)
+    describes the marks as "events that were judged to be clinical seizures by experts", and calls
+    a file without one a "non-seizure record". So the marks are the clinical seizures as experts
+    judged them, not every electrographic event.
+  - Each summary states the number of seizures of each file, zero included. The parser checks
+    the seizures it lists against that number.
 - The seizure intervals are also whole-record `seizure` annotations on each record.
 - No task has a prompt. The release states no question in words.
 
-`timenet_connectors.bases.seizures` builds both tasks from the parsed intervals. A second seizure
+`timenet_connectors.bases.seizures` builds the task from the parsed intervals. A second seizure
 database needs only its own parser.
 
-### Splits
+The paper's own task is the detection of seizure onsets. It trains and tests one detector per
+patient, and scores it per seizure: the share of seizures found, the delay after the marked onset,
+and the false detections per 24 hours of non-seizure records. A task that asks about windows of a
+fixed length, and the rule that labels such a window, are not part of the release. A derived
+dataset can add them.
 
-The release defines no split, and the paper evaluates within each patient. The connector assigns
-whole subjects, so no child is in two splits, and chb21 shares the split of chb01. The split was
-chosen once, by hand: validation (chb03, chb10, chb14, chb23) and test (chb05, chb13, chb20, chb22)
-each hold four subjects and about 15 % of the seizures (29 and 28). chb12, with 40 seizures, stays
-in train.
+### No split
+
+The release defines no split, and the paper evaluates within each patient, so no task has a split.
+Each record names its subject in the `subject_ids` annotation, and chb21 names chb01, the same
+child (see the dataset page). A derived dataset that splits by subject reads it there.
 
 ## Inconsistencies of the release
 
@@ -102,11 +108,14 @@ in train.
 The page states 23 cases and 182 seizures. The release holds 24 cases and 198 seizures
 *(measured)*, because chb24 came later. The connector leaves chb24 out:
 
-- `SUBJECT-INFO` has no row for it, so it may be one of the other 22 subjects. Placed in another
-  split than that subject, it would leak one child into two splits.
-- Its summary states no file times and leaves out 10 of its 22 files.
+- Its summary states no file times and leaves out 10 of its 22 files. For those files the release
+  states no seizure count, so an exhaustive task over them would rest on nothing.
 - The one disagreement between a `.seizures` file and a summary is in chb24: `chb24_21` starts its
   seizure at 2804 s in the summary and at 2404 s in the `.seizures` file *(measured)*.
+- `SUBJECT-INFO` has no row for it, so its subject is unknown. It may be one of the other 22.
+
+Reading the `.seizures` files, which the dataset page names as the annotations, for every case
+would cover all 22 files of chb24. The disagreement in `chb24_21` would still need a decision.
 
 ### `RECORDS-WITH-SEIZURES` lists the wrong file once
 
