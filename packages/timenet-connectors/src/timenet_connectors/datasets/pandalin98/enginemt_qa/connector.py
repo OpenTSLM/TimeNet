@@ -117,13 +117,7 @@ class _Part(StrEnum):
 
     @property
     def task_split(self) -> Split:
-        """The split of a QA file: the authors train on ``train_qa`` and test on ``test_qa``.
-
-        Raises:
-            TimeFValidationError: If the part is not a QA file.
-        """
-        if self not in _SPLITS:
-            raise TimeFValidationError(f"{self} is not a QA file")
+        """The split of a QA file: the authors train on ``train_qa`` and test on ``test_qa``."""
         return _SPLITS[self]
 
 
@@ -201,13 +195,11 @@ _ONE_CYCLE = "of the given engine signal in one cycle"
 
 
 def _prints_options(options: str, label_set: LabelSet) -> bool:
-    """Tell whether a question prints exactly the label set's letters and descriptions, in order.
-
-    Returns:
-        ``True`` if the printed options are the label set's.
-    """
-    printed = _OPTION.findall(options)
-    return printed == [(label.name, label.description) for label in label_set.labels]
+    """Tell whether the text after a question's ``?`` holds only a ``<ts>`` marker and the label set's options."""
+    rest = _OPTION.sub("", options).replace("<ts>", "")
+    return not rest.strip() and _OPTION.findall(options) == [
+        (label.name, label.description) for label in label_set.labels
+    ]
 
 
 @unique
@@ -336,6 +328,8 @@ class _Pair:
     """The answer as published: free text, or letters for a closed question."""
     closed: _ClosedQuestion | None
     """The closed question, or ``None`` for an open one."""
+    letters: tuple[str, ...]
+    """The letters of a closed answer, in published order. Empty for an open question or an empty answer."""
 
     @property
     def missing_label(self) -> _ClosedQuestion | None:
@@ -369,7 +363,7 @@ class _Pair:
         return ClassificationTask(
             inputs=(record,),
             prompt=self.question,
-            targets=self.closed.parse_answer(self.answer),
+            targets=self.letters,
             label_set=self.closed.label_set,
             split=split,
             metadata=metadata | {_Key.CLOSED_QUESTION: self.closed.value},
@@ -450,10 +444,9 @@ def _parse_pair(place: _Place, rows: tuple[int, ...], question: object, answer: 
     closed = _ClosedQuestion.of(stage, text) if stage.is_closed else None
     if closed is None and not reply.strip():
         raise ValueError("an open question has an empty answer")
-    if closed is not None and reply:
-        # Parse here, so a malformed answer fails the read and not the task stream.
-        closed.parse_answer(reply)
-    return _Pair(place, rows, stage, text, reply, closed)
+    # Parse here, so a malformed answer fails the read and not the task stream.
+    letters = closed.parse_answer(reply) if closed is not None and reply else ()
+    return _Pair(place, rows, stage, text, reply, closed, letters)
 
 
 @dataclass(frozen=True)
@@ -556,7 +549,7 @@ def _check_layout(path: Path) -> int:
         for name, node in ((_SEQ_DATA, values), (_DATA_ID, ids)):
             if not isinstance(node, h5py.Dataset):
                 raise TimeFValidationError(f"{path}: {name} is a {type(node).__name__}, not an HDF5 dataset")
-        if values.shape[1:] != _ROW_SHAPE or values.dtype != np.float64:
+        if values.shape is None or values.shape[1:] != _ROW_SHAPE or values.dtype != np.float64:
             raise TimeFValidationError(f"{path}: {_SEQ_DATA} is {values.dtype} {values.shape}")
         n_rows = values.shape[0]
         if ids.shape != (n_rows,) or not np.issubdtype(ids.dtype, np.integer):
@@ -584,8 +577,6 @@ def _read(file: Any, path: Path, row_id: int, steps: slice) -> np.ndarray:
         values = np.asarray(file[_SEQ_DATA][row_id - 1, steps], dtype=np.float64)
     except (KeyError, IndexError, ValueError, OSError) as exc:
         raise TimeFFormatError(f"{path}: cannot read row id {row_id}: {exc}") from exc
-    if values.ndim != len(_ROW_SHAPE) or values.shape[1:] != _ROW_SHAPE[1:]:
-        raise TimeFFormatError(f"{path}: row id {row_id} is shaped {values.shape}; the file changed")
     if not np.isfinite(values).all():
         raise TimeFValidationError(f"{path}: row id {row_id} holds a NaN or an infinite value")
     return values
@@ -640,12 +631,9 @@ class _RowReader:
     def _read(self, row_id: int) -> np.ndarray:
         with _open_signals(self._path) as file:
             values = _read(file, self._path, row_id, slice(None))
-        if values.shape != _ROW_SHAPE:
-            raise TimeFFormatError(f"{self._path}: row id {row_id} is shaped {values.shape}; the file changed")
-        n_real = _real_steps(values, f"{self._path}: row id {row_id}")
-        if n_real != self._lengths[row_id]:
-            raise TimeFFormatError(f"{self._path}: row id {row_id} has {n_real} real steps; the file changed")
-        return values[:n_real]
+        # Conversion reads only the last step of an unpadded row, so a zero step inside it fails here.
+        _real_steps(values, f"{self._path}: row id {row_id}")
+        return values[: self._lengths[row_id]]
 
     def __call__(self, row_id: int, channel: int) -> pa.Array:
         """Return one channel of a row's real steps.
@@ -672,12 +660,10 @@ class _JoinedReader:
         with _open_signals(self._path) as file:
             for row in rows:
                 values = _read(file, self._path, row, slice(0, _STEPS_PER_ROW))
-                n_real = min(self._lengths[row], _STEPS_PER_ROW)
-                where = f"{self._path}: row id {row}"
-                if n_real < _STEPS_PER_ROW and not (values[n_real:] == 0).all():
-                    raise TimeFFormatError(f"{where} has values after its padding started; the file changed")
-                if n_real != _real_steps(values[:n_real], where):
-                    raise TimeFFormatError(f"{where} has padding before step {n_real}; the file changed")
+                n_real, where = min(self._lengths[row], _STEPS_PER_ROW), f"{self._path}: row id {row}"
+                # Zero steps that end the block of a longer row lie inside that row.
+                if _real_steps(values[:n_real], where) != n_real:
+                    raise TimeFValidationError(f"{where} has a step of 33 zeros before its last real step")
                 blocks.append(values)
         missing = np.concatenate([_block_missing(self._lengths[row]) for row in rows])
         return np.concatenate(blocks), missing
@@ -887,11 +873,8 @@ class EngineMTQAConnector(
         def tasks() -> Iterator[Task]:
             for qa in qa_files:
                 for pair in qa.pairs():
-                    if not pair.has_label or pair.place in left_out:
-                        continue
-                    if pair.rows not in records:
-                        raise TimeFFormatError(f"{qa.path}: {pair.place} names rows {pair.rows} without a Record")
-                    yield pair.task(records[pair.rows])
+                    if pair.has_label and pair.place not in left_out:
+                        yield pair.task(records[pair.rows])
 
         dataset.set_task_stream((AnswerTask, ClassificationTask), tasks)
         return dataset

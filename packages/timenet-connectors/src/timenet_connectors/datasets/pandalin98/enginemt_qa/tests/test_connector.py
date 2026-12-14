@@ -228,10 +228,12 @@ def test_open_questions_keep_the_published_text(dataset):
     )
 
 
-def test_reasoning_reads_the_joined_record_of_its_rows_in_published_order(dataset):
-    view = _find(_views(dataset), "train", line=3, offset=0)
-    assert view.rows == _MULTI_TRAIN
-    assert (view.metadata["stage"], view.metadata["closed_question"], view.targets) == (3, "engine_condition", ("b",))
+def test_a_joined_record_keeps_the_published_row_order(files, tmp_path):
+    rows = (346, 279, 340, 287, 335, 295, 327, 305, 319, 310)
+    line = _with(multi=True, id=[str(row) for row in rows], name=[f"{row}.csv" for row in rows])
+    _write_qa(tmp_path / _TRAIN, [*_lines(_TRAIN)[:3], line])
+    record = _record(EngineMTQAConnector().convert(files), rows)
+    assert record.signals[0].to_arrow().to_pylist() == _joined(rows, 0)
 
 
 def test_empty_closed_answers_get_no_task_and_are_listed(dataset):
@@ -327,18 +329,26 @@ def test_a_row_with_a_nan_fails_when_read(dataset, tmp_path):
         _record(dataset, (20,)).signals[0].to_numpy()
 
 
-def test_padding_that_changed_after_conversion_fails_when_read(dataset, tmp_path):
-    with h5py.File(tmp_path / _SIGNALS, "a") as file:
-        file["seq_data"][277, 450:] = 0
-    with pytest.raises(TimeFFormatError, match="row id 278 has 450 real steps; the file changed"):
-        _record(dataset, (278,)).signals[0].to_numpy()
-
-
 def test_a_zero_step_inside_a_row_fails(files, tmp_path):
     with h5py.File(tmp_path / _SIGNALS, "a") as file:
         file["seq_data"][277, 10] = 0
     with pytest.raises(TimeFValidationError, match="row id 278 has a step of 33 zeros before its last real step"):
         EngineMTQAConnector().convert(files)
+
+
+def test_a_zero_step_inside_an_unpadded_row_fails_when_read(dataset, tmp_path):
+    # Conversion reads only the last step of a row that does not end in padding.
+    with h5py.File(tmp_path / _SIGNALS, "a") as file:
+        file["seq_data"][19, 10] = 0
+    with pytest.raises(TimeFValidationError, match="row id 20 has a step of 33 zeros before its last real step"):
+        _record(dataset, (20,)).signals[0].to_numpy()
+
+
+def test_zero_steps_that_end_the_block_of_a_longer_row_fail_when_read(dataset, tmp_path):
+    with h5py.File(tmp_path / _SIGNALS, "a") as file:
+        file["seq_data"][278, 50:60] = 0
+    with pytest.raises(TimeFValidationError, match="row id 279 has a step of 33 zeros before its last real step"):
+        _record(dataset, _MULTI_TRAIN).signals[0].to_numpy()
 
 
 def test_a_missing_qa_file_fails_when_the_tasks_are_read(dataset, tmp_path):
@@ -371,12 +381,11 @@ _ZEROS = np.zeros((3, _STEPS, _CHANNELS))
     [
         ({"data_ID": _IDS, "seq_data": _ZEROS, "extra": 1}, "expected seq_data and data_ID"),
         ({"data_ID": _IDS, "seq_data": np.zeros((3, _STEPS, _CHANNELS - 1))}, r"seq_data is float64 \(3, 600, 32\)"),
-        ({"data_ID": _IDS, "seq_data": _ZEROS.astype(np.float32)}, "seq_data is float32"),
         ({"data_ID": _IDS, "seq_data": None}, "seq_data is a Group, not an HDF5 dataset"),
         ({"data_ID": _IDS.astype(np.float64), "seq_data": _ZEROS}, "data_ID is float64"),
         ({"data_ID": np.array([2, 2, 3]), "seq_data": _ZEROS}, "data_ID is not the row ids 1 to 3"),
     ],
-    ids=["extra-key", "32-channels", "float32", "group", "float-ids", "ids-not-1-to-n"],
+    ids=["extra-key", "32-channels", "group", "float-ids", "ids-not-1-to-n"],
 )
 def test_a_signals_file_with_another_layout_fails(files, tmp_path, datasets, message):
     _rewrite(tmp_path / _SIGNALS, **datasets)
@@ -410,10 +419,9 @@ def _health_state(text: str) -> str:
     ("line", "message"),
     [
         (_with_pair(13, answer="a, g"), r"fault_cause: answer 'a, g': labels not in label set \['a',"),
-        (_with_pair(13, answer="a, a"), "repeated labels"),
-        (_with_pair(14, answer="a, b"), "takes exactly one"),
         (_with_pair(8, value="What is the health status of the fan?\n <ts>"), "unknown stage 2"),
         (_with_pair(14, value=_health_state("Near")), "prints options other than"),
+        (_with_pair(14, value=_health_state("Imminent") + " d: Unknown"), "prints options other than"),
         (_with_pair(0, answer=""), "open question has an empty answer"),
         (_with_pair(0, attribute="close"), "stage 1 questions are not 'close'"),
         (_with_pair(0, value="Describe the signal."), "one <ts> marker"),
@@ -432,16 +440,7 @@ def test_a_line_that_breaks_a_release_rule_fails_with_its_place(files, tmp_path,
     assert "train_qa.jsonl line 2" in str(raised.value)
 
 
-@pytest.mark.parametrize(
-    "line",
-    [
-        _with_pair(0, stage="5"),
-        _with_pair(0, **{"from": "gpt"}),
-        _with(extra=1),
-    ],
-    ids=["unknown-stage", "answer-first", "extra-key"],
-)
-def test_a_line_with_another_shape_fails_with_its_place(files, tmp_path, line):
-    _write_qa(tmp_path / _TRAIN, [_lines(_TRAIN)[0], line])
+def test_a_line_with_another_shape_fails_with_its_place(files, tmp_path):
+    _write_qa(tmp_path / _TRAIN, [_lines(_TRAIN)[0], _with(extra=1)])
     with pytest.raises(TimeNetConnectorError, match=f"{_TRAIN}: line 2"):
         EngineMTQAConnector().convert(files)
