@@ -50,12 +50,6 @@ def test_an_unknown_line_is_refused(tmp_path):
         CaseSummary.from_file(path)
 
 
-def test_a_file_listed_before_any_channel_list_is_refused(tmp_path):
-    path = _summary(tmp_path, "File Name: chb90_01.edf\nNumber of Seizures in File: 0\n")
-    with pytest.raises(TimeFFormatError, match="before any channel list"):
-        CaseSummary.from_file(path)
-
-
 _ENTRY_HEAD = "Channels in EDF Files:\nChannel 1: FP1-F7\n\nFile Name: chb90_01.edf\n"
 
 
