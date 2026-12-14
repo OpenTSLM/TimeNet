@@ -291,7 +291,7 @@ def test_a_joined_record_holds_the_first_60_steps_of_each_row_with_padding_as_nu
 def test_storage_round_trip_keeps_every_task_and_value(dataset, tmp_path):
     registry = LocalRegistry(tmp_path / "registry")
     registry.put_dataset(dataset)
-    with TimeFReader(open_local_version(registry.root / "pandalin98/enginemt-qa/1.0.0")) as reader:
+    with TimeFReader(open_local_version(registry.root / "pandalin98/enginemt-qa/2.0.0")) as reader:
         restored = reader.read()
     assert _views(restored) == _views(dataset)
     for original, record in zip(dataset.records, restored.records, strict=True):

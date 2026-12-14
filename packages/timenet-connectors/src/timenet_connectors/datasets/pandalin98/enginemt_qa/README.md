@@ -1,22 +1,21 @@
 # EngineMT-QA
 
 EngineMT-QA asks questions about simulated aero-engine flights from NASA's N-CMAPSS simulator. Each
-question is about one 600-step row of 33 signals, or about a group of 10 rows. The authors define four
-tasks, one per stage: Understanding, Perception, Reasoning and Decision-Making. The dataset comes
-with the ITFormer paper (Wang et al., ICML 2025).
+question is about one 600-step row of 33 signals, or about a group of 60-step windows from 10 rows.
+The authors define four tasks, one per stage: Understanding, Perception, Reasoning and
+Decision-Making. The dataset comes with the ITFormer paper (Wang et al., ICML 2025).
 The paper is [arXiv 2506.20093](https://arxiv.org/abs/2506.20093).
 The authors' code is [ITFormer-ICML25](https://github.com/Pandalin98/ITFormer-ICML25).
 
 The connector builds one task per labelled question-answer pair. It leaves out the train pairs that
-repeat a test pair. A single-row question reads the Record of its row. A multi-row question reads one joined Record: the first 60 steps of each of its
-10 rows. The authors' code gives its model the same input. The connector lives in one file,
-`connector.py`.
+repeat a test pair. A single-row question reads the Record of its row. A multi-row question reads
+one joined Record: the first 60 steps of each of its 10 rows. The authors' code gives its model the
+same input. The connector lives in one file, `connector.py`.
 
 ## The source data
 
 The release is the Hub dataset
-[pandalin98/EngineMT-QA](https://huggingface.co/datasets/pandalin98/EngineMT-QA), pinned at
-`ea2051a15512212976c22c1a075ec549c7d48eef`. The Hub metadata declares the MIT license. It holds three
+[pandalin98/EngineMT-QA](https://huggingface.co/datasets/pandalin98/EngineMT-QA). It holds three
 files:
 
 | File | Holds |
@@ -25,29 +24,51 @@ files:
 | `train_qa.jsonl` | 13,291 lines, 101,565 QA pairs |
 | `test_qa.jsonl` | 5,539 lines, 42,477 QA pairs |
 
+The Hub metadata declares the MIT license.
+
 ### Signals
 
-All signal values are in the one HDF5 file. A QA line names its rows by id, stored as a string such
-as `"633"`. Row `i` of `seq_data` has id `i + 1`. So a QA's id `n` is row `n - 1`, which is how the
-authors' `TsQaDataset` reads it. The HDF5 file has no attributes and names no channel. The authors'
-channel audit
+All signal values are in the one HDF5 file. The file holds two arrays at its top level:
+
+- `seq_data` is a 3-D array of float64 with the shape (118,921, 600, 33): rows, then steps, then
+  channels.
+- `data_ID` is a 1-D array of integers with 118,921 entries, one id per row of `seq_data`.
+
+The HDF5 file has no attributes and names no channel.
+The source data author's repository contains a channel audit
 ([`docs/ISSUE_23_CHANNEL_AUDIT.md`](https://github.com/Pandalin98/ITFormer-ICML25/blob/b80142f/docs/ISSUE_23_CHANNEL_AUDIT.md))
-says not to name the 33 channels without a mapping, so the connector does not.
+which recommends not to name the 33 channels without a mapping, so the connector does not.
 
-The release does not say what a row is. We read the first and last steps of every row and found:
+The release does not say what a row is. The paper and N-CMAPSS state these facts:
 
-- A row is a window of one flight. Consecutive ids are consecutive windows: the last step of a row
-  joins the first step of the next one. So a row of 600 steps at 1 Hz is the paper's "10-minute (600
-  points) time-series segment", and N-CMAPSS records its flights at 1 Hz.
-- When a flight ends inside a row, the release fills the rest of that row with zeros in all 33
-  channels. 6,380 rows end this way. Counted from one such row to the next, a flight is a median of
-  16 rows long.
-- The release does not mark where a flight starts. The zeros at the end of a flight are the only
-  sign of a flight boundary. A flight that ends exactly at the end of a row leaves no sign.
-- The values look standardized, with statistics that the release does not give.
-- Channel 32 is constant within each flight. It changes only 72 times in the whole file, so it splits
-  the rows into 73 runs of 34 to 359 flights. We read each run as one engine unit, but the release
-  does not say so.
+- A row is a "10-minute (600 points) time-series segment" (paper, Section 5.2). So the rate is 1 Hz,
+  the rate at which N-CMAPSS records its flights (Arias Chao et al., 2021).
+- A single-row question is about "single-flight data" (paper, Appendix A). A row is 10 minutes long,
+  so it is a window of one flight, not a whole flight.
+
+We measured the following in the file. The full-file numbers come from the first and last real step
+of each of the 118,921 rows. The other numbers come from 171 consecutive rows (ids 66150 to 66320)
+that we read in full:
+
+- Some rows end in steps whose 33 values are all exactly zero, up to the end of the row. 6,380 rows
+  end this way.
+- If a row does not end in zeros, its last step and the first step of the next row differ by a
+  median of 0.007. After a row that ends in zeros, they differ by a median of 3.4.
+- Channel 32 has the same value at the first and the last real step of every row, and at every step
+  of the 171 rows. Its value changes 72 times between consecutive rows. 64 of the changes come after
+  a row that ends in zeros. It takes 46 distinct values, so some values return in a later run.
+
+Our reading of these measurements, which the release does not confirm:
+
+- Consecutive rows continue one recording, and a row that ends in zeros is the last row of a flight.
+  The release fills the rest of that row with zeros. Counted from one such row to the next, a flight
+  is a median of 16 rows long.
+- A flight that ends exactly at the end of a row leaves no sign. Some flights in this count are up
+  to 146 rows long, and 8 changes of channel 32 come after a row without zeros.
+- The values are standardized, with statistics that the release does not give.
+- Each run of equal values in channel 32 is one engine unit: 73 runs of 34 to 359 flights each. The
+  values that return in a later run do not fit a unit id, so channel 32 can be a property that
+  several units share.
 
 The QA files name only 7,755 of the 118,921 rows. The single-row lines name 5,945 rows. The 8,845
 distinct lists of the multi-row lines use 1,900 rows, and 90 rows occur in both. No question names
@@ -63,6 +84,10 @@ and an `attribute`, `open` or `close`. A line has one of two shapes:
 | --- | --- | --- |
 | Single-row | one row id | 8 Understanding, then 7 Perception |
 | Multi-row | a list of 10 row ids | 2 Reasoning, then 1 Decision-Making |
+
+The `id` names the rows by their `data_ID`, as a string such as `"633"`. So id `n` is row `n - 1` of
+`seq_data`, which is how the authors' `TsQaDataset` reads it. The `name` repeats each id as a file
+name, such as `"633.csv"`, but the release has no such files.
 
 Every question holds one `<ts>` marker where the series goes.
 
@@ -123,8 +148,7 @@ window from each of 10 consecutive flights, at a random place in the flight:
   the ids of the two runs interleave.
 
 The authors' code does not give the model the 10 whole rows. It takes the first 60 steps of each row
-and joins them into one (600, 33) array (`TsQaDataset.__getitem__` at `b80142f`). The paper does not
-describe this cut. It describes encoding each segment separately.
+and joins them into one (600, 33) array. The paper does not describe this cut. It describes encoding each segment separately.
 
 The three answers of a multi-row line carry about one label. The condition grade sets it. Grade e
 never occurs. The failure probability follows the grade: a goes with a or b, b with b, c with c or e,
@@ -313,8 +337,8 @@ It also leaves out the train pairs that repeat a test pair.
   the condition and the failure probability.
 - Cycles: the paper calls a row a "cycle" and also a "10-minute (600 points)" segment. In N-CMAPSS,
   a cycle is a flight, and a row is a 10-minute window of a flight. A multi-row list takes about one
-  window from each of 10 consecutive flights. 651 lists mix two engine units, by our reading of
-  channel 32. See [The multi-row questions](#the-multi-row-questions).
+  window from each of 10 consecutive flights. 651 lists mix two runs of channel 32. See
+  [The multi-row questions](#the-multi-row-questions).
 - Multi-row input: the paper encodes each segment separately. The code joins the first 60 steps of
   each row. The connector follows the code.
 
@@ -323,7 +347,8 @@ It also leaves out the train pairs that repeat a test pair.
 - The released train file holds copies of most test lines. The connector leaves them out, but the
   multi-row lines of both splits still draw on the same rows. See
   [Train and test overlap](#train-and-test-overlap).
-- 651 multi-row lists mix two engine units, by our reading of channel 32. The connector keeps them.
+- 651 multi-row lists mix two runs of channel 32, which can be two engine units. The connector keeps
+  them.
 - The signals come from a simulator, are scaled, and have no channel names. The questions name
   signals such as altitude, but no Record says which channel is which.
 - The paper says an LLM rewrote the questions and answers, and experts reviewed them (Appendix A). The
