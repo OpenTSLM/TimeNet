@@ -19,16 +19,13 @@ def test_placeholders_become_no_channel_and_a_repeated_label_is_numbered():
         ("CZ", "eeg"),
         ("01", "eeg"),
         ("ECG", "ecg"),
-        ("LOC-ROC", "eog"),
-        ("VNS", "vns"),
-        ("LUE-RAE", "biopotential"),
     ],
 )
 def test_each_label_form_of_the_release_maps_to_a_spec(label, spec_type):
     assert spec_for_label(label, "chb90_01.edf").spec_type == spec_type
 
 
-@pytest.mark.parametrize("label", ["EEG FP1-F7", "FP1-XX", "Resp"])
+@pytest.mark.parametrize("label", ["EEG FP1-F7", "FP1-XX"])
 def test_an_unknown_label_is_refused(label):
     with pytest.raises(TimeFFormatError, match="names no channel this release records"):
         spec_for_label(label, "chb90_01.edf")

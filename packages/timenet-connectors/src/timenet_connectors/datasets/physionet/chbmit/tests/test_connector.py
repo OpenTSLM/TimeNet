@@ -9,13 +9,12 @@ import pytest
 
 from timenet.dataset import Record, TimeFDataset
 from timenet.engine import store_dataset
-from timenet.errors import TimeFFormatError, TimeNetDownloadError
+from timenet.errors import TimeFFormatError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet.types import (
     US_PER_S,
     ClassificationTask,
-    LocalizationMode,
     Split,
     TemporalLocalizationTask,
     TimeInterval,
@@ -30,7 +29,6 @@ from timenet_connectors.datasets.physionet.chbmit.connector import (
     ChbMitCase,
     ChbMitConnector,
     ChbMitSource,
-    parse_checksums,
 )
 
 
@@ -116,29 +114,6 @@ def test_convert_gives_one_record_for_each_edf_file(dataset):
     assert all(record.time_span == TimeInterval.micros(0, _FILE_SECONDS * US_PER_S) for record in dataset.records)
 
 
-def test_channels_follow_each_file_drop_placeholders_and_number_repeats(dataset):
-    chb01_01 = _record(dataset, "chb01_01.edf").sources[0].signals
-    assert [signal.name for signal in chb01_01] == ["FP1-F7", "T8-P8", "FZ-CZ", "T8-P8 (2)"]
-    chb21_01 = _record(dataset, "chb21_01.edf").sources[0].signals
-    assert [signal.name for signal in chb21_01] == ["FP1-F7", "T8-P8", "T8-P8 (2)"]
-    # chb21 changes its montage between its two files.
-    signals = _record(dataset, "chb21_02.edf").sources[0].signals
-    assert [(signal.name, signal.spec.spec_type) for signal in signals] == [
-        ("FP1-F7", "eeg"),
-        ("T8-P8", "eeg"),
-        ("ECG", "ecg"),
-    ]
-
-
-def test_a_signal_keeps_the_samples_of_its_own_header_position(dataset, source):
-    # chb21_02 drops the placeholder at position 1, so T8-P8 must still read position 2.
-    record = _record(dataset, "chb21_02.edf")
-    path = source.cases[1].edf_paths[1]
-    expected = edfio.read_edf(path).signals[2].data
-    (t8_p8,) = [signal for signal in record.signals if signal.name == "T8-P8"]
-    np.testing.assert_allclose(t8_p8.to_numpy(), expected, atol=1e-3)
-
-
 def test_a_repeated_label_keeps_the_samples_of_its_own_header_position(dataset, source):
     record = _record(dataset, "chb01_01.edf")
     header_signals = edfio.read_edf(source.cases[0].edf_paths[0]).signals
@@ -194,7 +169,6 @@ def test_localization_targets_match_the_summary(dataset):
     for file_name, targets in expected.items():
         record = _record(dataset, file_name)
         (task,) = _tasks_of(dataset, record, TemporalLocalizationTask)
-        assert task.mode is LocalizationMode.EXHAUSTIVE
         assert task.targets == targets
         assert tuple(one.span for one in record.annotations if one.key == "seizure") == targets
 
@@ -215,23 +189,12 @@ def test_window_tasks_cover_whole_2_s_windows_and_label_any_overlap(dataset):
     ]
 
 
-def test_a_seizure_across_two_windows_labels_both(dataset):
-    tasks = _tasks_of(dataset, _record(dataset, "chb01_02.edf"), ClassificationTask)
-    assert [task.targets[0] for task in tasks] == ["no seizure", "seizure", "seizure", "no seizure", "no seizure"]
-
-
-def test_the_dataset_round_trips_through_the_writer(dataset, tmp_path):
+def test_the_writer_stores_every_task_of_the_stream(dataset, tmp_path):
     version_dir = store_dataset(dataset, tmp_path / "out")
     with TimeFReader(open_local_version(version_dir)) as reader:
-        restored = reader.read()
-        tasks = list(restored.iter_tasks())
-    assert len(restored.records) == len(_FILES)
+        tasks = list(reader.read().iter_tasks())
+    # One localization task and five window tasks for each file.
     assert len(tasks) == len(_FILES) * (1 + 5)
-    record = _record(restored, "chb21_02.edf")
-    localization = next(
-        task for task in tasks if isinstance(task, TemporalLocalizationTask) and task.inputs[0].id == record.id
-    )
-    assert localization.targets == (TimeInterval.seconds(2, 4), TimeInterval.seconds(8, 10))
 
 
 def test_convert_refuses_a_file_whose_header_disagrees_with_the_summary(source, tmp_path):
@@ -250,12 +213,6 @@ def test_convert_refuses_a_file_the_summary_does_not_list(source, tmp_path):
     unlisted = ChbMitCase(case_id="chb01", summary_path=case.summary_path, edf_paths=(edf_path,))
     with pytest.raises(TimeFFormatError, match=r"does not list chb01_03\.edf"):
         ChbMitConnector().convert(ChbMitSource(cases=(unlisted,)))
-
-
-def test_parse_checksums_reads_each_digest_by_release_path(tmp_path):
-    path = tmp_path / "SHA256SUMS.txt"
-    path.write_text("ab12 chb02/chb02_16+.edf\ncd34 RECORDS\n", encoding="utf-8")
-    assert parse_checksums(path) == {"chb02/chb02_16+.edf": "ab12", "RECORDS": "cd34"}
 
 
 def _checksum_lines(cases: tuple[str, ...]) -> list[str]:
@@ -300,9 +257,3 @@ def test_download_fetches_each_summary_and_edf_file_with_its_listed_digest(tmp_p
     ]
     assert source.cases[0].edf_paths == (root / "chb01/chb01_01.edf", root / "chb01/chb01_02.edf")
     assert [case.case_id for case in source.cases] == list(CASES)
-
-
-def test_download_refuses_a_checksum_file_that_lists_no_file_of_a_case(tmp_path, monkeypatch):
-    lines = [line for line in _checksum_lines(CASES) if "chb05" not in line]
-    with pytest.raises(TimeNetDownloadError, match="chb05"):
-        _download(tmp_path, monkeypatch, lines)

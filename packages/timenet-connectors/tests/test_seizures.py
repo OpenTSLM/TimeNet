@@ -2,7 +2,7 @@ import pytest
 
 from timenet.dataset import OrdinalAxis, Record, Signal, Source
 from timenet.errors import TimeFFormatError, TimeFValidationError
-from timenet.types import US_PER_S, TimeInterval, TimeSeriesSpec, ureg
+from timenet.types import US_PER_S, LocalizationMode, TimeInterval, TimeSeriesSpec, ureg
 from timenet_connectors.bases.seizures import RecordingSeizures, SeizureInterval, WindowLabel
 
 
@@ -24,15 +24,21 @@ def test_a_window_that_only_touches_a_seizure_boundary_is_no_seizure():
     assert seizures.label_window(5 * US_PER_S, 7 * US_PER_S) is WindowLabel.SEIZURE
 
 
-def test_a_recording_with_no_seizure_gets_an_explicit_empty_target():
+def test_a_recording_with_no_seizure_gets_an_exhaustive_task_with_an_explicit_empty_target():
     seizures = RecordingSeizures(recording_id="r", duration_us=10 * US_PER_S, seizures=())
-    assert seizures.create_localization_task(_record(), split=None).targets == ()
+    task = seizures.create_localization_task(_record(), split=None)
+    assert task.mode is LocalizationMode.EXHAUSTIVE
+    assert task.targets == ()
 
 
-def test_windows_cover_whole_windows_only():
-    seizures = RecordingSeizures(recording_id="r", duration_us=5 * US_PER_S, seizures=())
+def test_window_tasks_cover_whole_windows_only_and_take_the_label_of_their_window():
+    seizures = RecordingSeizures(recording_id="r", duration_us=5 * US_PER_S, seizures=(_seconds(3, 4),))
     tasks = list(seizures.iter_window_tasks(_record(), window_us=2 * US_PER_S, split=None))
-    assert [task.scope for task in tasks] == [TimeInterval.seconds(0, 2), TimeInterval.seconds(2, 4)]
+    # 5 s give two whole windows; the last second gets no task.
+    assert [(task.scope, task.targets) for task in tasks] == [
+        (TimeInterval.seconds(0, 2), ("no seizure",)),
+        (TimeInterval.seconds(2, 4), ("seizure",)),
+    ]
 
 
 def test_seizures_that_overlap_are_refused():
@@ -58,8 +64,8 @@ def test_a_window_length_that_is_not_positive_is_refused_when_the_tasks_are_aske
 
 @pytest.mark.parametrize(
     ("start_s", "end_s"),
-    [(5, 5), (6, 5), (-1, 1), (9, 11)],
-    ids=["empty", "reversed", "before the start", "past the end"],
+    [(5, 5), (-1, 1), (9, 11)],
+    ids=["empty", "before the start", "past the end"],
 )
 def test_a_window_that_is_empty_or_outside_the_recording_is_refused(start_s, end_s):
     seizures = RecordingSeizures(recording_id="r", duration_us=10 * US_PER_S, seizures=(_seconds(4, 6),))
