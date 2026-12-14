@@ -15,10 +15,18 @@ The EDF headers state surrogate dates: the release replaced each real date, and 
 between the files of a case. The connector sets no ``Record.start_time`` and uses the header
 clock only to measure those offsets.
 
-chb24 is left out. The release added it later with no subject information, so it may be one of the
-other subjects. Its summary leaves out 10 of its 22 files, and the one file where a ``.seizures``
-file and a summary disagree is in chb24. The cases chb01 to chb23 hold the 182 seizures that the
-dataset page states.
+The connector adds only what the release states. Each record gets one task: where are its
+seizures? The task is exhaustive. The dataset page says that the start and end of each seizure is
+annotated, and the paper that ships with the release describes the marks as "events that were
+judged to be clinical seizures by experts" and calls a file without one a "non-seizure record".
+Each summary states the number of seizures of each file, zero included, and the parser checks the
+seizures it lists against that number. The release defines no split, so no task has one. Each
+record names its subject, so a derived dataset can split by subject.
+
+chb24 is left out. Its summary leaves out 10 of its 22 files, so for those files the release
+states no seizure count, and the one file where a ``.seizures`` file and a summary disagree is in
+chb24. ``SUBJECT-INFO`` has no row for it either. The cases chb01 to chb23 hold the 182 seizures
+that the dataset page states.
 """
 
 from collections.abc import Iterator
@@ -26,8 +34,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from timenet.dataset import Record, Source, TimeFDataset
-from timenet.errors import TimeFFormatError, TimeNetDownloadError
-from timenet.types import US_PER_S, Annotation, ClassificationTask, Split, Task, TemporalLocalizationTask, TimeInterval
+from timenet.errors import TimeNetDownloadError
+from timenet.types import Annotation, TimeInterval
 from timenet_connectors.bases.edf import reader, timeseries
 from timenet_connectors.bases.physionet import BasePhysioNetConnector
 from timenet_connectors.bases.seizures import RecordingSeizures
@@ -47,25 +55,6 @@ CASES = tuple(f"chb{number:02d}" for number in range(1, 24))
 
 # chb21 is chb01, recorded 1.5 years later. Every other case is its own subject.
 _SUBJECT_OF_CASE = {"chb21": "chb01"}
-
-# The release defines no split. This one assigns whole subjects, so no child is in two splits. It
-# was chosen once, by hand: validation and test each hold four subjects and about 15 % of the 182
-# seizures. chb12 holds 40 seizures and three montage changes, and stays in train.
-SUBJECT_SPLITS = {
-    **dict.fromkeys(("chb03", "chb10", "chb14", "chb23"), Split.VALIDATION),
-    **dict.fromkeys(("chb05", "chb13", "chb20", "chb22"), Split.TEST),
-    **dict.fromkeys(
-        (
-            "chb01", "chb02", "chb04", "chb06", "chb07", "chb08", "chb09",
-            "chb11", "chb12", "chb15", "chb16", "chb17", "chb18", "chb19",
-        ),
-        Split.TRAIN,
-    ),
-}  # fmt: skip
-
-# The length of a window that a classification task asks about. Shoeb and Guttag (ICML 2010),
-# whose paper the release ships, split the EEG into 2 s epochs.
-WINDOW_US = 2 * US_PER_S
 
 _SOURCE_NAME = "CHB-MIT scalp EEG"
 
@@ -92,15 +81,6 @@ class ChbMitSource:
     """A small handle to the fetched release: the files of each case, by path."""
 
     cases: tuple[ChbMitCase, ...]
-
-
-@dataclass(frozen=True)
-class _ConvertedFile:
-    """One record with the seizures it holds and the split its subject belongs to."""
-
-    record: Record
-    seizures: RecordingSeizures
-    split: Split
 
 
 def parse_checksums(path: Path) -> dict[str, str]:
@@ -188,44 +168,27 @@ class ChbMitConnector(BasePhysioNetConnector[ChbMitSource]):
     def convert(self, source: ChbMitSource) -> TimeFDataset:
         """Turn the fetched release into a dataset with one record for each EDF file.
 
-        The records hold lazy signals, so this reads EDF headers and no sample. The tasks stream:
-        the window tasks of the release number about 1.7 million.
+        The records hold lazy signals, so this reads EDF headers and no sample.
 
         Args:
             source: The handle from :meth:`download`.
 
         Returns:
-            The dataset.
+            The dataset, with one localization task for each record.
         """
         dataset = TimeFDataset(metadata=self.metadata())
-        converted: list[_ConvertedFile] = []
         for case in source.cases:
-            converted.extend(_add_case_records(dataset, case))
-
-        dataset.set_task_stream(
-            [TemporalLocalizationTask, ClassificationTask],
-            lambda: _iter_tasks(converted),
-        )
+            _add_case_records_and_tasks(dataset, case)
         return dataset
 
 
-def _add_case_records(dataset: TimeFDataset, case: ChbMitCase) -> list[_ConvertedFile]:
-    """Add one record for each EDF file of a case.
+def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None:
+    """Add one record for each EDF file of a case, each with the task that asks where its seizures are.
 
     Args:
-        dataset: The dataset to add the records to.
+        dataset: The dataset to add the records and tasks to.
         case: The fetched files of the case.
-
-    Returns:
-        Each added record with its seizures and split, in file name order.
-
-    Raises:
-        TimeFFormatError: If the summary does not list a file, or the subject has no split.
     """
-    split = SUBJECT_SPLITS.get(case.subject_id)
-    if split is None:
-        raise TimeFFormatError(f"{case.case_id}: subject {case.subject_id} has no split")
-
     summary = CaseSummary.from_file(case.summary_path)
     # The files of one case stay open only while this function runs. The loaders reopen each file
     # when the writer reads it, so a build never holds the 664 files of the release open at once.
@@ -233,7 +196,6 @@ def _add_case_records(dataset: TimeFDataset, case: ChbMitCase) -> list[_Converte
     # The first file in name order is not always the first in time: chb03_25 starts before
     # chb03_24. The earliest header clock starts the case.
     case_start = min(file.header.start_time for file in files)
-    converted = []
     for file in files:
         entry = summary.entry_for(file.path.name)
         entry.check_channels(file.header.signals, file.path)
@@ -259,22 +221,7 @@ def _add_case_records(dataset: TimeFDataset, case: ChbMitCase) -> list[_Converte
             metadata={"case_id": case.case_id, "file_name": file.path.name},
         )
         dataset.add_record(record)
-        converted.append(_ConvertedFile(record=record, seizures=seizures, split=split))
-    return converted
-
-
-def _iter_tasks(converted: list[_ConvertedFile]) -> Iterator[Task]:
-    """Give the tasks of every record: where its seizures are, then one task for each window.
-
-    The writer calls the stream more than once, so the caller wraps this in a callable that gives
-    a fresh iterator each time.
-
-    Yields:
-        The tasks, one record at a time.
-    """
-    for one in converted:
-        yield one.seizures.create_localization_task(one.record, split=one.split)
-        yield from one.seizures.iter_window_tasks(one.record, window_us=WINDOW_US, split=one.split)
+        dataset.add_task(seizures.create_localization_task(record, split=None))
 
 
 CONNECTOR = ChbMitConnector

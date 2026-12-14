@@ -8,24 +8,13 @@ import numpy as np
 import pytest
 
 from timenet.dataset import Record, TimeFDataset
-from timenet.engine import store_dataset
 from timenet.errors import TimeFFormatError
-from timenet.reader import TimeFReader
-from timenet.registry import open_local_version
-from timenet.types import (
-    US_PER_S,
-    ClassificationTask,
-    Split,
-    TemporalLocalizationTask,
-    TimeInterval,
-    read_value,
-)
+from timenet.types import US_PER_S, TemporalLocalizationTask, TimeInterval, read_value
 from timenet_connectors.datasets.physionet.chbmit import connector as connector_module
 from timenet_connectors.datasets.physionet.chbmit.connector import (
     CASES,
     SHA256SUMS_SHA256,
     SHA256SUMS_URL,
-    SUBJECT_SPLITS,
     ChbMitCase,
     ChbMitConnector,
     ChbMitSource,
@@ -38,7 +27,7 @@ from timenet_connectors.datasets.physionet.chbmit.connector import (
 # subject of chb01, and that mapping is under test.
 _FIXTURES = Path(__file__).parent / "fixtures"
 _RATE_HZ = 256
-_FILE_SECONDS = 11  # five 2 s windows and one second left over
+_FILE_SECONDS = 11
 
 # The labels of both chb01 files. Position 1 is a placeholder; positions 2 and 4 are both T8-P8.
 _CHB01_LABELS = ("FP1-F7", "-", "T8-P8", "FZ-CZ", "T8-P8")
@@ -123,29 +112,15 @@ def test_a_repeated_label_keeps_the_samples_of_its_own_header_position(dataset, 
     assert not np.allclose(header_signals[2].data, header_signals[4].data)
 
 
-def test_chb21_is_the_subject_of_chb01_and_shares_its_split(dataset):
+def test_chb21_and_chb01_name_the_same_subject(dataset):
     for record in dataset.records:
         assert _annotation_value(record, "subject_ids") == ["chb01"]
-    assert {task.split for task in dataset.iter_tasks()} == {Split.TRAIN}
 
 
 def test_case_offset_counts_seconds_from_the_case_start_across_midnight(dataset):
     assert _annotation_value(_record(dataset, "chb01_01.edf"), "case_offset") == 0
     assert _annotation_value(_record(dataset, "chb01_02.edf"), "case_offset") == 14
     assert _annotation_value(_record(dataset, "chb21_02.edf"), "case_offset") == 2 * 60 * 60
-
-
-def test_a_case_gets_the_split_of_its_subject(source):
-    # The fixture files of chb01 under the case id of chb03, a validation subject.
-    case = source.cases[0]
-    as_chb03 = ChbMitCase(case_id="chb03", summary_path=case.summary_path, edf_paths=case.edf_paths)
-    dataset = ChbMitConnector().convert(ChbMitSource(cases=(as_chb03,)))
-    assert {task.split for task in dataset.iter_tasks()} == {Split.VALIDATION}
-
-
-def test_every_case_belongs_to_a_subject_with_a_split():
-    subjects = {ChbMitCase(case_id=case_id, summary_path=Path(), edf_paths=()).subject_id for case_id in CASES}
-    assert subjects == set(SUBJECT_SPLITS)
 
 
 def test_case_offset_starts_at_the_earliest_file_when_name_order_is_not_time_order(source, tmp_path):
@@ -170,31 +145,9 @@ def test_localization_targets_match_the_summary(dataset):
         record = _record(dataset, file_name)
         (task,) = _tasks_of(dataset, record, TemporalLocalizationTask)
         assert task.targets == targets
+        # The release defines no split.
+        assert task.split is None
         assert tuple(one.span for one in record.annotations if one.key == "seizure") == targets
-
-
-def test_window_tasks_cover_whole_2_s_windows_and_label_any_overlap(dataset):
-    record = _record(dataset, "chb21_02.edf")
-    tasks = _tasks_of(dataset, record, ClassificationTask)
-    # 11 s give five whole windows; the last second gets no task.
-    assert [task.scope for task in tasks] == [TimeInterval.seconds(start, start + 2) for start in range(0, 10, 2)]
-    # The seizures are [2, 4) and [8, 10). The window [0, 2) ends where the first one starts, and
-    # [4, 6) starts where it ends, so neither overlaps it.
-    assert [task.targets for task in tasks] == [
-        ("no seizure",),
-        ("seizure",),
-        ("no seizure",),
-        ("no seizure",),
-        ("seizure",),
-    ]
-
-
-def test_the_writer_stores_every_task_of_the_stream(dataset, tmp_path):
-    version_dir = store_dataset(dataset, tmp_path / "out")
-    with TimeFReader(open_local_version(version_dir)) as reader:
-        tasks = list(reader.read().iter_tasks())
-    # One localization task and five window tasks for each file.
-    assert len(tasks) == len(_FILES) * (1 + 5)
 
 
 def test_convert_refuses_a_file_whose_header_disagrees_with_the_summary(source, tmp_path):
