@@ -1,6 +1,6 @@
 # Task 72336
 
-Reasoning, test line 0: a joined Record of the first 60 steps of 10 rows from successive flights, on an ordinal axis.
+Reasoning, test line 0: a joined Record of the first 60 steps of 10 rows, on an ordinal axis.
 
 `pandalin98/enginemt-qa@2.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 

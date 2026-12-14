@@ -170,10 +170,10 @@ values, unchanged. They have no unit.
   Records end in padding, with fewer than 500 padded steps each.
 - A joined Record holds the input of one multi-row question: the first 60 steps of each of its 10
   rows, in published order, 600 steps in all. There is one for each distinct list of 10 ids, 8,845
-  in all. The 10 blocks come from different flights, so the signals use an ordinal axis: the steps
-  have an order but no clock. If a flight ended within the first 60 steps of a row, the padded steps
-  are null, with the missing-value reason `alignment_padding`. In the pinned release, no joined Record
-  has a null. The metadata holds `row_ids` and `steps_per_row`, which is 60.
+  in all. The 10 blocks are not one continuous recording, so the signals use an ordinal axis: the
+  steps have an order but no clock. If a flight ended within the first 60 steps of a row, the padded
+  steps are null, with the missing-value reason `alignment_padding`. In the pinned release, no
+  joined Record has a null. The metadata holds `row_ids` and `steps_per_row`, which is 60.
 
 A row that both files or several lines name is one Record, and their tasks share it. To pad a row
 Record back to the authors' array, add `padded_steps` zero steps at its end.
@@ -295,19 +295,24 @@ Conversion fails in these cases:
 - The conversation does not alternate a `human` question and a `gpt` answer.
 - The stage, the `open` or `close` attribute and the number of rows disagree, or a question does not
   hold one `<ts>` marker.
-- A closed question is not one of the nine, or prints other options than its label set. Other options
-  change what a letter means.
+- A closed question is not one of the nine, or prints other text after its `?` than its `<ts>`
+  marker and the options of its label set. Other options change what a letter means.
 - A closed answer is not distinct letters of its options, or holds several letters for a single-label
   question.
 - An open answer is empty.
-- A named row holds only zeros, or a step of 33 zeros before its last real step. Padding is only at
-  the end of a row.
+- A row that ends in zeros holds only zeros, or a step of 33 zeros before its last real step.
+  Padding is only at the end of a row.
 
 Conversion reads the last step of each named row. If all 33 values are zero, it reads the whole row to
 find where the padding starts. The other values stay in the HDF5 file until the writer reads them.
-When a signal reads its rows, it can fail. If the file cannot be opened, a row cannot be read, or a
-row's padding changed since conversion, it raises `TimeFFormatError`. If a row holds a NaN or an
-infinite value, it raises `TimeFValidationError`.
+When a signal reads its rows, it can fail:
+
+- If the file cannot be opened or a row cannot be read, it raises `TimeFFormatError`.
+- If a row holds a NaN or an infinite value, or a step of 33 zeros before its last real step, it
+  raises `TimeFValidationError`.
+
+A joined Record reads only the first 60 steps of each row. So for a row that no single-row question
+names, the connector checks only those 60 steps.
 
 ## How the connector follows the authors
 

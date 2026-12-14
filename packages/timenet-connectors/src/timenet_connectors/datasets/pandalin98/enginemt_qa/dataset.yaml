@@ -7,9 +7,10 @@ name: EngineMT-QA
 description: >-
   Aero-engine time-series question answering over simulated N-CMAPSS flights: 114,312 labelled
   QA pairs (72,335 train, 41,977 test) in four tasks. Understanding and Perception ask about one
-  10-minute window of 33 unnamed, scaled channels. Reasoning and Decision-Making ask about 10
-  windows from successive flights. Perception and Reasoning are multiple choice. Understanding and
-  Decision-Making are open-ended answers written with LLMs and checked by experts.
+  10-minute window of 33 unnamed, scaled channels. Reasoning and Decision-Making ask about the
+  first 60 steps of each of 10 windows. Perception and Reasoning are multiple choice. Understanding
+  and Decision-Making are open-ended answers. The paper says that LLMs wrote them and experts
+  checked them.
 license: MIT
 source_url: https://huggingface.co/datasets/pandalin98/EngineMT-QA
 source_revision: ea2051a15512212976c22c1a075ec549c7d48eef
