@@ -19,11 +19,11 @@ A label this module does not know stops the build, rather than becoming a signal
 """
 
 from collections import Counter
-from dataclasses import dataclass
 import re
 
 from timenet.errors import TimeFFormatError
 from timenet.types import TimeSeriesSpec, ureg
+from timenet_connectors.bases.edf.timeseries import EdfChannel
 
 
 # Labels that name no electrode, written where the recording software leaves a channel empty.
@@ -66,20 +66,6 @@ _ELECTRODES = frozenset(
 # An EEG label is an electrode, alone or against a second electrode or a named reference.
 _EEG_LABEL = re.compile(r"(?P<first>[A-Z0-9]+)(?:-(?P<second>[A-Z0-9]+|Ref))?")
 _REFERENCES = frozenset({"Ref", "CS2"})
-
-
-@dataclass(frozen=True)
-class EdfChannel:
-    """One channel of an EDF file that becomes a signal.
-
-    ``index`` is its position in the header and ``label`` the label there. ``name`` is the signal
-    name: the label, with the occurrence count added when the file writes the label again.
-    """
-
-    index: int
-    label: str
-    name: str
-    spec: TimeSeriesSpec
 
 
 def select_channels(labels: tuple[str, ...], units: tuple[str, ...], file_name: str) -> tuple[EdfChannel, ...]:
