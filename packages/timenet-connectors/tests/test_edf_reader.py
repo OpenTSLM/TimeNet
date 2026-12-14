@@ -17,6 +17,8 @@ _SLOW_RATE = 1
 _RESERVED_FIELD = slice(192, 236)
 # It states the recording identification in an 80-byte field that starts at byte 88.
 _RECORDING_FIELD_START = 88
+# It states the start clock as hh.mm.ss in an 8-byte field that starts at byte 176.
+_START_TIME_FIELD_START = 176
 
 
 def _signals() -> list[edfio.EdfSignal]:
@@ -254,10 +256,42 @@ def test_read_record_reads_no_signal_whole(tmp_path, monkeypatch):
     assert all(signal._digital is None for signal in file.handle.signals)
 
 
-def test_build_signal_loader_reads_the_signal_when_it_is_called(tmp_path):
-    file = reader.open_edf(_write_psg(tmp_path))
-    load = reader.build_signal_loader(file, 1)
-    assert len(load()) == _SLOW_RATE * _NUM_RECORDS
+def _count_open_files() -> int:
+    return sum(1 for _ in Path("/dev/fd").iterdir())
+
+
+def test_build_signal_loader_holds_no_file_open_between_reads(tmp_path):
+    path = _write_psg(tmp_path)
+    expected = reader.read_signal(reader.open_edf(path), 1)
+    open_before = _count_open_files()
+
+    load = reader.build_signal_loader(reader.open_edf(path), 1)
+    assert _count_open_files() == open_before
+
+    np.testing.assert_array_equal(load().to_numpy(), expected)
+    assert _count_open_files() == open_before
+
+
+def test_build_signal_loader_refuses_a_file_whose_header_changed(tmp_path):
+    path = _write_psg(tmp_path)
+    load = reader.build_signal_loader(reader.open_edf(path), 0)
+    _patch(path, _START_TIME_FIELD_START, b"17.13.00")
+    with pytest.raises(TimeFFormatError, match="its header changed"):
+        load()
+
+
+def test_build_signal_loader_logs_bytes_after_the_last_record_only_when_the_file_is_first_opened(tmp_path, caplog):
+    path = _write_psg(tmp_path)
+    record_bytes = (_FAST_RATE + _SLOW_RATE) * 2
+    path.write_bytes(path.read_bytes() + bytes(record_bytes - 2))
+    load = reader.build_signal_loader(reader.open_edf(path), 0)
+    assert "bytes after the last one" in caplog.text
+    caplog.clear()
+
+    load()
+    load()
+
+    assert "bytes after the last one" not in caplog.text
 
 
 def test_read_annotations_gives_each_labelled_entry_in_microseconds(tmp_path):
