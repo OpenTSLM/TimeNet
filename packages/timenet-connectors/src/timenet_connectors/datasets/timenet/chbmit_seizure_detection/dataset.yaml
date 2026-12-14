@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: timenet/chbmit-seizure-detection
+dataset_version: 1.0.0
+name: CHB-MIT Seizure Detection
+description: >-
+  Seizure detection tasks on the scalp EEG of physionet/chbmit, with a split by subject. The
+  window length, the rule that labels a window and the split are TimeNet's choices, not the
+  release's.
+license: ODC-By-1.0
+domains:
+  - health
+tags:
+  - eeg
+  - epilepsy
+  - seizure-detection
+source_url: https://physionet.org/content/chbmit/1.0.0/
+parents:
+  chbmit: physionet/chbmit@1.0.0
