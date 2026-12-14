@@ -62,12 +62,10 @@ _DATA_ID = "data_ID"
 _SOURCE_NAME = "N-CMAPSS engine"
 _CHANNELS = tuple(f"channel_{index:02d}" for index in range(_N_CHANNELS))
 """The release names no channel. The zero-padded names sort in the source's order."""
-_ROW_SPEC = TimeSeriesSpec(
-    spec_type="enginemt_qa_channel", name="EngineMT-QA channel, as published", unit_value=None, dtype="float64"
-)
+_ROW_SPEC = TimeSeriesSpec(spec_type="enginemt_qa_channel", name="Engine signal", unit_value=None, dtype="float64")
 _JOINED_SPEC = TimeSeriesSpec(
     spec_type="enginemt_qa_joined_channel",
-    name="EngineMT-QA channel, first 60 steps of 10 rows",
+    name="Engine signal, first 60 steps of each of 10 rows",
     unit_value=None,
     dtype="float64",
     missing=MissingValues(
