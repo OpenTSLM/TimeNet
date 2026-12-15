@@ -84,6 +84,23 @@ def open_edf(path: Path) -> EdfFile:
         TimeFFormatError: If the file is not readable as EDF, if it holds another count of
             whole records than its own header states, if it is discontinuous, or if it states no
             start date.
+    """  # ruff: ignore[docstring-extraneous-exception] - raised by _open, not directly here
+    return _open(path, report_warnings=True)
+
+
+def _open(path: Path, *, report_warnings: bool) -> EdfFile:
+    """Open an EDF file, as :func:`open_edf` describes.
+
+    Args:
+        path: The ``.edf`` file.
+        report_warnings: Whether to pass the warnings of ``edfio`` on. A loader that opens the file
+            again reads the same bytes, and the first open already passed them on.
+
+    Returns:
+        The open file, with its header.
+
+    Raises:
+        TimeFFormatError: As :func:`open_edf` describes.
     """
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -94,19 +111,16 @@ def open_edf(path: Path) -> EdfFile:
             raise TimeFFormatError(f"{path}: cannot read this file as EDF") from exc
 
     _raise_on_a_wrong_record_count(path, caught)
+    if report_warnings:
+        _pass_warnings_on(path, caught)
     return EdfFile(path=path, header=_extract_header(edf, path), handle=edf)
 
 
 def _raise_on_a_wrong_record_count(path: Path, caught: list[warnings.WarningMessage]) -> None:
-    """Refuse a file that holds another count of records than its header, and pass other warnings on.
+    """Refuse a file that holds another count of records than its header.
 
-    Reading held the warnings of ``edfio`` back, thus this raises on the one that reports a
-    wrong record count and raises every other one again. A release states a header field twice and
-    the two can disagree, and a caller wants to hear about that.
-
-    A file can hold every record that its header states and then some bytes that make up no
-    whole record. ``edfio`` reads the stated records and leaves those bytes out. Nothing is lost
-    and nothing is repaired, so this logs the bytes and keeps the file.
+    Reading held the warnings of ``edfio`` back, thus this looks for the one that reports a
+    wrong record count.
 
     Args:
         path: The file that was read.
@@ -117,15 +131,24 @@ def _raise_on_a_wrong_record_count(path: Path, caught: list[warnings.WarningMess
             states.
     """
     texts = [str(entry.message) for entry in caught]
-    for text in texts:
-        if _RECORD_COUNT_WARNING in text:
-            raise TimeFFormatError(
-                f"{path}: holds another count of data records than its header states. {' '.join(texts)}"
-            )
+    if any(_RECORD_COUNT_WARNING in text for text in texts):
+        raise TimeFFormatError(f"{path}: holds another count of data records than its header states. {' '.join(texts)}")
 
-    for entry, text in zip(caught, texts, strict=True):
-        # The record count matched the header above, so these bytes belong to no stated record.
-        if _PARTIAL_RECORD_WARNING in text:
+
+def _pass_warnings_on(path: Path, caught: list[warnings.WarningMessage]) -> None:
+    """Log bytes after the last record, and raise every other warning of ``edfio`` again.
+
+    A file can hold every record that its header states and then some bytes that make up no
+    whole record. ``edfio`` reads the stated records and leaves those bytes out. Nothing is lost
+    and nothing is repaired, so this logs the bytes and keeps the file. Any other warning goes
+    to the caller unchanged.
+
+    Args:
+        path: The file that was read.
+        caught: The warnings that reading it raised, with no wrong record count among them.
+    """
+    for entry in caught:
+        if _PARTIAL_RECORD_WARNING in str(entry.message):
             _LOG.warning(
                 "%s: holds every record its header states, and bytes after the last one, which are not read", path
             )
@@ -228,11 +251,7 @@ def _convert_signal(signal: Any, digital: np.ndarray) -> np.ndarray:
 
 
 def build_signal_loader(file: EdfFile, index: int) -> Callable[[], pa.Array]:
-    """Build the lazy loader of one signal.
-
-    The loader holds the open file, thus the signals of one recording share one open file and
-    one memory map. A build keeps every file it opened open until the writer has called the
-    loaders.
+    """Build the lazy loader of one signal, which holds its file open only while it reads.
 
     Args:
         file: The open file, from :func:`open_edf`.
@@ -241,9 +260,14 @@ def build_signal_loader(file: EdfFile, index: int) -> Callable[[], pa.Array]:
     Returns:
         A loader that takes no argument and gives the signal in physical units.
     """
+    path, header = file.path, file.header
 
     def load() -> pa.Array:
-        return pa.array(read_signal(file, index))
+        reopened = _open(path, report_warnings=False)
+        if reopened.header != header:
+            raise TimeFFormatError(f"{path}: its header changed after the build first read it")
+
+        return pa.array(read_signal(reopened, index))
 
     return load
 
