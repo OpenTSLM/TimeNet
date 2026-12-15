@@ -5,19 +5,16 @@ the seed pick a value per task.
 """
 
 from collections.abc import Callable
-import dataclasses
-from dataclasses import dataclass
 from enum import StrEnum
 import string
-from typing import TypeVar
+from typing import Self
 
+from pydantic import StrictBool, model_validator
 import roman
 
 from timenet.errors import TimeFValidationError
 from timenet.prompts.render import RenderContext
-
-
-_E = TypeVar("_E", bound=StrEnum)
+from timenet.types._model import TimeFModel
 
 
 class OptionBullet(StrEnum):
@@ -80,87 +77,45 @@ class OptionReplyFormat(StrEnum):
     """The seed picks one of the others that fits the marker, per task."""
 
 
-@dataclass(frozen=True, slots=True, init=False, repr=False)
-class OptionSettings:
-    """How a renderer lists the options of a label set, and how the reply gives them."""
+class OptionSettings(TimeFModel):
+    """How a renderer lists the options of a label set, and how the reply gives them.
 
-    show: bool
-    """List the options after the question."""
-    shuffle: bool
-    """List the options in an order that the seed and the task's ID fix."""
-    bullet: OptionBullet
+    Each style setting also takes its value as a string, such as ``"upper_letters"``.
+
+    Raises:
+        ValidationError: If a setting has the wrong type, a style setting is unknown, a marker reply has no marker,
+            or a marker is set without ``show``.
+    """
+
+    show: StrictBool = True
+    """List the options after the question. Turn it off for a dataset whose prompts list the options, such as
+    TSAQA."""
+    shuffle: StrictBool = False
+    """List the options in an order that the seed and the task's ID fix. A task's own prompt keeps its text."""
+    bullet: OptionBullet = OptionBullet.DASH
     """The bullet at the start of each option line."""
-    marker: OptionMarker
-    """The marker in front of each option, such as ``A)``."""
-    marker_separator: OptionMarkerSeparator
+    marker: OptionMarker = OptionMarker.NONE
+    """The marker in front of each option, such as ``A)``. A marker needs ``show``."""
+    marker_separator: OptionMarkerSeparator = OptionMarkerSeparator.PAREN
     """The characters around a marker, such as the ``)`` of ``A)``."""
-    reply_format: OptionReplyFormat
+    reply_format: OptionReplyFormat = OptionReplyFormat.NAME
     """Whether the reply gives the name of each label, its marker, or both."""
 
-    def __init__(  # ruff: ignore[too-many-arguments] - one keyword per setting, as a config gives them
-        self,
-        *,
-        show: bool = True,
-        shuffle: bool = False,
-        bullet: OptionBullet | str = OptionBullet.DASH,
-        marker: OptionMarker | str = OptionMarker.NONE,
-        marker_separator: OptionMarkerSeparator | str = OptionMarkerSeparator.PAREN,
-        reply_format: OptionReplyFormat | str = OptionReplyFormat.NAME,
-    ) -> None:
-        """Check the settings and turn each string into its enum member.
-
-        Args:
-            show: List the options after the question. Turn it off for a dataset whose prompts list the options,
-                such as TSAQA.
-            shuffle: List the options in an order that the seed and the task's ID fix. A task's own prompt keeps
-                its text.
-            bullet: The bullet at the start of each option line.
-            marker: The marker in front of each option, such as ``A)``. A marker needs ``show``.
-            marker_separator: The characters around a marker, such as the ``)`` of ``A)``.
-            reply_format: Whether the reply gives the name of each label, its marker, or both.
-
-        Each style setting also takes its value as a string, such as ``"upper_letters"``.
-
-        Raises:
-            TimeFValidationError: If a style setting is unknown, a marker reply has no marker, or a marker is set
-                without ``show``.
-        """
-        # The settings are frozen, so __init__ sets each field through object.__setattr__.
-        object.__setattr__(self, "show", show)
-        object.__setattr__(self, "shuffle", shuffle)
-        object.__setattr__(self, "bullet", _member(OptionBullet, "bullet", bullet))
-        object.__setattr__(self, "marker", _member(OptionMarker, "marker", marker))
-        object.__setattr__(
-            self, "marker_separator", _member(OptionMarkerSeparator, "marker_separator", marker_separator)
-        )
-        object.__setattr__(self, "reply_format", _member(OptionReplyFormat, "reply_format", reply_format))
+    @model_validator(mode="after")
+    def _check_that_the_marker_fits(self) -> Self:
         if self.marker is OptionMarker.NONE and self.reply_format in _MARKER_REPLIES:
-            raise TimeFValidationError(
+            raise ValueError(
                 f"a reply format of {self.reply_format.value!r} needs a marker, but the option marker is 'none'"
             )
         if self.marker is not OptionMarker.NONE and not self.show:
-            raise TimeFValidationError(
-                f"option marker {self.marker.value!r} needs the options listed, but show is False"
-            )
+            raise ValueError(f"option marker {self.marker.value!r} needs the options listed, but show is False")
+        return self
 
     def __repr__(self) -> str:
         enums = ("bullet", "marker", "marker_separator", "reply_format")
         fields = [f"show={self.show}", f"shuffle={self.shuffle}"]
         fields += [f"{name}={type(value).__name__}.{value.name}" for name in enums for value in [getattr(self, name)]]
         return f"{type(self).__name__}({', '.join(fields)})"
-
-
-def _member(enum: type[_E], name: str, value: _E | str) -> _E:
-    """Return the member of ``enum`` that ``value`` names.
-
-    Raises:
-        TimeFValidationError: If ``value`` names no member.
-    """
-    try:
-        return enum(value)
-    except ValueError:
-        allowed = ", ".join(repr(item.value) for item in enum)
-        raise TimeFValidationError(f"option {name} {value!r} is not one of {allowed}") from None
 
 
 _MARKER_REPLIES = {OptionReplyFormat.MARKER, OptionReplyFormat.MARKER_AND_NAME}
@@ -259,6 +214,6 @@ def resolve_option_settings(settings: OptionSettings, label_count: int, ctx: Ren
         if marker is OptionMarker.NONE:
             formats = [OptionReplyFormat.NAME]
         reply_format = ctx.rng("option_reply_format").choice(formats)
-    return dataclasses.replace(
-        settings, bullet=bullet, marker=marker, marker_separator=separator, reply_format=reply_format
+    return settings.model_copy(
+        update={"bullet": bullet, "marker": marker, "marker_separator": separator, "reply_format": reply_format}
     )

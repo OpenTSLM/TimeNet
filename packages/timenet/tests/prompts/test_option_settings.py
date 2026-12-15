@@ -1,3 +1,4 @@
+from pydantic import ValidationError
 import pytest
 
 from timenet.errors import TimeFValidationError
@@ -43,18 +44,18 @@ def test_option_settings_take_strings():
 
 
 def test_option_settings_reject_an_unknown_value():
-    with pytest.raises(TimeFValidationError, match="upper_letters"):
+    with pytest.raises(ValidationError, match="upper_letters"):
         OptionSettings(marker="upper")
 
 
 @pytest.mark.parametrize("reply_format", [OptionReplyFormat.MARKER, OptionReplyFormat.MARKER_AND_NAME])
 def test_a_marker_reply_needs_a_marker(reply_format):
-    with pytest.raises(TimeFValidationError, match="needs a marker"):
+    with pytest.raises(ValidationError, match="needs a marker"):
         OptionSettings(marker=OptionMarker.NONE, reply_format=reply_format)
 
 
 def test_markers_need_the_options_shown():
-    with pytest.raises(TimeFValidationError, match="show is False"):
+    with pytest.raises(ValidationError, match="show is False"):
         OptionSettings(show=False, marker=OptionMarker.NUMBERS)
 
 

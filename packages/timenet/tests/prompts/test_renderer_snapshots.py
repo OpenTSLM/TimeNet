@@ -7,6 +7,7 @@ from collections.abc import Callable
 import dataclasses
 from dataclasses import dataclass
 from fractions import Fraction
+import json
 from pathlib import Path
 
 from _prompt_capture import ACCELERATION, WALMSLEY, Capture
@@ -15,7 +16,13 @@ import pytest
 
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import OrdinalAxis, RegularAxis, TimeAxis
-from timenet.prompts import BasicPromptRenderer, OptionSettings, PromptRenderer, VerbosePromptRenderer
+from timenet.prompts import (
+    BasicPromptRenderer,
+    OptionSettings,
+    PromptRenderer,
+    VerbosePromptRenderer,
+    build_prompt_renderer,
+)
 from timenet.testing import assert_prompt_snapshot
 from timenet.types import (
     Annotation,
@@ -273,3 +280,13 @@ def test_renderer_snapshot(capture: Capture, case: str, update_prompt_snapshots:
         update=update_prompt_snapshots,
         description=snapshot_case.description,
     )
+
+
+@pytest.mark.parametrize("case", sorted(SNAPSHOT_CASES))
+def test_a_renderer_is_built_again_from_its_settings_as_json(case: str):
+    renderer = SNAPSHOT_CASES[case].renderer
+    assert isinstance(renderer, BasicPromptRenderer | VerbosePromptRenderer)
+
+    settings = json.loads(json.dumps(renderer.model_dump(mode="json")))
+
+    assert build_prompt_renderer(settings) == renderer
