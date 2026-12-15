@@ -28,15 +28,9 @@ from timenet.errors import TimeFFormatError
 from timenet.types import US_PER_S
 
 
-# edfio repairs a short file instead of refusing it: it warns, lowers the record count of the
-# header it gives back, and reads on. A caller of a lazy loader never sees that warning, thus
-# this module matches the text of it.
-#
-# edfio writes the first one when the file holds a different count of whole records than the
-# header states. It writes the second one when bytes are left over after the last whole record.
-# A file that ends early in the middle of a record gets both, because it also lost that record.
-# A file that holds every record its header states, plus some bytes after them, gets only the
-# second one.
+# edfio reads a file whose size does not match its header and only warns, so this module matches
+# the text of its two warnings: another count of whole records than the header states, and bytes
+# left after the last whole record.
 _RECORD_COUNT_WARNING = "but file contains"
 _PARTIAL_RECORD_WARNING = "Data was truncated"
 
@@ -130,6 +124,7 @@ def _raise_on_a_wrong_record_count(path: Path, caught: list[warnings.WarningMess
             )
 
     for entry, text in zip(caught, texts, strict=True):
+        # The record count matched the header above, so these bytes belong to no stated record.
         if _PARTIAL_RECORD_WARNING in text:
             _LOG.warning(
                 "%s: holds every record its header states, and bytes after the last one, which are not read", path
