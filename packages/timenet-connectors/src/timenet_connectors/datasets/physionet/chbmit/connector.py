@@ -34,11 +34,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from timenet.dataset import Record, Source, TimeFDataset
-from timenet.errors import TimeNetDownloadError
-from timenet.types import Annotation, TimeInterval
+from timenet.errors import TimeFFormatError, TimeNetDownloadError
+from timenet.types import US_PER_S, Annotation, LocalizationMode, TemporalLocalizationTask, TimeInterval
 from timenet_connectors.bases.edf import reader, timeseries
 from timenet_connectors.bases.physionet import BasePhysioNetConnector
-from timenet_connectors.bases.seizures import RecordingSeizures
 from timenet_connectors.datasets.physionet.chbmit.channels import select_channels
 from timenet_connectors.datasets.physionet.chbmit.summary import CaseSummary
 from timenet_connectors.download import Artifact, download_files
@@ -52,6 +51,9 @@ SHA256SUMS_SHA256 = "f1698efeb9fef887e55cedf6eda13386d9a888db663aec48b2aa194b7b7
 
 # The cases the connector builds: chb01 to chb23. See the module docstring for chb24.
 CASES = tuple(f"chb{number:02d}" for number in range(1, 24))
+
+# The annotation key of a marked seizure. A derived dataset reads the seizures of a record by it.
+SEIZURE_KEY = "seizure"
 
 # chb21 is chb01, recorded 1.5 years later. Every other case is its own subject.
 _SUBJECT_OF_CASE = {"chb21": "chb01"}
@@ -188,6 +190,9 @@ def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None
     Args:
         dataset: The dataset to add the records and tasks to.
         case: The fetched files of the case.
+
+    Raises:
+        TimeFFormatError: If the summary ends a seizure after the end of its file.
     """
     summary = CaseSummary.from_file(case.summary_path)
     # The files of one case stay open only while this function runs. The loaders reopen each file
@@ -203,7 +208,11 @@ def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None
         series = timeseries.build_channels(file, channels)
 
         duration_us = reader.compute_signal_end_microseconds(file.header)
-        seizures = RecordingSeizures(recording_id=file.path.name, duration_us=duration_us, seizures=entry.seizures)
+        if entry.seizures and entry.seizures[-1].end_us > duration_us:
+            raise TimeFFormatError(
+                f"{file.path}: the summary ends a seizure at {entry.seizures[-1].end_us // US_PER_S} s, after the "
+                f"file ends at {duration_us / US_PER_S} s"
+            )
         case_offset_s = int((file.header.start_time - case_start).total_seconds())
         record = Record(
             sources=[Source(_SOURCE_NAME, signals=series)],
@@ -216,12 +225,16 @@ def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None
                     unit="second",
                     description="Seconds from the start of the earliest file of this case to the start of this file.",
                 ),
-                *seizures.create_annotations(),
+                *(Annotation(SEIZURE_KEY, span=seizure) for seizure in entry.seizures),
             ],
             metadata={"case_id": case.case_id, "file_name": file.path.name},
         )
         dataset.add_record(record)
-        dataset.add_task(seizures.create_localization_task(record, split=None))
+        # Exhaustive: the release marks every seizure (see the module docstring), so a file with no
+        # seizure gets an empty target. The release defines no split.
+        dataset.add_task(
+            TemporalLocalizationTask(inputs=[record], targets=entry.seizures, mode=LocalizationMode.EXHAUSTIVE)
+        )
 
 
 CONNECTOR = ChbMitConnector

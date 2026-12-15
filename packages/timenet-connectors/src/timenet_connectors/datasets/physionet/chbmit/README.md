@@ -88,9 +88,6 @@ The connector adds what the release states, and no task modelling of its own.
 - The seizure intervals are also whole-record `seizure` annotations on each record.
 - No task has a prompt. The release states no question in words.
 
-`timenet_connectors.bases.seizures` builds the task from the parsed intervals. A second seizure
-database needs only its own parser.
-
 The paper's own task is the detection of seizure onsets. It trains and tests one detector per
 patient, and scores it per seizure: the share of seizures found, the delay after the marked onset,
 and the false detections per 24 hours of non-seizure records. A task that asks about windows of a
