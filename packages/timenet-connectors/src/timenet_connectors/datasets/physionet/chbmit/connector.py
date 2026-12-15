@@ -17,8 +17,8 @@ clock only to measure those offsets.
 
 The connector adds only what the release states. Each record gets one task: where are its
 seizures? The task is exhaustive. The dataset page says that the start and end of each seizure is
-annotated, and the paper that ships with the release describes the marks as "events that were
-judged to be clinical seizures by experts" and calls a file without one a "non-seizure record".
+annotated, and the paper that ships with the release describes the marks of its own, closely
+related data set as "events that were judged to be clinical seizures by experts".
 Each summary states the number of seizures of each file, zero included, and the parser checks the
 seizures it lists against that number. The release defines no split, so no task has one. Each
 record names its subject, so a derived dataset can split by subject.
@@ -26,7 +26,7 @@ record names its subject, so a derived dataset can split by subject.
 chb24 is left out. Its summary leaves out 10 of its 22 files, so for those files the release
 states no seizure count, and the one file where a ``.seizures`` file and a summary disagree is in
 chb24. ``SUBJECT-INFO`` has no row for it either. The cases chb01 to chb23 hold the 182 seizures
-that the dataset page states.
+that the dataset page states for the original 23 cases.
 """
 
 from collections.abc import Iterator
@@ -194,7 +194,7 @@ def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None
     # when the writer reads it, so a build never holds the 664 files of the release open at once.
     files = [reader.open_edf(path) for path in case.edf_paths]
     # The first file in name order is not always the first in time: chb03_25 starts before
-    # chb03_24. The earliest header clock starts the case.
+    # chb03_24, and chb02_16+ sorts before chb02_16. The earliest header clock starts the case.
     case_start = min(file.header.start_time for file in files)
     for file in files:
         entry = summary.entry_for(file.path.name)
