@@ -50,14 +50,6 @@ class SeizureInterval:
         """
         return cls(start_us=start_s * US_PER_S, end_us=end_s * US_PER_S)
 
-    def overlaps(self, start_us: int, end_us: int) -> bool:
-        """Say whether this seizure shares any time with the half-open range ``[start_us, end_us)``.
-
-        Returns:
-            True when the two ranges share at least one microsecond.
-        """
-        return self.start_us < end_us and start_us < self.end_us
-
     def to_time_interval(self) -> TimeInterval:
         """Give the interval as a TimeF span over the whole record, naming no signal.
 
