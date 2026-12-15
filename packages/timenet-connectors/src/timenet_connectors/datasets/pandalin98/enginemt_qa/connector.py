@@ -1,7 +1,7 @@
-"""Convert the pinned EngineMT-QA files into lazy Records and one task per labelled QA pair.
+"""Convert EngineMT-QA files into records and tasks.
 
-A single-row question gets the Record of its row. A multi-row question gets one Record that joins the
-first 60 steps of its 10 rows, as the authors' model reads them. README.md explains the choices.
+Single-row questions use one row. Multi-row questions join the first 60 steps of each of 10 rows, as the
+authors' model reads them.
 """
 
 from collections import Counter
@@ -44,24 +44,21 @@ _LOGGER = logging.getLogger(__name__)
 
 _N_STEPS = 600
 _N_CHANNELS = 33
-"""The released channel count. The paper says 32, but the published file holds 33 and names none of them.
-
-See docs/ISSUE_23_CHANNEL_AUDIT.md in the ITFormer repository.
-"""
+"""The number of channels in the published signals file. The paper says 32."""
 _MULTI_ROWS = 10
-"""How many rows a multi-row question names."""
+"""The number of rows in a multi-row question."""
 _STEPS_PER_ROW = _N_STEPS // _MULTI_ROWS
-"""The steps of each row that the authors' code joins for a multi-row question: the first 60 of 600."""
+"""The number of steps taken from each row for a multi-row question."""
 _SAMPLE_RATE_HZ = 1
-"""Consecutive rows continue each other, and the paper calls a row a "10-minute (600 points)" segment."""
+"""The sample rate in hertz for each 600-point, 10-minute row."""
 _ROW_SHAPE = (_N_STEPS, _N_CHANNELS)
 _SEQ_DATA = "seq_data"
-"""The HDF5 dataset of every row's values, shaped ``(rows, steps, channels)``."""
+"""The HDF5 dataset name for values shaped ``(rows, steps, channels)``."""
 _DATA_ID = "data_ID"
-"""The HDF5 dataset of each row's id, which a QA's ``id`` names. Row ``i`` has id ``i + 1``."""
+"""The HDF5 dataset name for row ids, where row ``i`` has id ``i + 1``."""
 _SOURCE_NAME = "N-CMAPSS engine"
 _CHANNELS = tuple(f"channel_{index:02d}" for index in range(_N_CHANNELS))
-"""The release names no channel. The zero-padded names sort in the source's order."""
+"""The release names no channel, so the names number them in source order."""
 _ROW_SPEC = TimeSeriesSpec(spec_type="enginemt_qa_channel", name="Engine signal", unit_value=None, dtype="float64")
 _JOINED_SPEC = TimeSeriesSpec(
     spec_type="enginemt_qa_joined_channel",
@@ -75,19 +72,18 @@ _JOINED_SPEC = TimeSeriesSpec(
 )
 _ROW_AXIS = RegularAxis.from_rate_hz(_SAMPLE_RATE_HZ)
 _JOINED_AXIS = OrdinalAxis()
-"""The 10 blocks come from different times, so the joined steps have an order but no clock."""
+"""The 10 blocks are not one continuous recording, so the joined steps have an order but no clock."""
 # A published row id: a decimal number with no sign and no leading zero, such as "278".
 _ROW_ID = re.compile(r"[1-9][0-9]*")
 # One printed option of a closed question: its letter, then its text, such as "a: Health\n".
 _OPTION = re.compile(r"([a-z]):\s+([^\n]+)\n")
 _DIGEST_BYTES = 16
-"""The size of a pair digest, which makes an accidental match between two of the 144,042 pairs practically
-impossible."""
+"""The pair digest size in bytes, large enough that two of the 144,042 pairs never match by accident."""
 
 
 @unique
 class _Key(StrEnum):
-    """The keys of the annotations and the metadata that the connector writes."""
+    """Keys for annotations and metadata."""
 
     ROW_ID = "row_id"
     ROW_IDS = "row_ids"
@@ -104,7 +100,7 @@ class _Key(StrEnum):
 
 @unique
 class _Part(StrEnum):
-    """The release's three files: the signals, and the train and test QA."""
+    """The signal file and the training and test question files."""
 
     SIGNALS = "signals"
     TRAIN = "train"
@@ -112,12 +108,12 @@ class _Part(StrEnum):
 
     @property
     def source_file(self) -> str:
-        """The file's name in the Hub repository, such as ``train_qa.jsonl``."""
+        """The file name in the Hugging Face repository."""
         return "time_series_data.h5" if self is _Part.SIGNALS else f"{self.value}_qa.jsonl"
 
     @property
     def task_split(self) -> Split:
-        """The split of a QA file: the authors train on ``train_qa`` and test on ``test_qa``."""
+        """The training or test split for the question file."""
         return _SPLITS[self]
 
 
@@ -127,7 +123,7 @@ _QA_PARTS = tuple(_SPLITS)
 
 @unique
 class _Stage(IntEnum):
-    """The release's ``stage``: one of the paper's four tasks."""
+    """The four question stages in the release."""
 
     UNDERSTANDING = 1
     PERCEPTION = 2
@@ -136,20 +132,20 @@ class _Stage(IntEnum):
 
     @property
     def is_closed(self) -> bool:
-        """Whether the stage asks closed questions, which the release marks ``close``."""
+        """Whether the stage uses questions with fixed answer options."""
         return self in {_Stage.PERCEPTION, _Stage.REASONING}
 
     @property
     def is_multi_row(self) -> bool:
-        """Whether the stage's questions name 10 rows rather than one."""
+        """Whether the stage uses questions about 10 rows."""
         return self in {_Stage.REASONING, _Stage.DECISION_MAKING}
 
 
 def _option_letters(name: str, options: Sequence[str], *, multi_label: bool = False) -> LabelSet:
-    """Build the label set of a closed question: one label per option letter from ``a``, described by its option.
+    """Build labels from option letters starting at ``a``.
 
     Returns:
-        The label set.
+        The label set with each option as its label description.
     """
     labels = [
         Label(name=letter, description=option)
@@ -184,7 +180,7 @@ class _ClosedSpec(NamedTuple):
     stage: _Stage
     label_set: LabelSet
     stem: str
-    """The question's text up to its ``?``. The release publishes each closed question with one stem."""
+    """The question text before the ``?``."""
 
 
 _REASONING_STEM = (
@@ -195,7 +191,7 @@ _ONE_CYCLE = "of the given engine signal in one cycle"
 
 
 def _prints_options(options: str, label_set: LabelSet) -> bool:
-    """Tell whether the text after a question's ``?`` holds only a ``<ts>`` marker and the label set's options."""
+    """Check whether text contains only a ``<ts>`` marker and the expected options."""
     rest = _OPTION.sub("", options).replace("<ts>", "")
     return not rest.strip() and _OPTION.findall(options) == [
         (label.name, label.description) for label in label_set.labels
@@ -204,7 +200,7 @@ def _prints_options(options: str, label_set: LabelSet) -> bool:
 
 @unique
 class _ClosedQuestion(StrEnum):
-    """A closed question, which the release always publishes with the same stem and options."""
+    """A question with a fixed stem and answer options."""
 
     FAN_HEALTH = "fan_health"
     LPC_HEALTH = "lpc_health"
@@ -218,23 +214,23 @@ class _ClosedQuestion(StrEnum):
 
     @property
     def stage(self) -> _Stage:
-        """The question's stage."""
+        """The stage of the question."""
         return _CLOSED[self].stage
 
     @property
     def label_set(self) -> LabelSet:
-        """The question's option letters."""
+        """The label set for the question's answer options."""
         return _CLOSED[self].label_set
 
     @classmethod
     def of(cls, stage: _Stage, text: str) -> "_ClosedQuestion":
-        """Identify a published closed question by its stem, and check that it prints its label set's options.
+        """Identify a closed question from its stage, stem and options.
 
         Returns:
-            The question.
+            The matching question.
 
         Raises:
-            ValueError: If no closed question of the stage has this stem, or it prints other options.
+            ValueError: If the stage, stem or options do not match a known question.
         """
         stem, _, options = text.partition("?")
         question = _BY_STEM.get(stem)
@@ -245,13 +241,13 @@ class _ClosedQuestion(StrEnum):
         return question
 
     def parse_answer(self, answer: str) -> tuple[str, ...]:
-        """Parse a published answer, such as ``a`` or ``a, b, e``, into its letters in published order.
+        """Parse answer letters in their published order.
 
         Returns:
-            The letters.
+            The option letters.
 
         Raises:
-            ValueError: If the answer is not distinct option letters joined by ``", "``, or has too many.
+            ValueError: If letters are invalid, repeated, too numerous or not separated by ``", "``.
         """
         letters = tuple(answer.split(", "))
         try:
@@ -290,60 +286,60 @@ _BY_STEM = {spec.stem: question for question, spec in _CLOSED.items()}
 
 
 class _FileCounts(NamedTuple):
-    """The pinned size of a QA file, which conversion checks so that a short or changed file fails."""
+    """The expected line and pair counts for a question file."""
 
     lines: int
     pairs: Mapping[_Stage, int]
-    """The pairs of each stage, empty answers included."""
+    """The pair count for each stage, including empty answers."""
     unlabelled: Mapping[_ClosedQuestion, int]
-    """The closed pairs with an empty answer, for each question that has any."""
+    """The count of empty answers for each closed question with missing answers."""
 
 
 class _Place(NamedTuple):
-    """Where a pair was published."""
+    """The location of a published question and answer pair."""
 
     part: _Part
     line: int
-    """The 0-based line in the file, which the authors call ``source_line``."""
+    """The zero-based line number in the file."""
     offset: int
-    """The 0-based place in the line, which the authors call ``qa_offset``."""
+    """The zero-based pair index within the line."""
 
     @property
     def metadata(self) -> dict[str, JsonValue]:
-        """The place as the authors' evaluation names it."""
+        """The source file, line number and pair index, under the names that the authors' evaluation uses."""
         return {_Key.SOURCE_FILE: self.part.source_file, _Key.SOURCE_LINE: self.line, _Key.QA_OFFSET: self.offset}
 
 
 @dataclass(frozen=True)
 class _Pair:
-    """One published question with its answer, and the rows it is about."""
+    """A published question, its answer and its row ids."""
 
     place: _Place
     rows: tuple[int, ...]
-    """The row ids in published order: one for a single-row question and ten for a multi-row one."""
+    """The row ids in published order, with one or ten ids per question."""
     stage: _Stage
     question: str
-    """The question as published, with its ``<ts>`` marker."""
+    """The published question text, including its ``<ts>`` marker."""
     answer: str
-    """The answer as published: free text, or letters for a closed question."""
+    """The published answer text or option letters."""
     closed: _ClosedQuestion | None
-    """The closed question, or ``None`` for an open one."""
+    """The closed question type, or ``None`` for an open question."""
     letters: tuple[str, ...]
-    """The letters of a closed answer, in published order. Empty for an open question or an empty answer."""
+    """The answer letters in published order, or an empty tuple for open questions and empty answers."""
 
     @property
     def missing_label(self) -> _ClosedQuestion | None:
-        """The closed question, if its published answer is empty. Such a pair is a missing label and has no task."""
+        """The closed question type if its answer is empty, or ``None`` otherwise."""
         return None if self.answer else self.closed
 
     @property
     def has_label(self) -> bool:
-        """Whether the pair has a task."""
+        """Whether the pair has an answer label."""
         return self.missing_label is None
 
     @property
     def digest(self) -> bytes:
-        """A digest of the rows, the question and the answer, which match for a train pair that repeats a test pair."""
+        """The digest of the row ids, question and answer, equal for a train pair that repeats a test pair."""
         content = json.dumps([self.rows, self.question, self.answer]).encode()
         return hashlib.blake2b(content, digest_size=_DIGEST_BYTES).digest()
 
@@ -351,8 +347,7 @@ class _Pair:
         """Build the task of a labelled pair over the Record of its rows.
 
         Returns:
-            An answer task with the published answer for an open question, or a classification task with the
-            published letters for a closed one.
+            An answer task for an open question or a classification task for a closed question.
         """
         metadata = self.place.metadata | {_Key.STAGE: self.stage.value}
         split = self.place.part.task_split
@@ -387,7 +382,7 @@ class _AnswerTurn(_Turn):
 
 
 class _Line(DataRow):
-    """One published QA line: the rows, their file names, and the alternating question and answer turns."""
+    """A question file line with row ids, file names and alternating question and answer turns."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -397,13 +392,13 @@ class _Line(DataRow):
 
 
 def _row_ids(line: _Line, n_rows: int) -> tuple[int, ...]:
-    """Read the row ids of a line, and check that its ``name`` repeats them.
+    """Read row ids and check that the file names match them.
 
     Returns:
-        One id for a single-row line, ten for a multi-row line, in published order.
+        One or ten row ids in published order.
 
     Raises:
-        ValueError: If an id is not a row of the file, or the ids repeat or are not one or ten.
+        ValueError: If ids are invalid, repeated, out of range, the wrong count or inconsistent with names.
     """
     is_list = isinstance(line.id, list)
     ids = line.id if isinstance(line.id, list) else [line.id]
@@ -423,13 +418,13 @@ def _row_ids(line: _Line, n_rows: int) -> tuple[int, ...]:
 
 
 def _parse_pair(place: _Place, rows: tuple[int, ...], question: object, answer: object) -> _Pair:
-    """Check one question and its answer against its stage, and build the pair.
+    """Validate a question and answer against their stage and row count.
 
     Returns:
-        The pair.
+        The validated pair.
 
     Raises:
-        ValueError: If the turns don't alternate, the stage, format and rows disagree, or an answer is malformed.
+        ValueError: If turns, stage, format, rows or answers are invalid.
     """
     if not isinstance(question, _QuestionTurn) or not isinstance(answer, _AnswerTurn):
         raise ValueError("conversations must alternate a human question and a gpt answer")
@@ -451,20 +446,20 @@ def _parse_pair(place: _Place, rows: tuple[int, ...], question: object, answer: 
 
 @dataclass(frozen=True)
 class _QAFile:
-    """One QA file and the number of rows its ids may name."""
+    """A question file and the number of signal rows it can reference."""
 
     path: Path
     part: _Part
     n_rows: int
 
     def lines(self) -> Iterator[tuple[int, list[_Pair]]]:
-        """Read every line of the file and flatten it into pairs, in file order.
+        """Read question file lines as lists of pairs in file order.
 
         Yields:
-            The 0-based line number and the line's pairs, empty answers included.
+            The zero-based line number and its pairs, including empty answers.
 
         Raises:
-            TimeFValidationError: If a line breaks a rule of the release, with its file, line and pair.
+            TimeFValidationError: If a line contains invalid rows, questions or answers.
         """
         for number, line in enumerate(JsonlDataReader(self.path, _Line).iter_rows()):
             try:
@@ -473,13 +468,13 @@ class _QAFile:
                 raise TimeFValidationError(f"{self.part.source_file} line {number + 1}: {exc}") from exc
 
     def _line_pairs(self, number: int, line: _Line) -> list[_Pair]:
-        """Split a line into its pairs.
+        """Parse a line into question and answer pairs.
 
         Returns:
-            The pairs, in published order.
+            The pairs in published order.
 
         Raises:
-            ValueError: If the line breaks a rule of the release. The message names the pair, if any.
+            ValueError: If the line contains invalid rows, questions or answers.
         """
         rows = _row_ids(line, self.n_rows)
         turns = line.conversations
@@ -494,19 +489,19 @@ class _QAFile:
         return pairs
 
     def pairs(self) -> Iterator[_Pair]:
-        """Yield every pair of the file, in file order."""
+        """Yield question and answer pairs in file order."""
         for _, pairs in self.lines():
             yield from pairs
 
 
 def _import_h5py() -> Any:
-    """Import ``h5py`` when a file is read, so the connector can load without it.
+    """Import ``h5py`` when a file is read, so the connector loads without it.
 
     Returns:
         The ``h5py`` module.
 
     Raises:
-        ImportError: If ``h5py``, declared in this connector's requirements, is not installed.
+        ImportError: If ``h5py`` is not installed.
     """
     try:
         import h5py  # ruff: ignore[import-outside-top-level]
@@ -516,13 +511,13 @@ def _import_h5py() -> Any:
 
 
 def _open_signals(path: Path) -> Any:
-    """Open the signals file for reading, as a context manager.
+    """Open the signals file as a context manager for reading.
 
     Returns:
-        The open ``h5py.File``.
+        The open ``h5py.File`` object.
 
     Raises:
-        TimeFFormatError: If the file cannot be opened as HDF5, as with a truncated download.
+        TimeFFormatError: If the file cannot be opened as HDF5.
     """
     h5py = _import_h5py()
     try:
@@ -532,13 +527,13 @@ def _open_signals(path: Path) -> Any:
 
 
 def _check_layout(path: Path) -> int:
-    """Check that the signals file holds exactly ``seq_data`` and ``data_ID``, with the ids ``1..n``.
+    """Validate the signals file's datasets, shapes, data types and row ids.
 
     Returns:
-        The number of rows ``n``.
+        The number of signal rows.
 
     Raises:
-        TimeFValidationError: If the layout, the shape, the dtype or the ids differ from the published file's.
+        TimeFValidationError: If the layout, shapes, data types or ids differ from the expected format.
         TimeFFormatError: If the file cannot be opened or read as HDF5.
     """
     h5py = _import_h5py()
@@ -564,13 +559,13 @@ def _check_layout(path: Path) -> int:
 
 
 def _read(file: Any, path: Path, row_id: int, steps: slice) -> np.ndarray:
-    """Read steps of one row from an open signals file, and check that they are finite.
+    """Read finite signal values for selected steps of one row.
 
     Returns:
-        The values, shaped ``(steps, 33)``.
+        The values with shape ``(steps, 33)``.
 
     Raises:
-        TimeFFormatError: If the file no longer holds the row, or a block of it cannot be read.
+        TimeFFormatError: If the row is missing or its values cannot be read.
         TimeFValidationError: If a value is NaN or infinite.
     """
     try:
@@ -583,13 +578,13 @@ def _read(file: Any, path: Path, row_id: int, steps: slice) -> np.ndarray:
 
 
 def _real_steps(values: np.ndarray, where: str) -> int:
-    """Count the steps before a row's padding: the release fills the end of a flight's last row with zeros.
+    """Count row steps before trailing zero padding.
 
     Returns:
-        The number of steps before the trailing steps whose 33 values are all exactly zero.
+        The number of steps before trailing steps with zeros in all 33 channels.
 
     Raises:
-        TimeFValidationError: If the row holds only zeros, or an all-zero step before its last real step.
+        TimeFValidationError: If the row is all zeros or an all-zero step precedes a nonzero step.
     """
     real = ~(values == 0).all(axis=1)
     if not real.any():
@@ -601,10 +596,10 @@ def _real_steps(values: np.ndarray, where: str) -> int:
 
 
 def _row_lengths(path: Path, rows: Iterable[int]) -> dict[int, int]:
-    """Find how many real steps each row has, reading a whole row only when its last step is all zeros.
+    """Find each row's length without trailing zero padding.
 
     Returns:
-        The number of real steps of each row.
+        A mapping from row ids to their number of real steps.
     """
     lengths = {}
     with _open_signals(path) as file:
@@ -618,10 +613,7 @@ def _row_lengths(path: Path, rows: Iterable[int]) -> dict[int, int]:
 
 
 class _RowReader:
-    """Read the real steps of one row when a signal of its Record asks for them.
-
-    The writer loads a Record's signals one after another, so caching the last row reads each row once.
-    """
+    """Read row channels without trailing zero padding, caching the last row for its 33 signals."""
 
     def __init__(self, path: Path, lengths: Mapping[int, int]) -> None:
         self._path = path
@@ -636,19 +628,16 @@ class _RowReader:
         return values[: self._lengths[row_id]]
 
     def __call__(self, row_id: int, channel: int) -> pa.Array:
-        """Return one channel of a row's real steps.
+        """Read one channel without trailing zero padding.
 
         Returns:
-            The channel's float64 values.
+            The channel values as a float64 array.
         """
         return pa.array(self._row(row_id)[:, channel], type=pa.float64())
 
 
 class _JoinedReader:
-    """Join the first 60 steps of 10 rows when a signal of their Record asks for them.
-
-    A step that is padding in its row becomes null. The cache reads each group of rows once for all 33 channels.
-    """
+    """Join the first 60 steps of each of 10 rows, caching the last group for its 33 signals."""
 
     def __init__(self, path: Path, lengths: Mapping[int, int]) -> None:
         self._path = path
@@ -669,29 +658,29 @@ class _JoinedReader:
         return np.concatenate(blocks), missing
 
     def __call__(self, rows: tuple[int, ...], channel: int) -> pa.Array:
-        """Return one channel of the joined rows.
+        """Read one channel from the joined rows.
 
         Returns:
-            The channel's 600 float64 values, with a null for each padded step.
+            A float64 array of 600 values with nulls at padded steps.
         """
         values, missing = self._joined(rows)
         return pa.array(values[:, channel], mask=missing, type=pa.float64())
 
 
 def _block_missing(length: int) -> np.ndarray:
-    """Mark the padded steps among the first 60 steps of a row with ``length`` real steps.
+    """Mark padding within the first 60 steps of a row.
 
     Returns:
-        One flag per step, ``True`` for padding.
+        One flag per step, with ``True`` for padding.
     """
     return np.arange(_STEPS_PER_ROW) >= length
 
 
 def _row_record(row_id: int, length: int, reader: _RowReader) -> Record:
-    """Build the Record of one row: 33 lazy signals over its real steps, at 1 Hz.
+    """Build the Record of one row: 33 lazy signals at 1 Hz.
 
     Returns:
-        The Record, with the row id and the number of padded steps the connector left out as metadata.
+        The Record, with its row id and the number of padded steps left out as metadata.
     """
     signals = tuple(
         Signal.from_loader(
@@ -709,7 +698,7 @@ def _row_record(row_id: int, length: int, reader: _RowReader) -> Record:
 
 
 def _joined_record(rows: tuple[int, ...], lengths: Mapping[int, int], reader: _JoinedReader) -> Record:
-    """Build the Record of a multi-row question: the first 60 steps of each of its 10 rows, joined in order.
+    """Build a Record by joining the first 60 steps of each of 10 rows.
 
     Returns:
         The Record, with the row ids and the steps taken from each row as metadata.
@@ -732,26 +721,26 @@ def _joined_record(rows: tuple[int, ...], lengths: Mapping[int, int], reader: _J
 
 @dataclass
 class _Scan:
-    """What one read of every QA pair finds."""
+    """The rows, missing labels and duplicate pairs found in question files."""
 
     single_rows: set[int] = field(default_factory=set)
-    """The rows that labelled single-row pairs name."""
+    """The row ids referenced by labelled single-row pairs."""
     row_groups: dict[tuple[int, ...], None] = field(default_factory=dict)
-    """The row lists that labelled multi-row pairs name, in first-seen order."""
+    """The row groups referenced by labelled multi-row pairs, in first-seen order."""
     unlabelled: list[_Place] = field(default_factory=list)
-    """The places of the closed pairs with an empty answer."""
+    """The locations of closed questions with empty answers."""
     test_pairs_in_train: list[_Place] = field(default_factory=list)
-    """The places of the labelled train pairs that repeat a test pair. They get no task."""
+    """The locations of labelled training pairs that repeat test pairs."""
 
 
 def _scan(qa_files: Sequence[_QAFile], counts: Mapping[_Part, _FileCounts]) -> _Scan:
-    """Check every pair once, and collect what the dataset needs from all of them.
+    """Validate question file counts and collect rows, missing labels and duplicates.
 
     Returns:
-        The rows that labelled pairs name, the unlabelled pairs, and the train pairs that repeat a test pair.
+        The referenced rows, unlabelled pairs and training pairs that repeat test pairs.
 
     Raises:
-        TimeFValidationError: If a file's counts differ from the pinned ones.
+        TimeFValidationError: If a file's counts differ from the expected counts.
     """
     scan = _Scan()
     labelled: dict[_Part, list[tuple[bytes, _Place]]] = {}
@@ -798,7 +787,7 @@ class EngineMTQAConnector(
     source_revision="ea2051a15512212976c22c1a075ec549c7d48eef",
     source_files={part.value: part.source_file for part in _Part},
 ):
-    """Build EngineMT-QA from the pinned files of its Hugging Face release."""
+    """Build EngineMT-QA from a fixed version of its Hugging Face files."""
 
     # Counted on the pinned files. They match the authors' README: 101,565 train and 42,477 test pairs.
     SOURCE_COUNTS: ClassVar[Mapping[_Part, _FileCounts]] = {
@@ -825,20 +814,18 @@ class EngineMTQAConnector(
     }
 
     def convert(self, files: Mapping[str, Path]) -> TimeFDataset:
-        """Convert the files into lazy Records and a stream of one task per labelled pair.
+        """Convert the downloaded files into lazy Records and a stream of tasks.
 
-        Conversion checks the signals file's layout, every QA line, and each QA file's pinned counts. It reads
-        the last step of each named row to find padded rows. The other values stay in the HDF5 file until
-        written, so the files must stay available until then.
+        Keep the files available until the dataset is written because signal values load on demand.
 
         Args:
-            files: The downloaded file of each part.
+            files: The downloaded path for each file part.
 
         Returns:
-            A dataset with the Records, the pairs without a task as annotations, and a stream of the other tasks.
+            A dataset with the Records, the tasks, and annotations for the pairs without a task.
 
         Raises:
-            TimeFValidationError: If a file is malformed or has other counts.
+            TimeFValidationError: If file contents or counts differ from the expected release.
         """  # ruff: ignore[docstring-extraneous-exception] - raised by _check_layout and _scan
         signals_path = files[_Part.SIGNALS]
         n_rows = _check_layout(signals_path)
