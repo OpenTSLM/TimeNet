@@ -243,19 +243,19 @@ Record 1:
 Was the timing issue in the operation of the given engine signal in one cycle caused by efficiency or flow problems? <ts>
 Label set: fault_cause
 Options:
-  - a: HPT efficiency modifier
-  - b: LPT efficiency modifier
-  - c: Fan efficiency modifier
-  - d: HPT flow modifier
-  - e: LPT flow modifier
-  - f: Fan flow modifier
-Answer with every label that applies, one per line.
+  - HPT efficiency modifier
+  - LPT efficiency modifier
+  - Fan efficiency modifier
+  - HPT flow modifier
+  - LPT flow modifier
+  - Fan flow modifier
+Answer with every label that applies (LPT efficiency modifier, Fan efficiency modifier, ...), one per line.
 ```
 
 ## Target
 
 ```text
-a
-b
-e
+HPT efficiency modifier
+LPT efficiency modifier
+LPT flow modifier
 ```

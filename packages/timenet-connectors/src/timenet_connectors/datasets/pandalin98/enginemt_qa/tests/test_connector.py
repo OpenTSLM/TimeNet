@@ -174,21 +174,22 @@ def test_converts_the_fixture(dataset):
     assert [view.split for view in views] == ["train"] * len(train) + ["test"] * len(test)
 
 
-def test_fault_cause_targets_its_letters_over_a_multi_label_set(dataset):
+def test_fault_cause_targets_the_options_of_its_letters_over_a_multi_label_set(dataset):
     tasks = [task for task in dataset.iter_tasks() if task.metadata.get("closed_question") == "fault_cause"]
-    letters = {_view(task).rows: _view(task).targets for task in tasks}
-    assert letters[8435,] == ("a", "b", "e")
-    assert letters[278,] == ("a",)
+    targets = {_view(task).rows: _view(task).targets for task in tasks}
+    # Published as "a, b, e" and "a".
+    assert targets[8435,] == ("HPT efficiency modifier", "LPT efficiency modifier", "LPT flow modifier")
+    assert targets[278,] == ("HPT efficiency modifier",)
     label_set = next(task.label_set for task in tasks if isinstance(task, ClassificationTask))
     assert label_set is not None
     assert label_set.multi_label
-    assert [(label.name, label.description) for label in label_set.labels] == [
-        ("a", "HPT efficiency modifier"),
-        ("b", "LPT efficiency modifier"),
-        ("c", "Fan efficiency modifier"),
-        ("d", "HPT flow modifier"),
-        ("e", "LPT flow modifier"),
-        ("f", "Fan flow modifier"),
+    assert [label.name for label in label_set.labels] == [
+        "HPT efficiency modifier",
+        "LPT efficiency modifier",
+        "Fan efficiency modifier",
+        "HPT flow modifier",
+        "LPT flow modifier",
+        "Fan flow modifier",
     ]
 
 
@@ -202,7 +203,7 @@ def test_closed_questions_keep_their_place_and_label_set(dataset):
             "Was the timing issue in the operation of the given engine signal in one cycle caused by efficiency "
             "or flow problems? <ts>"
         ),
-        targets=("a", "b", "e"),
+        targets=("HPT efficiency modifier", "LPT efficiency modifier", "LPT flow modifier"),
         label_set="fault_cause",
         metadata={
             "source_file": _TRAIN,
@@ -420,7 +421,8 @@ def _health_state(text: str) -> str:
 @pytest.mark.parametrize(
     ("line", "message"),
     [
-        (_with_pair(13, answer="a, g"), r"fault_cause: answer 'a, g': labels not in label set \['a',"),
+        (_with_pair(13, answer="a, g"), r"fault_cause: answer 'a, g' holds letters that are not options: \['g'\]"),
+        (_with_pair(14, answer="a, b"), "health_state: answer 'a, b': "),
         (_with_pair(8, value="What is the health status of the fan?\n <ts>"), "unknown stage 2"),
         (_with_pair(14, value=_health_state("Near")), "prints options other than"),
         (_with_pair(14, value=_health_state("Imminent") + " d: Unknown"), "prints options other than"),

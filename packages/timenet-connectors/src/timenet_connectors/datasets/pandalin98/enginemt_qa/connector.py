@@ -141,21 +141,27 @@ class _Stage(IntEnum):
         return self in {_Stage.REASONING, _Stage.DECISION_MAKING}
 
 
-def _option_letters(name: str, options: Sequence[str], *, multi_label: bool = False) -> LabelSet:
-    """Build labels from option letters starting at ``a``.
+def _options(name: str, options: Sequence[str], *, multi_label: bool = False) -> LabelSet:
+    """Build a label set named ``name`` with one label per option text, in published order.
 
     Returns:
-        The label set with each option as its label description.
+        The label set. The published letter of a label is its place in it: ``a`` for the first.
     """
-    labels = [
-        Label(name=letter, description=option)
-        for letter, option in zip(string.ascii_lowercase[: len(options)], options, strict=True)
-    ]
+    labels = [Label(name=option) for option in options]
     return LabelSet(labels, multi_label=multi_label, annotations=[Annotation("name", value=name)])
 
 
-_COMPONENT_HEALTH = _option_letters("component_health", ("Health", "Fault"))
-_FAULT_CAUSE = _option_letters(
+def _published_letters(label_set: LabelSet) -> dict[str, str]:
+    """Map each published letter of a label set to its label name, from ``a`` for the first label.
+
+    Returns:
+        The label name of each letter.
+    """
+    return dict(zip(string.ascii_lowercase, (label.name for label in label_set.labels), strict=False))
+
+
+_COMPONENT_HEALTH = _options("component_health", ("Health", "Fault"))
+_FAULT_CAUSE = _options(
     "fault_cause",
     (
         "HPT efficiency modifier",
@@ -168,12 +174,12 @@ _FAULT_CAUSE = _option_letters(
     # The authors' answers list every cause that applies, such as "a, b, e".
     multi_label=True,
 )
-_HEALTH_STATE = _option_letters("health_state", ("Operating Normally", "Abnormal Degradation", "Imminent Failure"))
-_ENGINE_CONDITION = _option_letters(
+_HEALTH_STATE = _options("health_state", ("Operating Normally", "Abnormal Degradation", "Imminent Failure"))
+_ENGINE_CONDITION = _options(
     "engine_condition",
     ("Good Condition", "Moderate Condition", "Poor Condition", "Bad Condition", "Extremely Poor Condition"),
 )
-_FAILURE_PROBABILITY = _option_letters("failure_probability", ("1%-10%", "10%-30%", "30%-50%", "50%-70%", "70%-100%"))
+_FAILURE_PROBABILITY = _options("failure_probability", ("1%-10%", "10%-30%", "30%-50%", "50%-70%", "70%-100%"))
 
 
 class _ClosedSpec(NamedTuple):
@@ -193,9 +199,7 @@ _ONE_CYCLE = "of the given engine signal in one cycle"
 def _prints_options(options: str, label_set: LabelSet) -> bool:
     """Check whether text contains only a ``<ts>`` marker and the expected options."""
     rest = _OPTION.sub("", options).replace("<ts>", "")
-    return not rest.strip() and _OPTION.findall(options) == [
-        (label.name, label.description) for label in label_set.labels
-    ]
+    return not rest.strip() and _OPTION.findall(options) == list(_published_letters(label_set).items())
 
 
 @unique
@@ -241,20 +245,25 @@ class _ClosedQuestion(StrEnum):
         return question
 
     def parse_answer(self, answer: str) -> tuple[str, ...]:
-        """Parse answer letters in their published order.
+        """Parse a published answer, such as ``a, b, e``, into the label names of its letters, in published order.
 
         Returns:
-            The option letters.
+            The label names.
 
         Raises:
             ValueError: If letters are invalid, repeated, too numerous or not separated by ``", "``.
         """
-        letters = tuple(answer.split(", "))
+        names_by_letter = _published_letters(self.label_set)
+        letters = answer.split(", ")
+        unknown = [letter for letter in letters if letter not in names_by_letter]
+        if unknown:
+            raise ValueError(f"{self}: answer {answer!r} holds letters that are not options: {unknown}")
+        names = tuple(names_by_letter[letter] for letter in letters)
         try:
-            self.label_set.check_targets(letters)
+            self.label_set.check_targets(names)
         except TimeFValidationError as exc:
             raise ValueError(f"{self}: answer {answer!r}: {exc}") from exc
-        return letters
+        return names
 
 
 def _health_spec(component: str) -> _ClosedSpec:
@@ -324,8 +333,8 @@ class _Pair:
     """The published answer text or option letters."""
     closed: _ClosedQuestion | None
     """The closed question type, or ``None`` for an open question."""
-    letters: tuple[str, ...]
-    """The answer letters in published order, or an empty tuple for open questions and empty answers."""
+    targets: tuple[str, ...]
+    """The label names of a closed answer, in published order. Empty for an open question or an empty answer."""
 
     @property
     def prompt(self) -> str:
@@ -366,7 +375,7 @@ class _Pair:
         return ClassificationTask(
             inputs=(record,),
             prompt=self.prompt,
-            targets=self.letters,
+            targets=self.targets,
             label_set=self.closed.label_set,
             split=split,
             metadata=metadata | {_Key.CLOSED_QUESTION: self.closed.value},
@@ -448,8 +457,8 @@ def _parse_pair(place: _Place, rows: tuple[int, ...], question: object, answer: 
     if closed is None and not reply.strip():
         raise ValueError("an open question has an empty answer")
     # Parse here, so a malformed answer fails the read and not the task stream.
-    letters = closed.parse_answer(reply) if closed is not None and reply else ()
-    return _Pair(place, rows, stage, text, reply, closed, letters)
+    targets = closed.parse_answer(reply) if closed is not None and reply else ()
+    return _Pair(place, rows, stage, text, reply, closed, targets)
 
 
 @dataclass(frozen=True)

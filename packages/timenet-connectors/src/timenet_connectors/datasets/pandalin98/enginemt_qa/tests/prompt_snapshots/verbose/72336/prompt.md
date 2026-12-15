@@ -243,16 +243,16 @@ Record 1:
 Given the time series signal <ts>, by perceiving the engine signal across 10 cycles to reflect different health states and performing temporal inference to predict the health decline trend, what is the qualitative condition of the engine?
 Label set: engine_condition
 Options:
-  - a: Good Condition
-  - b: Moderate Condition
-  - c: Poor Condition
-  - d: Bad Condition
-  - e: Extremely Poor Condition
-Answer with one label.
+  - Good Condition
+  - Moderate Condition
+  - Poor Condition
+  - Bad Condition
+  - Extremely Poor Condition
+Answer with one label (Good Condition, Bad Condition, ...).
 ```
 
 ## Target
 
 ```text
-d
+Bad Condition
 ```

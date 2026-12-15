@@ -189,8 +189,8 @@ order, train file first.
 | Stage | TimeNet type | Input | Targets |
 | --- | --- | --- | --- |
 | Understanding | `AnswerTask` | row Record | the published answer |
-| Perception | `ClassificationTask` | row Record | the published letters |
-| Reasoning | `ClassificationTask` | joined Record | the published letter |
+| Perception | `ClassificationTask` | row Record | the options of the published letters |
+| Reasoning | `ClassificationTask` | joined Record | the option of the published letter |
 | Decision-Making | `AnswerTask` | joined Record | the published answer |
 
 That gives 114,312 tasks: 72,335 train and 41,977 test.
@@ -201,13 +201,18 @@ closed question prints its options after its `?`. Its prompt keeps the text up t
 the options once. The connector adds no wording. The line that `source_file`, `source_line` and
 `qa_offset` name holds the published text.
 
-A closed question is a classification over letters. It always offers the same options in the same
-order, so a letter has one meaning per question. The authors' model answers with the letters, and
-their `closed_question_metrics` scores the set of letters. So the targets are the published letters,
-one item per letter, in published order, such as `("a", "b", "e")`.
+A closed question is a classification over its options. It always offers the same options in the
+same order, so a letter has one meaning per question. Each closed task has a label set with one label
+per option, named by the option text, in published order. The published letter of a label is its
+place in the label set: `a` for the first. The targets are the options of the published letters, in
+published order. For example, the fault cause `a, b, e` gives the targets `("HPT efficiency
+modifier", "LPT efficiency modifier", "LPT flow modifier")`.
 
-Each closed task has a label set: the allowed letters, with the option text of each letter as its
-description. A `name` annotation names each label set. The five health-status questions share the
+The authors' model answers with the letters, and their `closed_question_metrics` scores the set of
+letters. A letter is a choice of the renderer. For example, `VerbosePromptRenderer` can mark the
+options with `OptionMarker.LOWER_LETTERS` and ask for the letter with `OptionReplyFormat.MARKER`.
+
+A `name` annotation names each label set. The five health-status questions share the
 label set `component_health`. The other label sets are `fault_cause`, `health_state`,
 `engine_condition` and `failure_probability`. Only `fault_cause` is multi-label.
 
@@ -299,9 +304,9 @@ Conversion fails in these cases:
 - The stage, the `open` or `close` attribute and the number of rows disagree, or a question does not
   hold one `<ts>` marker.
 - A closed question is not one of the nine, or prints other text after its `?` than its `<ts>`
-  marker and the options of its label set. Other options change what a letter means.
-- A closed answer is not distinct letters of its options, or holds several letters for a single-label
-  question.
+  marker and the options of its label set, in order. Other options change what a letter means.
+- A closed answer holds a letter that has no option, repeats a letter, or holds several letters for a
+  single-label question.
 - An open answer is empty.
 - A row that ends in zeros holds only zeros, or a step of 33 zeros before its last real step.
   Padding is only at the end of a row.
@@ -324,14 +329,15 @@ names, the connector checks only those 60 steps.
 | `_build_index` flattens each line into one sample per pair | one task per labelled pair |
 | `seq_data[int(id) - 1]` | the row Record of row id `id` |
 | first 60 steps of each of 10 rows, joined | the joined Record of the 10 ids |
-| SFT target: the published answer | the target: the answer, or its letters |
-| `closed_question_metrics`: the set of letters a to f | a `ClassificationTask` over a label set of letters |
+| SFT target: the published answer | the target: the answer, or the options of its letters |
+| `closed_question_metrics`: the set of letters a to f | a `ClassificationTask` over a label set of the options |
 | train on `train_qa.jsonl`, evaluate on `test_qa.jsonl` | `Split.TRAIN` without the repeated test pairs, `Split.TEST` |
 | `source_line`, `qa_offset` | `source_line`, `qa_offset` in task metadata |
 
-The connector differs from the authors in two ways. It does not store the padding zeros: a row
+The connector differs from the authors in four ways. It does not store the padding zeros: a row
 Record stops at the last real step, and a joined Record has nulls where the authors' array has zeros.
-It also leaves out the train pairs that repeat a test pair.
+It leaves out the train pairs that repeat a test pair. The prompt of a closed question leaves out the
+options, and a target is the option text, not its letter.
 
 ## Comparing with the paper and the card
 
