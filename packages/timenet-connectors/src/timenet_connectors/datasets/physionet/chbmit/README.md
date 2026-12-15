@@ -78,9 +78,11 @@ The connector adds what the release states, and no task modelling of its own.
   The release supports that claim:
   - The dataset page: "the beginning ( [ ) and end ( ] ) of each seizure is annotated".
   - The paper that ships with the release (Shoeb and Guttag, ICML 2010, `shoeb-icml-2010.pdf`)
-    describes the marks as "events that were judged to be clinical seizures by experts", and calls
-    a file without one a "non-seizure record". So the marks are the clinical seizures as experts
-    judged them, not every electrographic event.
+    describes the marks of its own data set as "events that were judged to be clinical seizures by
+    experts", and calls a one-hour segment without one a "non-seizure record". So the marks are the
+    clinical seizures as experts judged them, not every electrographic event. That data set is
+    close to the release, not the same: 916 hours from 23 pediatric patients and one adult, with 173
+    seizures. The release holds 962 hours and 182 seizures in chb01 to chb23 *(measured)*.
   - Each summary states the number of seizures of each file, zero included. The parser checks
     the seizures it lists against that number.
 - The seizure intervals are also whole-record `seizure` annotations on each record.
@@ -105,14 +107,16 @@ child (see the dataset page). A derived dataset that splits by subject reads it 
 
 ### chb24 is left out
 
-The page states 23 cases and 182 seizures. The release holds 24 cases and 198 seizures
-*(measured)*, because chb24 came later. The connector leaves chb24 out:
+The page says the records "include 198 seizures (182 in the original set of 23 cases)", and
+"Case chb24 was added to this collection in December 2010, and is not currently included in
+SUBJECT-INFO." The connector builds the original 23 cases and leaves chb24 out:
 
 - Its summary states no file times and leaves out 10 of its 22 files. For those files the release
   states no seizure count, so an exhaustive task over them would rest on nothing.
 - The one disagreement between a `.seizures` file and a summary is in chb24: `chb24_21` starts its
   seizure at 2804 s in the summary and at 2404 s in the `.seizures` file *(measured)*.
 - `SUBJECT-INFO` has no row for it, so its subject is unknown. It may be one of the other 22.
+  The page states this gap itself.
 
 Reading the `.seizures` files, which the dataset page names as the annotations, for every case
 would cover all 22 files of chb24. The disagreement in `chb24_21` would still need a decision.
@@ -138,7 +142,7 @@ The file holds all 3600 records its header states, then 256 zero bytes *(measure
 EDF reader reads the stated records, leaves those bytes out, and logs a warning. A file that has
 fewer records than its header states still stops the build.
 
-### File order is not time order once
+### File order is not time order twice
 
-`chb03_25` starts before `chb03_24` *(measured)*. Records follow the file names, and `case_offset`
-follows the clock.
+`chb03_25` starts before `chb03_24`, and `chb02_16+` sorts before `chb02_16` but starts after it
+*(measured)*. Records follow the file names, and `case_offset` follows the clock.
