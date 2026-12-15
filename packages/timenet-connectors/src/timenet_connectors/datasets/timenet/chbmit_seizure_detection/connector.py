@@ -21,7 +21,7 @@ from timenet.connectors import BaseConnector
 from timenet.connectors.context import BuildContext
 from timenet.dataset import Record, TimeFDataset
 from timenet.errors import TimeNetConnectorError
-from timenet.types import ClassificationTask, Split, Task, TemporalLocalizationTask, TimeInterval, read_value
+from timenet.types import US_PER_S, ClassificationTask, Split, Task, TemporalLocalizationTask, TimeInterval, read_value
 from timenet.types.reference_keys import ParentAlias
 from timenet_connectors.bases.seizures import SEIZURE_KEY, RecordingSeizures, SeizureInterval
 from timenet_connectors.datasets.timenet.chbmit_seizure_detection.windows import iter_window_tasks
@@ -29,16 +29,15 @@ from timenet_connectors.datasets.timenet.chbmit_seizure_detection.windows import
 
 _PARENT = ParentAlias("chbmit")
 
-# Whole subjects, so no child is in two splits. Chosen once, by hand: validation and test each hold
-# four subjects and about 15 % of the 182 seizures. chb12 holds 40 seizures and three montage
-# changes, and stays in train.
+# Whole subjects, so no child is in two splits. Chosen by hand, as the README describes: validation
+# and test each hold four subjects, about 15 % of the 182 seizures, one boy and a spread of ages.
 SUBJECT_SPLITS = {
     **dict.fromkeys(("chb03", "chb10", "chb14", "chb23"), Split.VALIDATION),
-    **dict.fromkeys(("chb05", "chb13", "chb20", "chb22"), Split.TEST),
+    **dict.fromkeys(("chb05", "chb08", "chb13", "chb18"), Split.TEST),
     **dict.fromkeys(
         (
-            "chb01", "chb02", "chb04", "chb06", "chb07", "chb08", "chb09",
-            "chb11", "chb12", "chb15", "chb16", "chb17", "chb18", "chb19",
+            "chb01", "chb02", "chb04", "chb06", "chb07", "chb09", "chb11",
+            "chb12", "chb15", "chb16", "chb17", "chb19", "chb20", "chb22",
         ),
         Split.TRAIN,
     ),
@@ -96,7 +95,7 @@ def _read_recording(record: Record) -> _Recording:
     Raises:
         TimeNetConnectorError: If the record names no file, does not start at 0, names no single
             subject, names a subject with no split, or holds a seizure annotation that spans no time
-            interval.
+            interval or does not start and end on a whole second.
     """
     file_name = record.metadata.get("file_name")
     if not isinstance(file_name, str):
@@ -126,6 +125,12 @@ def _read_recording(record: Record) -> _Recording:
 
         if not isinstance(one.span, TimeInterval):
             raise TimeNetConnectorError(f"{file_name}: a seizure annotation of the parent spans {one.span!r}")
+        # The windows are whole seconds, and so must the marks be, or a seizure could cover part of a
+        # window that its seizure_overlap rounds down to 0 s.
+        if one.span.start_us % US_PER_S or one.span.end_us % US_PER_S:
+            raise TimeNetConnectorError(
+                f"{file_name}: a seizure of the parent does not start and end on a whole second, got {one.span!r}"
+            )
         seizures.append(SeizureInterval(start_us=one.span.start_us, end_us=one.span.end_us))
     return _Recording(
         record=record,

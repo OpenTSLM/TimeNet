@@ -14,7 +14,7 @@ from timenet.prompts import TextPart, VerbosePromptRenderer, render
 from timenet.reader import TimeFReader
 from timenet.registry import LocalRegistry, open_local_version
 from timenet.types import US_PER_S, ClassificationTask, Split, TemporalLocalizationTask, TimeInterval, read_value
-from timenet_connectors.bases.seizures import RecordingSeizures, SeizureInterval
+from timenet_connectors.bases.seizures import RecordingSeizures
 from timenet_connectors.datasets.physionet.chbmit.connector import CASES, ChbMitCase, ChbMitConnector, ChbMitSource
 from timenet_connectors.datasets.timenet.chbmit_seizure_detection.connector import (
     SUBJECT_SPLITS,
@@ -23,16 +23,14 @@ from timenet_connectors.datasets.timenet.chbmit_seizure_detection.connector impo
 from timenet_connectors.datasets.timenet.chbmit_seizure_detection.windows import (
     MAX_WINDOW_S,
     MIN_WINDOW_S,
-    WindowLabel,
     iter_windows,
-    label_window,
 )
 
 
 # A synthetic release of two cases, written by these tests: chb21 (the subject of chb01, in train)
 # and chb03 (in validation). Every time and seizure is invented.
 _RATE_HZ = 256
-_FILE_SECONDS = 11
+_FILE_SECONDS = 40
 _LABELS = ("FP1-F7", "T8-P8")
 
 _SUMMARY_HEAD = """Data Sampling Rate: 256 Hz
@@ -49,18 +47,18 @@ _SUMMARIES = {
     + """
 File Name: chb21_01.edf
 File Start Time: 10:00:00
-File End Time: 10:00:11
+File End Time: 10:00:40
 Number of Seizures in File: 2
-Seizure 1 Start Time: 2 seconds
-Seizure 1 End Time: 4 seconds
-Seizure 2 Start Time: 8 seconds
-Seizure 2 End Time: 10 seconds
+Seizure 1 Start Time: 16 seconds
+Seizure 1 End Time: 19 seconds
+Seizure 2 Start Time: 36 seconds
+Seizure 2 End Time: 38 seconds
 """,
     "chb03": _SUMMARY_HEAD
     + """
 File Name: chb03_01.edf
 File Start Time: 10:00:00
-File End Time: 10:00:11
+File End Time: 10:00:40
 Number of Seizures in File: 0
 """,
 }
@@ -129,25 +127,34 @@ def test_each_record_gets_its_localization_task_again_with_the_targets_of_the_pa
     with _composed(release_dir) as dataset:
         record = _record(dataset, "chb21_01.edf")
         (task,) = _tasks_of(dataset, record, TemporalLocalizationTask)
-        assert task.targets == (TimeInterval.seconds(2, 4), TimeInterval.seconds(8, 10))
+        assert task.targets == (TimeInterval.seconds(16, 19), TimeInterval.seconds(36, 38))
+
+
+# The windows of each 40 s file, in seconds, with the seconds a seizure covers. The seizures of
+# chb21_01 are [16, 19) and [36, 38): [7, 16) and [19, 29) only touch the first. chb03_01 has none.
+_EXPECTED_WINDOWS = {
+    "chb21_01.edf": [
+        (0, 7, 0), (3, 11, 0), (7, 16, 0), (11, 21, 3), (16, 22, 3), (19, 29, 0), (24, 34, 0), (29, 38, 2),
+    ],
+    "chb03_01.edf": [
+        (0, 6, 0), (3, 10, 0), (6, 16, 0), (11, 17, 0), (14, 20, 0), (17, 25, 0), (21, 30, 0), (25, 34, 0),
+        (29, 35, 0),
+    ],
+}  # fmt: skip
 
 
 def test_each_window_task_states_its_seizure_overlap_and_is_seizure_when_it_is_not_zero(release_dir):
     with _composed(release_dir) as dataset:
-        tasks = _tasks_of(dataset, _record(dataset, "chb21_01.edf"), ClassificationTask)
-        assert tasks
-        # The seizures of chb21_01 are [2, 4) and [8, 10).
-        seizures_s = ((2, 4), (8, 10))
-        for task in tasks:
-            start_s, end_s = task.scope.start_us // US_PER_S, task.scope.end_us // US_PER_S
-            overlap_s = sum(max(0, min(end_s, end) - max(start_s, start)) for start, end in seizures_s)
-            (annotation,) = task.annotations
-            assert (annotation.key, read_value(annotation.value), annotation.unit) == (
-                "seizure_overlap",
-                overlap_s,
-                "second",
-            )
-            assert task.targets == (("seizure",) if overlap_s else ("no seizure",))
+        for file_name, expected in _EXPECTED_WINDOWS.items():
+            tasks = _tasks_of(dataset, _record(dataset, file_name), ClassificationTask)
+            found = []
+            for task in tasks:
+                (annotation,) = task.annotations
+                assert (annotation.key, annotation.unit) == ("seizure_overlap", "second")
+                overlap_s = read_value(annotation.value)
+                assert task.targets == (("seizure",) if overlap_s else ("no seizure",))
+                found.append((task.scope.start_us // US_PER_S, task.scope.end_us // US_PER_S, overlap_s))
+            assert found == expected
 
 
 def test_the_prompt_of_a_window_task_does_not_give_its_seizure_overlap_away(release_dir):
@@ -183,18 +190,24 @@ def test_a_parent_record_whose_subject_has_no_split_is_refused(release_dir):
         pass
 
 
+def test_a_parent_seizure_that_does_not_start_on_a_whole_second_is_refused(release_dir):
+    case = _write_case(release_dir / "release", "chb21")
+    parent = ChbMitConnector().convert(ChbMitSource(cases=(case,)))
+    (record,) = parent.records
+    record.annotations = [
+        one if one.key != "seizure" else type(one)("seizure", span=TimeInterval.micros(16_500_000, 19 * US_PER_S))
+        for one in record.annotations
+    ]
+    with (
+        pytest.raises(TimeNetConnectorError, match="does not start and end on a whole second"),
+        _composed(release_dir, parent),
+    ):
+        pass
+
+
 def test_every_case_of_the_parent_belongs_to_a_subject_with_a_split():
     subjects = {ChbMitCase(case_id=case_id, summary_path=Path(), edf_paths=()).subject_id for case_id in CASES}
     assert subjects == set(SUBJECT_SPLITS)
-
-
-def test_a_window_that_only_touches_a_seizure_is_no_seizure():
-    seizures = RecordingSeizures(
-        recording_id="r", duration_us=10 * US_PER_S, seizures=(SeizureInterval.from_whole_seconds(4, 6),)
-    )
-    assert label_window(seizures, 2 * US_PER_S, 4 * US_PER_S) is WindowLabel.NO_SEIZURE
-    assert label_window(seizures, 6 * US_PER_S, 8 * US_PER_S) is WindowLabel.NO_SEIZURE
-    assert label_window(seizures, 5 * US_PER_S, 7 * US_PER_S) is WindowLabel.SEIZURE
 
 
 def test_windows_last_6_to_10_s_and_each_starts_half_the_previous_length_later():
@@ -210,8 +223,11 @@ def test_windows_last_6_to_10_s_and_each_starts_half_the_previous_length_later()
 
 
 def test_the_windows_of_a_file_depend_only_on_its_name():
-    def windows_of(name: str) -> list[TimeInterval]:
-        return list(iter_windows(RecordingSeizures(recording_id=name, duration_us=600 * US_PER_S, seizures=())))
+    def windows_of(name: str) -> list[tuple[int, int]]:
+        seizures = RecordingSeizures(recording_id=name, duration_us=40 * US_PER_S, seizures=())
+        return [(window.start_us // US_PER_S, window.end_us // US_PER_S) for window in iter_windows(seizures)]
 
-    assert windows_of("chb01_03.edf") == windows_of("chb01_03.edf")
-    assert windows_of("chb01_03.edf") != windows_of("chb01_04.edf")
+    # Pinned, so a change of the hash or the step that would move the windows of a published release
+    # fails here.
+    assert windows_of("chb01_03.edf") == [(0, 6), (3, 13), (8, 18), (13, 21), (17, 27), (22, 31), (26, 34), (30, 40)]
+    assert windows_of("chb01_04.edf") != windows_of("chb01_03.edf")
