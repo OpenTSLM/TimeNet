@@ -9,7 +9,7 @@ import pytest
 
 from timenet.dataset import Record, TimeFDataset
 from timenet.errors import TimeFFormatError
-from timenet.types import US_PER_S, TemporalLocalizationTask, TimeInterval, read_value
+from timenet.types import US_PER_S, LocalizationMode, TemporalLocalizationTask, TimeInterval, read_value
 from timenet_connectors.datasets.physionet.chbmit import connector as connector_module
 from timenet_connectors.datasets.physionet.chbmit.connector import (
     CASES,
@@ -145,6 +145,7 @@ def test_localization_targets_match_the_summary(dataset):
         record = _record(dataset, file_name)
         (task,) = _tasks_of(dataset, record, TemporalLocalizationTask)
         assert task.targets == targets
+        assert task.mode is LocalizationMode.EXHAUSTIVE
         # The release defines no split.
         assert task.split is None
         assert tuple(one.span for one in record.annotations if one.key == "seizure") == targets
@@ -156,6 +157,18 @@ def test_convert_refuses_a_file_whose_header_disagrees_with_the_summary(source, 
     _write_edf(edf_path, ("FP1-F7", "T8-P8"), date(1990, 1, 1), time(23, 59, 50))
     changed = ChbMitCase(case_id="chb01", summary_path=case.summary_path, edf_paths=(edf_path,))
     with pytest.raises(TimeFFormatError, match="the case summary lists"):
+        ChbMitConnector().convert(ChbMitSource(cases=(changed,)))
+
+
+def test_convert_refuses_a_seizure_that_ends_after_its_file(source, tmp_path):
+    case = source.cases[0]
+    summary_path = tmp_path / "chb01-summary.txt"
+    text = case.summary_path.read_text(encoding="utf-8")
+    summary_path.write_text(
+        text.replace("Seizure End Time: 6 seconds", "Seizure End Time: 12 seconds"), encoding="utf-8"
+    )
+    changed = ChbMitCase(case_id="chb01", summary_path=summary_path, edf_paths=case.edf_paths)
+    with pytest.raises(TimeFFormatError, match=r"ends a seizure at 12 s, after the file ends at 11\.0 s"):
         ChbMitConnector().convert(ChbMitSource(cases=(changed,)))
 
 

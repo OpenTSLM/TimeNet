@@ -20,8 +20,9 @@ entries that follow it. Later cases number their seizures (``Seizure 1 Start Tim
 pad the number with more than one space; the parser reads all of these forms.
 
 The parser pairs each onset with the end on the next seizure line. It refuses an entry that
-states its seizure count twice, states an end with no onset before it or two onsets in a row, or
-numbers its onsets other than 1, 2, 3 in order. Such an entry contradicts itself.
+states its seizure count twice, states an end with no onset before it or two onsets in a row,
+numbers its onsets other than 1, 2, 3 in order, ends a seizure at or before its onset, or starts a
+seizure before the one before it ends. Such an entry contradicts itself.
 
 The number on an end line is not checked. chb09_08 writes ``Seizure 2 Start Time: 9196 seconds``
 and then ``Seizure 1 End Time: 9267 seconds``, and its ``.seizures`` file places that seizure at
@@ -37,7 +38,7 @@ import re
 from typing import Self
 
 from timenet.errors import TimeFFormatError
-from timenet_connectors.bases.seizures import SeizureInterval
+from timenet.types import US_PER_S, TimeInterval
 
 
 _FILE_NAME = re.compile(r"File Name: (?P<name>\S+\.edf)")
@@ -58,7 +59,8 @@ class SummaryEntry:
 
     file_name: str
     channels: tuple[str, ...]
-    seizures: tuple[SeizureInterval, ...]
+    seizures: tuple[TimeInterval, ...]
+    """Each seizure as an interval from the file start, in onset order. None of them overlap."""
 
     def check_channels(self, header_labels: tuple[str, ...], path: Path) -> None:
         """Check that the EDF header names the channels the summary lists for this file.
@@ -87,7 +89,7 @@ class _OpenEntry:
     stated_count: int | None = None
     # The onset, in seconds, that waits for its end.
     open_onset: int | None = None
-    seizures: list[SeizureInterval] = field(default_factory=list)
+    seizures: list[TimeInterval] = field(default_factory=list)
 
     def read_seizure_line(self, line: str, number: int) -> bool:
         """Take one line that states the seizures of this entry.
@@ -116,13 +118,23 @@ class _OpenEntry:
             if match["number"] is not None and int(match["number"]) != expected:
                 raise TimeFFormatError(f"{where} numbers seizure {expected} as {match['number']}")
 
-            self.open_onset = int(match["seconds"])
+            onset_s = int(match["seconds"])
+            if self.seizures and onset_s * US_PER_S < self.seizures[-1].end_us:
+                raise TimeFFormatError(f"{where} starts a seizure at {onset_s} s, before the one before it ends")
+
+            self.open_onset = onset_s
         elif match := _SEIZURE_END.fullmatch(line):
             if self.open_onset is None:
                 raise TimeFFormatError(f"{where} states an end with no onset before it")
 
             # The number of an end line is not read; see the module docstring for chb09_08.
-            self.seizures.append(SeizureInterval.from_whole_seconds(self.open_onset, int(match["seconds"])))
+            end_s = int(match["seconds"])
+            if end_s <= self.open_onset:
+                raise TimeFFormatError(
+                    f"{where} ends a seizure at {end_s} s, not after its onset at {self.open_onset} s"
+                )
+
+            self.seizures.append(TimeInterval.seconds(self.open_onset, end_s))
             self.open_onset = None
         else:
             return False
