@@ -27,7 +27,7 @@ F: False.
 Options:
   - T: True.
   - F: False.
-Answer with one label.
+Answer with one label (T, F).
 ```
 
 ## Target
