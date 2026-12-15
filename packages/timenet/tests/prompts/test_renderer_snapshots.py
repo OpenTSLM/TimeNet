@@ -190,6 +190,14 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             "and two targets."
         ),
     ),
+    "basic-prompt-only/prompted": SnapshotCase(
+        BasicPromptRenderer(show_options=False),
+        _task_with_options_in_prompt,
+        description=(
+            "The basic renderer without the options line, on a task whose own prompt lists the options and says how "
+            "to answer, as TSAQA prompts do."
+        ),
+    ),
     "verbose/classification": SnapshotCase(
         VerbosePromptRenderer(),
         _classification_task,

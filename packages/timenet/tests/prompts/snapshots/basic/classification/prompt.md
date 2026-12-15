@@ -2,7 +2,7 @@
 
 The basic renderer on a classification task without its own prompt: the default question, with the options on one line.
 
-`BasicPromptRenderer(shuffle_options=False)`
+`BasicPromptRenderer(shuffle_options=False, show_options=True)`
 
 ## Input
 

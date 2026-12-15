@@ -72,9 +72,12 @@ def test_shuffle_options_keeps_the_tasks_own_prompt(capture: Capture):
     assert all(f"\n{_QUESTION}\nOptions: " in text for text in texts)
 
 
-def test_repr_shows_the_setting():
-    assert repr(BasicPromptRenderer()) == "BasicPromptRenderer(shuffle_options=False)"
-    assert repr(BasicPromptRenderer(shuffle_options=True)) == "BasicPromptRenderer(shuffle_options=True)"
+def test_repr_shows_the_settings():
+    assert repr(BasicPromptRenderer()) == "BasicPromptRenderer(shuffle_options=False, show_options=True)"
+    assert (
+        repr(BasicPromptRenderer(shuffle_options=True, show_options=False))
+        == "BasicPromptRenderer(shuffle_options=True, show_options=False)"
+    )
 
 
 def test_writes_the_annotations_of_child_sources(capture: Capture):

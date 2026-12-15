@@ -39,9 +39,12 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
     shuffle_options: StrictBool = False
     """List the options of a label set in an order that the seed and the task's ID fix. A task's own prompt keeps
     its text."""
+    show_options: StrictBool = True
+    """Write the line with the options and the number of labels to answer with after the question. Turn it off for
+    a dataset whose prompts list the options and say how to answer, such as TSAQA."""
 
     def __repr__(self) -> str:
-        return f"{type(self).__name__}(shuffle_options={self.shuffle_options})"
+        return f"{type(self).__name__}(shuffle_options={self.shuffle_options}, show_options={self.show_options})"
 
     @override
     def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:
@@ -54,7 +57,7 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
             prompt += annotations_prompt(record.annotations)
             prompt += annotations_prompt(source_annotations(record))
         prompt += annotations_prompt(task.dataset_annotations)
-        prompt += question_prompt(task)
+        prompt += question_prompt(task, show_options=self.show_options)
         return prompt
 
     @override
@@ -82,7 +85,7 @@ def source_annotations(record: RecordView) -> list[AnnotationView]:
     return [item for top in record.sources for source in top.walk_sources() for item in source.annotations]
 
 
-def question_prompt(task: TaskInputView) -> PromptBuilder:
+def question_prompt(task: TaskInputView, *, show_options: bool = True) -> PromptBuilder:
     """Ask the task's own prompt as it is, then list the options of a classification task on their own line.
 
     Returns:
@@ -91,6 +94,8 @@ def question_prompt(task: TaskInputView) -> PromptBuilder:
     """
     if not isinstance(task, ClassificationInputView):
         return PromptBuilder() if task.prompt is None else PromptBuilder().add_text(task.prompt)
+    if not show_options:
+        return PromptBuilder().add_text(task.prompt or "Which label matches the input?")
     if task.label_set.multi_label:
         answer_instructions = "Answer with every label that applies, one per line."
     else:
