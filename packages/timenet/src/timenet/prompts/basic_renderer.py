@@ -83,22 +83,22 @@ def source_annotations(record: RecordView) -> list[AnnotationView]:
 
 
 def question_prompt(task: TaskInputView) -> PromptBuilder:
-    """Ask the task's own prompt as it is. Without one, ask which label matches, with the options.
+    """Ask the task's own prompt as it is, then list the options of a classification task on their own line.
 
     Returns:
-        The question, or an empty builder for an answer task without a prompt, which asks nothing beyond its input.
+        The question. A classification task without a prompt asks which label matches, and an answer task without
+        one asks nothing beyond its input.
     """
-    if task.prompt is not None:
-        return PromptBuilder().add_text(task.prompt)
     if not isinstance(task, ClassificationInputView):
-        return PromptBuilder()
+        return PromptBuilder() if task.prompt is None else PromptBuilder().add_text(task.prompt)
     if task.label_set.multi_label:
         answer_instructions = "Answer with every label that applies, one per line."
     else:
         answer_instructions = "Answer with one label."
-    return PromptBuilder().add_text(
-        f"Which label matches the input? Options: {render_options_line(task.label_set)}. {answer_instructions}"
-    )
+    options = f"Options: {render_options_line(task.label_set)}. {answer_instructions}"
+    if task.prompt is None:
+        return PromptBuilder().add_text(f"Which label matches the input? {options}")
+    return PromptBuilder().add_text(task.prompt, options)
 
 
 def render_options_line(label_set: LabelSetView) -> str:

@@ -44,11 +44,13 @@ def test_multi_label_answer_sentence(capture: Capture):
     )
 
 
-def test_prompt_replaces_the_label_question(capture: Capture):
+def test_prompt_replaces_the_label_question_and_keeps_the_options(capture: Capture):
     text = _text(render(capture.replace(prompt=_QUESTION), BasicPromptRenderer()).input)
 
-    assert text.endswith(f"instructions: Use only the acceleration.\n{_QUESTION}")
-    assert "Options" not in text
+    assert text.endswith(
+        f"instructions: Use only the acceleration.\n{_QUESTION}\n"
+        "Options: light, moderate-vigorous, sedentary, sleep. Answer with one label."
+    )
 
 
 def test_shuffle_options_shuffles_the_options_but_not_the_reply(capture: Capture):
@@ -70,13 +72,13 @@ def test_without_shuffle_options_the_seed_changes_nothing(capture: Capture):
 
 def test_shuffle_options_keeps_the_tasks_own_prompt(capture: Capture):
     task = capture.replace(prompt=_QUESTION)
-    expected = _text(render(task, BasicPromptRenderer()).input)
 
     texts = {
         _text(render(task, BasicPromptRenderer(shuffle_options=True), random_seed=seed).input) for seed in range(10)
     }
 
-    assert texts == {expected}
+    assert len(texts) > 1
+    assert all(f"\n{_QUESTION}\nOptions: " in text for text in texts)
 
 
 def test_repr_shows_the_setting():
