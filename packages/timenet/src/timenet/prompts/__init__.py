@@ -6,6 +6,7 @@ the parts of the input.
 """
 
 from timenet.prompts.basic_renderer import BasicPromptRenderer
+from timenet.prompts.built_in_renderers import BuiltInPromptRenderer, build_prompt_renderer
 from timenet.prompts.option_settings import (
     OptionBullet,
     OptionMarker,
@@ -29,6 +30,7 @@ from timenet.prompts.verbose_renderer import VerbosePromptRenderer
 
 __all__ = [
     "BasicPromptRenderer",
+    "BuiltInPromptRenderer",
     "OptionBullet",
     "OptionMarker",
     "OptionMarkerSeparator",
@@ -43,5 +45,6 @@ __all__ = [
     "SignalTextFormatter",
     "TextPart",
     "VerbosePromptRenderer",
+    "build_prompt_renderer",
     "render",
 ]

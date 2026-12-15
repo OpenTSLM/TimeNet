@@ -2,7 +2,9 @@
 
 from collections.abc import Iterable
 import dataclasses
+from typing import Literal
 
+from pydantic import StrictBool
 from typing_extensions import override
 
 from timenet.errors import TimeFValidationError
@@ -22,19 +24,21 @@ from timenet.prompts.views import (
     TaskInputView,
     TaskTargetView,
 )
+from timenet.types._model import TimeFModel
 
 
-class BasicPromptRenderer(PromptRenderer):
-    """Baseline prompt renderer."""
+class BasicPromptRenderer(TimeFModel, PromptRenderer):
+    """Baseline prompt renderer.
 
-    def __init__(self, *, shuffle_options: bool = False) -> None:
-        """Configure the renderer.
+    Raises:
+        ValidationError: If a setting is unknown or has the wrong type.
+    """
 
-        Args:
-            shuffle_options: List the options of a label set in an order that the seed and the task's ID fix. A
-                task's own prompt keeps its text.
-        """
-        self.shuffle_options = shuffle_options
+    type: Literal["basic"] = "basic"
+    """The name of the renderer in its settings."""
+    shuffle_options: StrictBool = False
+    """List the options of a label set in an order that the seed and the task's ID fix. A task's own prompt keeps
+    its text."""
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(shuffle_options={self.shuffle_options})"

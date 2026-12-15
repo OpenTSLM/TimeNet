@@ -1,4 +1,5 @@
 from _prompt_capture import Capture
+from pydantic import ValidationError
 import pytest
 
 from timenet.errors import TimeFValidationError
@@ -98,7 +99,7 @@ def test_random_settings_agree_between_input_and_reply(capture: Capture):
 
 
 def test_a_random_reply_needs_the_answer_instruction():
-    with pytest.raises(TimeFValidationError, match="render_answer_instructions"):
+    with pytest.raises(ValidationError, match="render_answer_instructions"):
         VerbosePromptRenderer(
             options=OptionSettings(marker="numbers", reply_format="random"), render_answer_instructions=False
         )

@@ -2,10 +2,11 @@
 
 from collections.abc import Iterable, Sequence
 import dataclasses
+from typing import Literal, Self
 
+from pydantic import StrictBool, model_validator
 from typing_extensions import override
 
-from timenet.errors import TimeFValidationError
 from timenet.prompts.formatting import (
     render_annotation_line,
     render_seconds,
@@ -37,34 +38,37 @@ from timenet.prompts.views import (
     TimeIntervalView,
     TimePointView,
 )
+from timenet.types._model import TimeFModel
 
 
-class VerbosePromptRenderer(PromptRenderer):
+class VerbosePromptRenderer(TimeFModel, PromptRenderer):
     """A more verbose prompt renderer, compared to the BasicPromptRenderer.
 
     Passes all available information to the rendered prompt, useful for checking for information leakage in
     connector tests.
+
+    Raises:
+        ValidationError: If a setting is unknown or has the wrong type, or if the reply format is ``RANDOM`` without
+            ``render_answer_instructions``.
     """
 
-    def __init__(self, *, options: OptionSettings | None = None, render_answer_instructions: bool = True) -> None:
-        """Configure the renderer.
+    type: Literal["verbose"] = "verbose"
+    """The name of the renderer in its settings."""
+    options: OptionSettings = OptionSettings()
+    """How to list the options of a label set and how the reply gives them. The default lists them with a dash,
+    without markers, in the label set's order, and the reply gives the names."""
+    render_answer_instructions: StrictBool = True
+    """Write the sentence that says how many labels to answer with after the question. Turn it off for a dataset
+    whose prompts say how to answer, such as TSAQA."""
 
-        Args:
-            options: How to list the options of a label set and how the reply gives them. The default lists them
-                with a dash, without markers, in the label set's order, and the reply gives the names.
-            render_answer_instructions: Write the sentence that says how many labels to answer with after the
-                question. Turn it off for a dataset whose prompts say how to answer, such as TSAQA.
-
-        Raises:
-            TimeFValidationError: If the reply format is ``RANDOM`` without ``render_answer_instructions``.
-        """
-        self.options = options if options is not None else OptionSettings()
-        self.render_answer_instructions = render_answer_instructions
-        if self.options.reply_format is OptionReplyFormat.RANDOM and not render_answer_instructions:
-            raise TimeFValidationError(
+    @model_validator(mode="after")
+    def _check_that_a_random_reply_is_explained(self) -> Self:
+        if self.options.reply_format is OptionReplyFormat.RANDOM and not self.render_answer_instructions:
+            raise ValueError(
                 "a random reply format needs the answer instruction, which names the form of the reply, but "
                 "render_answer_instructions is False"
             )
+        return self
 
     def __repr__(self) -> str:
         return (
