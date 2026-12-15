@@ -328,6 +328,14 @@ class _Pair:
     """The answer letters in published order, or an empty tuple for open questions and empty answers."""
 
     @property
+    def prompt(self) -> str:
+        """The question for the task: a closed question loses its options, which its label set holds."""
+        if self.closed is None:
+            return self.question
+        stem, _, options = self.question.partition("?")
+        return f"{stem}? <ts>" if "<ts>" in options else f"{stem}?"
+
+    @property
     def missing_label(self) -> _ClosedQuestion | None:
         """The closed question type if its answer is empty, or ``None`` otherwise."""
         return None if self.answer else self.closed
@@ -353,11 +361,11 @@ class _Pair:
         split = self.place.part.task_split
         if self.closed is None:
             return AnswerTask(
-                inputs=(record,), prompt=self.question, targets=(self.answer,), split=split, metadata=metadata
+                inputs=(record,), prompt=self.prompt, targets=(self.answer,), split=split, metadata=metadata
             )
         return ClassificationTask(
             inputs=(record,),
-            prompt=self.question,
+            prompt=self.prompt,
             targets=self.letters,
             label_set=self.closed.label_set,
             split=split,

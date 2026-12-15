@@ -1,6 +1,6 @@
 # Task 72367
 
-Perception, test line 2: the fault cause, a multi-label question. The prompt prints the six options, and the label set holds their letters.
+Perception, test line 2: the fault cause, a multi-label question. The prompt leaves out the six options, which the label set holds.
 
 `pandalin98/enginemt-qa@2.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
@@ -240,14 +240,7 @@ Record 1:
 ![channel_32](signal-33-channel_32.svg)
 
 ```text
-Was the timing issue in the operation of the given engine signal in one cycle caused by efficiency or flow problems?
- <ts> a: HPT efficiency modifier
- b: LPT efficiency modifier
- c: Fan efficiency modifier
- d: HPT flow modifier
- e: LPT flow modifier
- f: Fan flow modifier
-
+Was the timing issue in the operation of the given engine signal in one cycle caused by efficiency or flow problems? <ts>
 Label set: fault_cause
 Options:
   - a: HPT efficiency modifier

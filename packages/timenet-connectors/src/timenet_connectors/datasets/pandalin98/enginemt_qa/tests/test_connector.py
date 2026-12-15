@@ -194,12 +194,14 @@ def test_fault_cause_targets_its_letters_over_a_multi_label_set(dataset):
 
 def test_closed_questions_keep_their_place_and_label_set(dataset):
     view = _find(_views(dataset), "train", line=1, offset=13)
-    published = _lines(_TRAIN)[1]["conversations"][26]["value"]
     assert view == _View(
         kind="ClassificationTask",
         split="train",
         rows=(8435,),
-        prompt=published,
+        prompt=(
+            "Was the timing issue in the operation of the given engine signal in one cycle caused by efficiency "
+            "or flow problems? <ts>"
+        ),
         targets=("a", "b", "e"),
         label_set="fault_cause",
         metadata={

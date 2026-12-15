@@ -195,8 +195,11 @@ order, train file first.
 
 That gives 114,312 tasks: 72,335 train and 41,977 test.
 
-The prompt is the published question, unchanged, with its `<ts>` marker and its options. The connector
-adds no wording.
+The prompt of an open question is the published question, unchanged, with its `<ts>` marker. A
+closed question prints its options after its `?`. Its prompt keeps the text up to the `?` and the
+`<ts>` marker, and it leaves out the options, because the label set holds them. A renderer then lists
+the options once. The connector adds no wording. The line that `source_file`, `source_line` and
+`qa_offset` name holds the published text.
 
 A closed question is a classification over letters. It always offers the same options in the same
 order, so a letter has one meaning per question. The authors' model answers with the letters, and
