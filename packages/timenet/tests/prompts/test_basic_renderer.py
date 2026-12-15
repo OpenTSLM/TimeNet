@@ -44,15 +44,6 @@ def test_multi_label_answer_sentence(capture: Capture):
     )
 
 
-def test_prompt_replaces_the_label_question_and_keeps_the_options(capture: Capture):
-    text = _text(render(capture.replace(prompt=_QUESTION), BasicPromptRenderer()).input)
-
-    assert text.endswith(
-        f"instructions: Use only the acceleration.\n{_QUESTION}\n"
-        "Options: light, moderate-vigorous, sedentary, sleep. Answer with one label."
-    )
-
-
 def test_shuffle_options_shuffles_the_options_but_not_the_reply(capture: Capture):
     task = capture.replace(input_annotations=[])
     renderer = BasicPromptRenderer(shuffle_options=True)

@@ -166,6 +166,14 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             "options on one line."
         ),
     ),
+    "basic/prompted": SnapshotCase(
+        BasicPromptRenderer(),
+        _prompted_task,
+        description=(
+            "The basic renderer on a classification task with its own prompt: the prompt as it is, then the options "
+            "on one line."
+        ),
+    ),
     "basic/annotated": SnapshotCase(
         BasicPromptRenderer(),
         _annotated_task,
