@@ -21,9 +21,18 @@ from timenet.connectors import BaseConnector
 from timenet.connectors.context import BuildContext
 from timenet.dataset import Record, TimeFDataset
 from timenet.errors import TimeNetConnectorError
-from timenet.types import US_PER_S, ClassificationTask, Split, Task, TemporalLocalizationTask, TimeInterval, read_value
+from timenet.types import (
+    US_PER_S,
+    ClassificationTask,
+    LocalizationMode,
+    Split,
+    Task,
+    TemporalLocalizationTask,
+    TimeInterval,
+    read_value,
+)
 from timenet.types.reference_keys import ParentAlias
-from timenet_connectors.bases.seizures import SEIZURE_KEY, RecordingSeizures, SeizureInterval
+from timenet_connectors.datasets.physionet.chbmit.connector import SEIZURE_KEY
 from timenet_connectors.datasets.timenet.chbmit_seizure_detection.windows import iter_window_tasks
 
 
@@ -46,10 +55,13 @@ SUBJECT_SPLITS = {
 
 @dataclass(frozen=True)
 class _Recording:
-    """One imported record with its seizures and the split of its subject."""
+    """One imported record with what the parent states on it, and the split of its subject."""
 
     record: Record
-    seizures: RecordingSeizures
+    file_name: str
+    duration_us: int
+    # The marked seizures, in onset order, as whole-record intervals from the file start.
+    seizures: tuple[TimeInterval, ...]
     split: Split
 
 
@@ -131,11 +143,9 @@ def _read_recording(record: Record) -> _Recording:
             raise TimeNetConnectorError(
                 f"{file_name}: a seizure of the parent does not start and end on a whole second, got {one.span!r}"
             )
-        seizures.append(SeizureInterval(start_us=one.span.start_us, end_us=one.span.end_us))
+        seizures.append(one.span)
     return _Recording(
-        record=record,
-        seizures=RecordingSeizures(recording_id=file_name, duration_us=span.end_us, seizures=tuple(seizures)),
-        split=split,
+        record=record, file_name=file_name, duration_us=span.end_us, seizures=tuple(seizures), split=split
     )
 
 
@@ -149,8 +159,12 @@ def _iter_tasks(recordings: list[_Recording]) -> Iterator[Task]:
         The tasks, one record at a time.
     """
     for one in recordings:
-        yield one.seizures.create_localization_task(one.record, split=one.split)
-        yield from iter_window_tasks(one.seizures, one.record, split=one.split)
+        yield TemporalLocalizationTask(
+            inputs=[one.record], targets=one.seizures, mode=LocalizationMode.EXHAUSTIVE, split=one.split
+        )
+        yield from iter_window_tasks(
+            one.record, one.seizures, file_name=one.file_name, duration_us=one.duration_us, split=one.split
+        )
 
 
 CONNECTOR = ChbMitSeizureDetectionConnector

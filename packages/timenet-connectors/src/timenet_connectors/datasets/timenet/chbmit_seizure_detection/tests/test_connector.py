@@ -14,7 +14,6 @@ from timenet.prompts import TextPart, VerbosePromptRenderer, render
 from timenet.reader import TimeFReader
 from timenet.registry import LocalRegistry, open_local_version
 from timenet.types import US_PER_S, ClassificationTask, Split, TemporalLocalizationTask, TimeInterval, read_value
-from timenet_connectors.bases.seizures import RecordingSeizures
 from timenet_connectors.datasets.physionet.chbmit.connector import CASES, ChbMitCase, ChbMitConnector, ChbMitSource
 from timenet_connectors.datasets.timenet.chbmit_seizure_detection.connector import (
     SUBJECT_SPLITS,
@@ -211,21 +210,22 @@ def test_every_case_of_the_parent_belongs_to_a_subject_with_a_split():
 
 
 def test_windows_last_6_to_10_s_and_each_starts_half_the_previous_length_later():
-    seizures = RecordingSeizures(recording_id="chb01_03.edf", duration_us=3600 * US_PER_S, seizures=())
-    windows = list(iter_windows(seizures))
+    duration_us = 3600 * US_PER_S
+    windows = list(iter_windows("chb01_03.edf", duration_us))
     lengths_s = [(window.end_us - window.start_us) // US_PER_S for window in windows]
     assert set(lengths_s) == set(range(MIN_WINDOW_S, MAX_WINDOW_S + 1))
     assert windows[0].start_us == 0
     for previous, length_s, window in zip(windows, lengths_s, windows[1:], strict=False):
         assert window.start_us == previous.start_us + (length_s // 2) * US_PER_S
     # The stretch after the last window was too short for the next drawn length, so shorter than 10 s.
-    assert seizures.duration_us - (windows[-1].start_us + (lengths_s[-1] // 2) * US_PER_S) < MAX_WINDOW_S * US_PER_S
+    assert duration_us - (windows[-1].start_us + (lengths_s[-1] // 2) * US_PER_S) < MAX_WINDOW_S * US_PER_S
 
 
 def test_the_windows_of_a_file_depend_only_on_its_name():
     def windows_of(name: str) -> list[tuple[int, int]]:
-        seizures = RecordingSeizures(recording_id=name, duration_us=40 * US_PER_S, seizures=())
-        return [(window.start_us // US_PER_S, window.end_us // US_PER_S) for window in iter_windows(seizures)]
+        return [
+            (window.start_us // US_PER_S, window.end_us // US_PER_S) for window in iter_windows(name, 40 * US_PER_S)
+        ]
 
     # Pinned, so a change of the hash or the step that would move the windows of a published release
     # fails here.
