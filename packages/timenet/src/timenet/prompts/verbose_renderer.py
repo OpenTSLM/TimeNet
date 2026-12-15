@@ -276,8 +276,10 @@ def _render_example_label_names(label_set: LabelSetView, ctx: RenderContext) -> 
     names = [label.name for label in label_set.labels]
     if len(names) <= _MAX_EXAMPLE_LABEL_NAMES:
         return ", ".join(names)
-    picked = set(ctx.rng("answer_examples").sample(range(len(names)), _MAX_EXAMPLE_LABEL_NAMES))
-    return ", ".join([*(name for index, name in enumerate(names) if index in picked), "..."])
+    picked_indices = ctx.rng("answer_examples").sample(range(len(names)), _MAX_EXAMPLE_LABEL_NAMES)
+    # Name the picked labels in label set order, not in the order of the draw.
+    picked_names = [names[index] for index in sorted(picked_indices)]
+    return ", ".join(picked_names) + ", ..."
 
 
 _MARKER_NOUNS = {
