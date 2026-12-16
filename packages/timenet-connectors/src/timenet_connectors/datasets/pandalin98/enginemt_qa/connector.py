@@ -123,10 +123,9 @@ class _SourceFile(StrEnum):
     @property
     def task_split(self) -> Split:
         """The training or test split for the question file."""
-        return _SPLITS[self]
+        return Split(self.value)
 
 
-_SPLITS = {_SourceFile.TRAIN: Split.TRAIN, _SourceFile.TEST: Split.TEST}
 _QUESTION_ANSWER_SOURCE_FILES = (_SourceFile.TRAIN, _SourceFile.TEST)
 
 
@@ -150,7 +149,7 @@ class _QuestionStage(IntEnum):
         return self in {_QuestionStage.REASONING, _QuestionStage.DECISION_MAKING}
 
 
-def _options(name: str, options: Sequence[str], *, multi_label: bool = False) -> LabelSet:
+def _build_label_set(name: str, options: Sequence[str], *, multi_label: bool = False) -> LabelSet:
     """Build a label set of the option texts in published order, so a label's letter is its place: ``a`` first."""
     labels = [Label(name=option) for option in options]
     return LabelSet(labels, multi_label=multi_label, annotations=[Annotation("name", value=name)])
@@ -161,8 +160,8 @@ def _published_letters(label_set: LabelSet) -> dict[str, str]:
     return dict(zip(string.ascii_lowercase, (label.name for label in label_set.labels), strict=False))
 
 
-_COMPONENT_HEALTH = _options("component_health", ("Health", "Fault"))
-_FAULT_CAUSE = _options(
+_COMPONENT_HEALTH = _build_label_set("component_health", ("Health", "Fault"))
+_FAULT_CAUSE = _build_label_set(
     "fault_cause",
     (
         "HPT efficiency modifier",
@@ -175,12 +174,12 @@ _FAULT_CAUSE = _options(
     # The authors' answers list every cause that applies, such as "a, b, e".
     multi_label=True,
 )
-_HEALTH_STATE = _options("health_state", ("Operating Normally", "Abnormal Degradation", "Imminent Failure"))
-_ENGINE_CONDITION = _options(
+_HEALTH_STATE = _build_label_set("health_state", ("Operating Normally", "Abnormal Degradation", "Imminent Failure"))
+_ENGINE_CONDITION = _build_label_set(
     "engine_condition",
     ("Good Condition", "Moderate Condition", "Poor Condition", "Bad Condition", "Extremely Poor Condition"),
 )
-_FAILURE_PROBABILITY = _options("failure_probability", ("1%-10%", "10%-30%", "30%-50%", "50%-70%", "70%-100%"))
+_FAILURE_PROBABILITY = _build_label_set("failure_probability", ("1%-10%", "10%-30%", "30%-50%", "50%-70%", "70%-100%"))
 
 
 class _ClosedSpec(NamedTuple):
@@ -356,33 +355,34 @@ class _QuestionAnswerPair:
             return AnswerTask(
                 inputs=(record,), prompt=self.prompt, targets=(self.answer,), split=split, metadata=metadata
             )
-        return ClassificationTask(
-            inputs=(record,),
-            prompt=self.prompt,
-            targets=self.targets,
-            label_set=self.closed.label_set,
-            split=split,
-            metadata=metadata | {_MetadataKey.CLOSED_QUESTION: str(self.closed)},
-        )
+        else:
+            return ClassificationTask(
+                inputs=(record,),
+                prompt=self.prompt,
+                targets=self.targets,
+                label_set=self.closed.label_set,
+                split=split,
+                metadata=metadata | {_MetadataKey.CLOSED_QUESTION: str(self.closed)},
+            )
 
 
-class _Turn(BaseModel):
+class _ConversationTurn(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
 
-class _QuestionTurn(_Turn):
+class _QuestionTurn(_ConversationTurn):
     role: Literal["human"] = Field(alias="from")
     stage: Literal["1", "2", "3", "4"]
     attribute: Literal["open", "close"]
     value: str
 
 
-class _AnswerTurn(_Turn):
+class _AnswerTurn(_ConversationTurn):
     role: Literal["gpt"] = Field(alias="from")
     value: str
 
 
-class _Line(DataRow):
+class _QuestionFileLine(DataRow):
     """A question file line with row ids, file names and alternating question and answer turns."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -392,7 +392,7 @@ class _Line(DataRow):
     conversations: list[_QuestionTurn | _AnswerTurn]
 
 
-def _row_ids(line: _Line, n_rows: int) -> tuple[int, ...]:
+def _parse_row_ids(line: _QuestionFileLine, n_rows: int) -> tuple[int, ...]:
     """Read the one or ten row ids of a line, in published order, and check that its file names repeat them."""
     is_list = isinstance(line.id, list)
     ids = line.id if is_list else [line.id]
@@ -401,18 +401,18 @@ def _row_ids(line: _Line, n_rows: int) -> tuple[int, ...]:
         raise ValueError(f"name {line.name!r} doesn't repeat id {line.id!r}")
     if not all(_ROW_ID.fullmatch(i) for i in ids):
         raise ValueError(f"id {line.id!r} is not decimal row ids")
-    rows = tuple(int(i) for i in ids)
-    if is_list and len(rows) != _MULTI_ROWS:
-        raise ValueError(f"a multi-row id names {len(rows)} rows, not {_MULTI_ROWS}")
-    if len(set(rows)) != len(rows):
+    row_ids = tuple(int(i) for i in ids)
+    if is_list and len(row_ids) != _MULTI_ROWS:
+        raise ValueError(f"a multi-row id names {len(row_ids)} rows, not {_MULTI_ROWS}")
+    if len(set(row_ids)) != len(row_ids):
         raise ValueError(f"id {line.id!r} repeats a row")
-    if max(rows) > n_rows:
+    if max(row_ids) > n_rows:
         raise ValueError(f"id {line.id!r} names a row past the file's {n_rows} rows")
-    return rows
+    return row_ids
 
 
-def _parse_pair(
-    location: _SourceLocation, rows: tuple[int, ...], question: object, answer: object
+def _parse_question_answer_pair(
+    location: _SourceLocation, row_ids: tuple[int, ...], question: object, answer: object
 ) -> _QuestionAnswerPair:
     """Validate a question and answer against their stage and row count."""
     if not isinstance(question, _QuestionTurn) or not isinstance(answer, _AnswerTurn):
@@ -420,8 +420,8 @@ def _parse_pair(
     stage = _QuestionStage(int(question.stage))
     if (question.attribute == "close") != stage.is_closed:
         raise ValueError(f"stage {stage} questions are not {question.attribute!r}")
-    if (len(rows) > 1) != stage.is_multi_row:
-        raise ValueError(f"a stage {stage} question names {len(rows)} rows")
+    if (len(row_ids) > 1) != stage.is_multi_row:
+        raise ValueError(f"a stage {stage} question names {len(row_ids)} rows")
     text, reply = question.value, answer.value
     if not text.strip() or text.count("<ts>") != 1:
         raise ValueError("a question must hold one <ts> marker")
@@ -430,7 +430,7 @@ def _parse_pair(
         raise ValueError("an open question has an empty answer")
     # Parse here, so a malformed answer fails the read and not the task stream.
     targets = closed.parse_answer(reply) if closed is not None and reply else ()
-    return _QuestionAnswerPair(location, rows, stage, text, reply, closed, targets)
+    return _QuestionAnswerPair(location, row_ids, stage, text, reply, closed, targets)
 
 
 @dataclass(frozen=True)
@@ -443,15 +443,15 @@ class _QuestionAnswerFile:
 
     def lines(self) -> Iterator[tuple[int, list[_QuestionAnswerPair]]]:
         """Yield each line's zero-based number and its pairs, empty answers included, in file order."""
-        for number, line in enumerate(JsonlDataReader(self.path, _Line).iter_rows()):
+        for number, line in enumerate(JsonlDataReader(self.path, _QuestionFileLine).iter_rows()):
             try:
                 yield number, self._line_pairs(number, line)
             except ValueError as exc:
                 raise TimeFValidationError(f"{self.source_file.file_name} line {number + 1}: {exc}") from exc
 
-    def _line_pairs(self, number: int, line: _Line) -> list[_QuestionAnswerPair]:
+    def _line_pairs(self, number: int, line: _QuestionFileLine) -> list[_QuestionAnswerPair]:
         """Parse a line into question and answer pairs, in published order."""
-        rows = _row_ids(line, self.n_rows)
+        row_ids = _parse_row_ids(line, self.n_rows)
         turns = line.conversations
         if not turns or len(turns) % 2:
             raise ValueError("conversations must alternate a human question and a gpt answer")
@@ -459,8 +459,8 @@ class _QuestionAnswerFile:
         for offset in range(len(turns) // 2):
             try:
                 pairs.append(
-                    _parse_pair(
-                        _SourceLocation(self.source_file, number, offset), rows, *turns[2 * offset : 2 * offset + 2]
+                    _parse_question_answer_pair(
+                        _SourceLocation(self.source_file, number, offset), row_ids, *turns[2 * offset : 2 * offset + 2]
                     )
                 )
             except ValueError as exc:
