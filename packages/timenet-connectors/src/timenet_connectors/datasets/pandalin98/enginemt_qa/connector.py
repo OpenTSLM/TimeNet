@@ -45,12 +45,6 @@ _LOGGER = logging.getLogger(__name__)
 _N_STEPS = 600
 _N_CHANNELS = 33
 """The number of channels in the published signals file. The paper says 32."""
-_MULTI_ROWS = 10
-"""The number of rows in a multi-row question."""
-_STEPS_PER_ROW = _N_STEPS // _MULTI_ROWS
-"""The number of steps taken from each row for a multi-row question."""
-_SAMPLE_RATE_HZ = 1
-"""The sample rate in hertz for each 600-point, 10-minute row."""
 _ROW_SHAPE = (_N_STEPS, _N_CHANNELS)
 _SEQ_DATA = "seq_data"
 """The HDF5 dataset name for values shaped ``(rows, steps, channels)``."""
@@ -59,7 +53,24 @@ _DATA_ID = "data_ID"
 _SOURCE_NAME = "N-CMAPSS engine"
 _CHANNELS = tuple(f"channel_{index:02d}" for index in range(_N_CHANNELS))
 """The release names no channel, so the names number them in source order."""
+# A published row id: a decimal number with no sign and no leading zero, such as "278".
+_ROW_ID = re.compile(r"[1-9][0-9]*")
+# One printed option of a closed question: its letter, then its text, such as "a: Health\n".
+_OPTION = re.compile(r"([a-z]):\s+([^\n]+)\n")
+_DIGEST_BYTES = 16
+"""The pair digest size in bytes, large enough that two of the 144,042 pairs never match by accident."""
+
+# The row Record of a single-row question.
+_SAMPLE_RATE_HZ = 1
+"""The sample rate in hertz for each 600-point, 10-minute row."""
 _ROW_SPEC = TimeSeriesSpec(spec_type="enginemt_qa_channel", name="Engine signal", unit_value=None, dtype="float64")
+_ROW_AXIS = RegularAxis.from_rate_hz(_SAMPLE_RATE_HZ)
+
+# The joined Record of a multi-row question.
+_MULTI_ROWS = 10
+"""The number of rows in a multi-row question."""
+_STEPS_PER_ROW = _N_STEPS // _MULTI_ROWS
+"""The number of steps taken from each row for a multi-row question."""
 _JOINED_SPEC = TimeSeriesSpec(
     spec_type="enginemt_qa_joined_channel",
     name="Engine signal, first 60 steps of each of 10 rows",
@@ -70,15 +81,8 @@ _JOINED_SPEC = TimeSeriesSpec(
         description="The flight ended within the first 60 steps of a row, and the release filled the rest with zeros.",
     ),
 )
-_ROW_AXIS = RegularAxis.from_rate_hz(_SAMPLE_RATE_HZ)
 _JOINED_AXIS = OrdinalAxis()
 """The 10 blocks are not one continuous recording, so the joined steps have an order but no clock."""
-# A published row id: a decimal number with no sign and no leading zero, such as "278".
-_ROW_ID = re.compile(r"[1-9][0-9]*")
-# One printed option of a closed question: its letter, then its text, such as "a: Health\n".
-_OPTION = re.compile(r"([a-z]):\s+([^\n]+)\n")
-_DIGEST_BYTES = 16
-"""The pair digest size in bytes, large enough that two of the 144,042 pairs never match by accident."""
 
 
 @unique
