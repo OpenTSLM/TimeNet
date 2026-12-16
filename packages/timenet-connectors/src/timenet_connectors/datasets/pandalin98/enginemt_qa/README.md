@@ -214,7 +214,9 @@ options with `OptionMarker.LOWER_LETTERS` and ask for the letter with `OptionRep
 
 A `name` annotation names each label set. The five health-status questions share the
 label set `component_health`. The other label sets are `fault_cause`, `health_state`,
-`engine_condition` and `failure_probability`. Only `fault_cause` is multi-label.
+`engine_condition` and `failure_probability`. Only `fault_cause` is multi-label. The
+grades of `engine_condition` and the ranges of `failure_probability` are ordinal, so their label
+sets are ordered.
 
 ### Task metadata
 

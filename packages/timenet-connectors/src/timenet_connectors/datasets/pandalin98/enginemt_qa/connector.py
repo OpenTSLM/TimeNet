@@ -148,9 +148,11 @@ class _QuestionStage(IntEnum):
         return self in {_QuestionStage.REASONING, _QuestionStage.DECISION_MAKING}
 
 
-def _build_label_set(name: str, options: Sequence[str], *, multi_label: bool = False) -> LabelSet:
+def _build_label_set(
+    name: str, options: Sequence[str], *, multi_label: bool = False, ordered: bool = False
+) -> LabelSet:
     """Build a label set of the option texts in published order, so a label's letter is its place: ``a`` first."""
-    return LabelSet(options, multi_label=multi_label, annotations=[Annotation("name", value=name)])
+    return LabelSet(options, multi_label=multi_label, ordered=ordered, annotations=[Annotation("name", value=name)])
 
 
 def _label_names_by_letter(label_set: LabelSet) -> dict[str, str]:
@@ -176,8 +178,11 @@ _HEALTH_STATE = _build_label_set("health_state", ("Operating Normally", "Abnorma
 _ENGINE_CONDITION = _build_label_set(
     "engine_condition",
     ("Good Condition", "Moderate Condition", "Poor Condition", "Bad Condition", "Extremely Poor Condition"),
+    ordered=True,
 )
-_FAILURE_PROBABILITY = _build_label_set("failure_probability", ("1%-10%", "10%-30%", "30%-50%", "50%-70%", "70%-100%"))
+_FAILURE_PROBABILITY = _build_label_set(
+    "failure_probability", ("1%-10%", "10%-30%", "30%-50%", "50%-70%", "70%-100%"), ordered=True
+)
 
 
 _REASONING_STEM = (
