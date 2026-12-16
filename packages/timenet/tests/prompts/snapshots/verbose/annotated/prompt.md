@@ -20,15 +20,18 @@ Record 1:
       left wrist
     Source: accelerometer
       range: 8 g
+```
+
+<!-- signal: x, 10-20 s, 1000 values -->
+![x](signal-1-x.svg)
+
+```text
       Channel x: Wrist acceleration, unit g, 100 Hz, 10-20 s.
         spike (11-12 s): big
         stimulus (at 15 s)
         note (11-12 s): line one:
           line two
 ```
-
-<!-- signal: x, 10-20 s, 1000 values -->
-![x](signal-1-x.svg)
 
 ```text
 Question: Which label matches the input?

@@ -9,12 +9,15 @@ Anomaly detection, test row 6000: an ECG, 170 values.
 ```text
 Record 1:
   Source: raw_ts_0
-    Channel raw_ts: TSAQA raw series.
-      meta_info: This is an electrocardiogram (ECG) time series, and the anomalies represent ventricular premature contractions. The ECG recordings were made using Del Mar Avionics model 445 two-channel reel-to-reel Holter recorders, and the analog signals were recreated for digitization using a Del Mar Avionics model 660 playback unit. The digitization rate (360 samples per second per channel) was chosen to accommodate the use of simple digital notch filters to remove 60 Hz (mains frequency) interference.
 ```
 
 <!-- signal: raw_ts, 170 steps, 170 values -->
 ![raw_ts](signal-1-raw_ts.svg)
+
+```text
+    Channel raw_ts: TSAQA raw series.
+      meta_info: This is an electrocardiogram (ECG) time series, and the anomalies represent ventricular premature contractions. The ECG recordings were made using Del Mar Avionics model 445 two-channel reel-to-reel Holter recorders, and the analog signals were recreated for digitization using a Del Mar Avionics model 660 playback unit. The digitization rate (360 samples per second per channel) was chosen to accommodate the use of simple digital notch filters to remove 60 Hz (mains frequency) interference.
+```
 
 ```text
 Determine whether the given time series contains anomalies.

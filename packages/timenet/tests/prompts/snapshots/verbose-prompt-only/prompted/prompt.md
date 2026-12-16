@@ -12,26 +12,29 @@ Record 1:
   age_band: 38-52
   Source: Axivity AX3
     placement: dominant wrist
-    Channel x: Wrist acceleration, unit g, 100 Hz, 10-20 s.
-      axis_note: x points along the forearm
 ```
 
 <!-- signal: x, 10-20 s, 1000 values -->
 ![x](signal-1-x.svg)
 
 ```text
-    Channel y: Wrist acceleration, unit g, 100 Hz, 10-20 s.
+    Channel x: Wrist acceleration, unit g, 100 Hz, 10-20 s.
+      axis_note: x points along the forearm
 ```
 
 <!-- signal: y, 10-20 s, 1000 values -->
 ![y](signal-2-y.svg)
 
 ```text
-    Channel z: Wrist acceleration, unit g, 100 Hz, 10-20 s.
+    Channel y: Wrist acceleration, unit g, 100 Hz, 10-20 s.
 ```
 
 <!-- signal: z, 10-20 s, 1000 values -->
 ![z](signal-3-z.svg)
+
+```text
+    Channel z: Wrist acceleration, unit g, 100 Hz, 10-20 s.
+```
 
 ```text
 Context:

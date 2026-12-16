@@ -9,12 +9,15 @@ Characterization, test row 16835: daily sales of one Walmart product, 68 values 
 ```text
 Record 1:
   Source: raw_ts_0
-    Channel raw_ts: TSAQA raw series.
-      meta_info: A time series of daily unit sales counts for a single product (SKU) at one Walmart store.
 ```
 
 <!-- signal: raw_ts, 68 steps, 68 values -->
 ![raw_ts](signal-1-raw_ts.svg)
+
+```text
+    Channel raw_ts: TSAQA raw series.
+      meta_info: A time series of daily unit sales counts for a single product (SKU) at one Walmart store.
+```
 
 ```text
 Is the time series globally stationary?

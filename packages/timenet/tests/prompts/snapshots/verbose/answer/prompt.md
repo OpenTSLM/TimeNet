@@ -9,11 +9,14 @@ An answer task with a Signal of 30,000 values, so the plot shows a band and the 
 ```text
 Record 1:
   Source: Axivity AX3
-    Channel x: Wrist acceleration, unit g, 50 Hz, 0-600 s.
 ```
 
 <!-- signal: x, 0-600 s, 30000 values -->
 ![x](signal-1-x.svg)
+
+```text
+    Channel x: Wrist acceleration, unit g, 50 Hz, 0-600 s.
+```
 
 ```text
 What is the subject doing?

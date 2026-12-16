@@ -9,12 +9,15 @@ Classification, test row 185: a gesture of the other class from the same source,
 ```text
 Record 1:
   Source: raw_ts_0
-    Channel raw_ts: TSAQA raw series.
-      meta_info: This time series comes from a dataset capturing the hand motion trajectories of actors performing 'Gun' and 'Point' gestures, where the x-axis position of the right hand centroid is recorded to distinguish between drawing a gun and pointing with a finger toward a target.
 ```
 
 <!-- signal: raw_ts, 150 steps, 150 values -->
 ![raw_ts](signal-1-raw_ts.svg)
+
+```text
+    Channel raw_ts: TSAQA raw series.
+      meta_info: This time series comes from a dataset capturing the hand motion trajectories of actors performing 'Gun' and 'Point' gestures, where the x-axis position of the right hand centroid is recorded to distinguish between drawing a gun and pointing with a finger toward a target.
+```
 
 ```text
 Classify the given time series into one of the categories below.

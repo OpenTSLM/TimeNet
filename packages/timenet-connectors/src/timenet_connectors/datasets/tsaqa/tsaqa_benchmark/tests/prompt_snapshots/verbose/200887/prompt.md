@@ -9,12 +9,15 @@ Data transformation, test row 32886: hourly electricity load, 33 values from abo
 ```text
 Record 1:
   Source: raw_ts_0
-    Channel raw_ts: TSAQA raw series.
-      meta_info: A time series of hourly electricity load measurements (in kW) for a single zone.
 ```
 
 <!-- signal: raw_ts, 33 steps, 33 values -->
 ![raw_ts](signal-1-raw_ts.svg)
+
+```text
+    Channel raw_ts: TSAQA raw series.
+      meta_info: A time series of hourly electricity load measurements (in kW) for a single zone.
+```
 
 ```text
 Is the following sequence the Fourier Transform of the given time series?

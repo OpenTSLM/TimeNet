@@ -10,11 +10,14 @@ A scope in steps of an ordinal Signal, not in seconds.
 Input: 2 steps.
 Record 1:
   Source: pedometer
-    Channel steps: Step count.
 ```
 
 <!-- signal: steps, 2 steps, 2 values -->
 ![steps](signal-1-steps.svg)
+
+```text
+    Channel steps: Step count.
+```
 
 ```text
 Question: Which label matches the input?

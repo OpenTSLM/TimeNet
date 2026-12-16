@@ -9,12 +9,15 @@ Anomaly detection, test row 6001: room occupancy data, 33 values that barely cha
 ```text
 Record 1:
   Source: raw_ts_0
-    Channel raw_ts: TSAQA raw series.
-      meta_info: This time series contains experimental data of room occupancy, such as temperature, humidity, light, and CO2. Ground-truth occupancy was obtained from time stamped pictures that were taken every minute.
 ```
 
 <!-- signal: raw_ts, 33 steps, 33 values -->
 ![raw_ts](signal-1-raw_ts.svg)
+
+```text
+    Channel raw_ts: TSAQA raw series.
+      meta_info: This time series contains experimental data of room occupancy, such as temperature, humidity, light, and CO2. Ground-truth occupancy was obtained from time stamped pictures that were taken every minute.
+```
 
 ```text
 Determine whether the given time series contains anomalies.
