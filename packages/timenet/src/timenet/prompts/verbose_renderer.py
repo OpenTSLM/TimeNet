@@ -8,6 +8,7 @@ from pydantic import StrictBool, model_validator
 from typing_extensions import override
 
 from timenet.prompts.formatting import (
+    as_separate_lines,
     render_annotation_line,
     render_seconds,
     render_unit_symbol,
@@ -179,10 +180,10 @@ def render_source(source: SourceView, level: int) -> PromptBuilder:
 
 
 def render_signal(signal: SignalView, level: int) -> PromptBuilder:
-    """Write a Signal's channel line at ``level`` and its annotations one level deeper, then add the Signal."""
-    prompt = PromptBuilder().add_text(indented(describe_signal(signal), level))
-    prompt += render_annotations(signal.annotations, level + 1)
-    return prompt.add_signal(signal)
+    """The Signal is added with a caption: its channel line at ``level`` and its annotations one level deeper."""
+    caption = [indented(describe_signal(signal), level)]
+    caption += [indented(describe_annotation(annotation), level + 1) for annotation in signal.annotations]
+    return PromptBuilder().add_signal(signal, caption=as_separate_lines(caption))
 
 
 def render_dataset_annotations(annotations: Sequence[AnnotationView]) -> PromptBuilder:

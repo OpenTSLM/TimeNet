@@ -9,25 +9,28 @@ A Signal without unit, rate or span, an enum Signal with its categories, and a r
 ```text
 Record 1:
   Source: device
-    Channel minutes: Step count, 0.0166667 Hz, 0-180 s.
 ```
 
 <!-- signal: minutes, 0-180 s, 3 values -->
 ![minutes](signal-1-minutes.svg)
 
 ```text
-    Channel stage: Sleep stage, categories awake/deep.
+    Channel minutes: Step count, 0.0166667 Hz, 0-180 s.
 ```
 
 <!-- signal: stage, 2 steps, 2 values -->
 *Not plotted: dtype enum, value shape ().*
 
 ```text
-    Channel steps: Step count.
+    Channel stage: Sleep stage, categories awake/deep.
 ```
 
 <!-- signal: steps, 3 steps, 3 values -->
 ![steps](signal-3-steps.svg)
+
+```text
+    Channel steps: Step count.
+```
 
 ```text
 Question: Which label matches the input?

@@ -11,25 +11,28 @@ Input: 10 s window.
 Record 1:
   Source: Axivity AX3
     placement: dominant wrist
-    Channel x: Wrist acceleration, unit g, 100 Hz, 34730-34740 s.
 ```
 
 <!-- signal: x, 34730-34740 s, 1000 values -->
 ![x](signal-1-x.svg)
 
 ```text
-    Channel y: Wrist acceleration, unit g, 100 Hz, 34730-34740 s.
+    Channel x: Wrist acceleration, unit g, 100 Hz, 34730-34740 s.
 ```
 
 <!-- signal: y, 34730-34740 s, 1000 values -->
 ![y](signal-2-y.svg)
 
 ```text
-    Channel z: Wrist acceleration, unit g, 100 Hz, 34730-34740 s.
+    Channel y: Wrist acceleration, unit g, 100 Hz, 34730-34740 s.
 ```
 
 <!-- signal: z, 34730-34740 s, 1000 values -->
 ![z](signal-3-z.svg)
+
+```text
+    Channel z: Wrist acceleration, unit g, 100 Hz, 34730-34740 s.
+```
 
 ```text
 Question: Which label matches the input?

@@ -10,11 +10,14 @@ A 0.25 s window of the sine at the onset of the wave. It stands for the windowed
 Input: 0.25 s window.
 Record 1:
   Source: Synthetic generator
-    Channel a: Sine, 16 Hz, 0.5-0.75 s.
 ```
 
 <!-- signal: a, 0.5-0.75 s, 4 values -->
 ![a](signal-1-a.svg)
+
+```text
+    Channel a: Sine, 16 Hz, 0.5-0.75 s.
+```
 
 ```text
 Question: Which label matches the input?

@@ -9,21 +9,27 @@ Comparison, test row 26778: daily precipitation and daily Wikipedia page views, 
 ```text
 Record 1:
   Source: raw_ts_0
-    Channel raw_ts: TSAQA raw series.
-      meta_info: A time series of daily precipitation measurements (millimeters) for a single 1.5°×1.5° latitude–longitude grid cell.
 ```
 
 <!-- signal: raw_ts, 142 steps, 142 values -->
 ![raw_ts](signal-1-raw_ts.svg)
 
 ```text
-  Source: raw_ts_1
     Channel raw_ts: TSAQA raw series.
-      meta_info: A time series of daily page‐view counts for a single English Wikipedia article.
+      meta_info: A time series of daily precipitation measurements (millimeters) for a single 1.5°×1.5° latitude–longitude grid cell.
+```
+
+```text
+  Source: raw_ts_1
 ```
 
 <!-- signal: raw_ts, 142 steps, 142 values -->
 ![raw_ts](signal-2-raw_ts.svg)
+
+```text
+    Channel raw_ts: TSAQA raw series.
+      meta_info: A time series of daily page‐view counts for a single English Wikipedia article.
+```
 
 ```text
 Are both time series globally stationary?

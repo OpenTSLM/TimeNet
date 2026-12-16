@@ -9,53 +9,68 @@ Temporal relationship, test row 18000: four patches of daily Walmart sales, 9 va
 ```text
 Record 1:
   Source: raw_ts_0
-    Channel raw_ts: TSAQA raw series.
-      meta_info: A time series of daily unit sales counts for a single product (SKU) at one Walmart store.
-      series_label: Given series
 ```
 
 <!-- signal: raw_ts, 9 steps, 9 values -->
 ![raw_ts](signal-1-raw_ts.svg)
 
 ```text
-  Source: raw_ts_1
     Channel raw_ts: TSAQA raw series.
       meta_info: A time series of daily unit sales counts for a single product (SKU) at one Walmart store.
-      series_label: Time series A
+      series_label: Given series
+```
+
+```text
+  Source: raw_ts_1
 ```
 
 <!-- signal: raw_ts, 9 steps, 9 values -->
 ![raw_ts](signal-2-raw_ts.svg)
 
 ```text
-  Source: raw_ts_2
     Channel raw_ts: TSAQA raw series.
       meta_info: A time series of daily unit sales counts for a single product (SKU) at one Walmart store.
-      series_label: Time series B
+      series_label: Time series A
+```
+
+```text
+  Source: raw_ts_2
 ```
 
 <!-- signal: raw_ts, 9 steps, 9 values -->
 ![raw_ts](signal-3-raw_ts.svg)
 
 ```text
-  Source: raw_ts_3
     Channel raw_ts: TSAQA raw series.
       meta_info: A time series of daily unit sales counts for a single product (SKU) at one Walmart store.
-      series_label: Time series C
+      series_label: Time series B
+```
+
+```text
+  Source: raw_ts_3
 ```
 
 <!-- signal: raw_ts, 9 steps, 9 values -->
 ![raw_ts](signal-4-raw_ts.svg)
 
 ```text
-  Source: raw_ts_4
     Channel raw_ts: TSAQA raw series.
       meta_info: A time series of daily unit sales counts for a single product (SKU) at one Walmart store.
-      series_label: Time series D
+      series_label: Time series C
+```
+
+```text
+  Source: raw_ts_4
 ```
 
 <!-- signal: raw_ts, 9 steps, 9 values -->
 ![raw_ts](signal-5-raw_ts.svg)
+
+```text
+    Channel raw_ts: TSAQA raw series.
+      meta_info: A time series of daily unit sales counts for a single product (SKU) at one Walmart store.
+      series_label: Time series D
+```
 
 ```text
 The given time series is the first patch of the sequence.

@@ -9,21 +9,27 @@ Comparison, test row 25243: two series of daily Wikipedia page views, 70 values 
 ```text
 Record 1:
   Source: raw_ts_0
-    Channel raw_ts: TSAQA raw series.
-      meta_info: A time series of daily page‐view counts for a single English Wikipedia article.
 ```
 
 <!-- signal: raw_ts, 70 steps, 70 values -->
 ![raw_ts](signal-1-raw_ts.svg)
 
 ```text
-  Source: raw_ts_1
     Channel raw_ts: TSAQA raw series.
       meta_info: A time series of daily page‐view counts for a single English Wikipedia article.
 ```
 
+```text
+  Source: raw_ts_1
+```
+
 <!-- signal: raw_ts, 70 steps, 70 values -->
 ![raw_ts](signal-2-raw_ts.svg)
+
+```text
+    Channel raw_ts: TSAQA raw series.
+      meta_info: A time series of daily page‐view counts for a single English Wikipedia article.
+```
 
 ```text
 Is time series 1 weakly stationary?
