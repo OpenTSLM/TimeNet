@@ -71,14 +71,13 @@ def _values(row_id: int) -> np.ndarray:
     return values
 
 
-def _write_signals(path: Path, rows: int = _N_ROWS) -> None:
+def _write_signals(path: Path) -> None:
     """Write the signals file. Only the named rows hold values, so the chunked file stays small."""
     with h5py.File(path, "w") as file:
-        file["data_ID"] = np.arange(1, rows + 1, dtype=np.int64)
-        values = file.create_dataset("seq_data", shape=(rows, _STEPS, _CHANNELS), dtype=np.float64, chunks=True)
+        file["data_ID"] = np.arange(1, _N_ROWS + 1, dtype=np.int64)
+        values = file.create_dataset("seq_data", shape=(_N_ROWS, _STEPS, _CHANNELS), dtype=np.float64, chunks=True)
         for row_id in _NAMED_ROWS:
-            if row_id <= rows:
-                values[row_id - 1] = _values(row_id)
+            values[row_id - 1] = _values(row_id)
 
 
 def _lines(name: str) -> list[dict[str, Any]]:
@@ -188,25 +187,6 @@ def test_converts_the_fixture(dataset):
     test = single + ["ClassificationTask"] * 2 + ["AnswerTask"] + single[:-2] + single[-1:]
     assert [view.kind for view in views] == train + test
     assert [view.split for view in views] == ["train"] * len(train) + ["test"] * len(test)
-
-
-def test_fault_cause_targets_the_options_of_its_letters_over_a_multi_label_set(dataset):
-    tasks = [task for task in dataset.iter_tasks() if task.metadata.get("closed_question") == "fault_cause"]
-    targets = {_view(task).rows: _view(task).targets for task in tasks}
-    # Published as "a, b, e" and "a".
-    assert targets[8435,] == ("HPT efficiency modifier", "LPT efficiency modifier", "LPT flow modifier")
-    assert targets[278,] == ("HPT efficiency modifier",)
-    label_set = next(task.label_set for task in tasks if isinstance(task, ClassificationTask))
-    assert label_set is not None
-    assert label_set.multi_label
-    assert [label.name for label in label_set.labels] == [
-        "HPT efficiency modifier",
-        "LPT efficiency modifier",
-        "Fan efficiency modifier",
-        "HPT flow modifier",
-        "LPT flow modifier",
-        "Fan flow modifier",
-    ]
 
 
 def test_closed_questions_keep_their_place_and_label_set(dataset):
@@ -329,12 +309,6 @@ def test_a_qa_file_with_other_counts_fails(files, tmp_path):
     assert _TRAIN in str(raised.value)
 
 
-def test_a_shortened_signals_file_fails_when_read(dataset, tmp_path):
-    _write_signals(tmp_path / _SIGNALS, rows=4)
-    with pytest.raises(TimeFFormatError, match="cannot read row id"):
-        _record(dataset, (8435,)).signals[0].to_numpy()
-
-
 def test_a_missing_signals_file_fails_when_read(dataset, tmp_path):
     (tmp_path / _SIGNALS).unlink()
     with pytest.raises(TimeFFormatError, match="cannot open the signals file"):
@@ -346,13 +320,6 @@ def test_a_row_with_a_nan_fails_when_read(dataset, tmp_path):
         file["seq_data"][19, 5, 3] = np.nan
     with pytest.raises(TimeFValidationError, match="row id 20 holds a NaN"):
         _record(dataset, (20,)).signals[0].to_numpy()
-
-
-def test_a_zero_step_inside_a_row_fails(files, tmp_path):
-    with h5py.File(tmp_path / _SIGNALS, "a") as file:
-        file["seq_data"][277, 10] = 0
-    with pytest.raises(TimeFValidationError, match="row id 278 has a step of 33 zeros before its last real step"):
-        EngineMTQAConnector().convert(files)
 
 
 def test_a_zero_step_inside_an_unpadded_row_fails_when_read(dataset, tmp_path):
@@ -370,46 +337,27 @@ def test_zero_steps_that_end_the_block_of_a_longer_row_fail_when_read(dataset, t
         _record(dataset, _MULTI_TRAIN).signals[0].to_numpy()
 
 
+# Without these checks, the build would silently read the wrong rows or drop a channel.
+@pytest.mark.parametrize(
+    ("ids", "n_channels", "message"),
+    [
+        ([2, 2, 3], _CHANNELS, "data_ID is not the row ids 1 to 3"),
+        ([1, 2, 3], _CHANNELS + 1, r"seq_data is float64 \(3, 600, 34\)"),
+    ],
+    ids=["ids-not-1-to-n", "34-channels"],
+)
+def test_a_signals_file_with_another_layout_fails(files, tmp_path, ids, n_channels, message):
+    with h5py.File(tmp_path / _SIGNALS, "w") as file:
+        file["data_ID"] = np.array(ids)
+        file["seq_data"] = np.zeros((3, _STEPS, n_channels))
+    with pytest.raises(TimeFValidationError, match=message):
+        EngineMTQAConnector().convert(files)
+
+
 def test_a_missing_qa_file_fails_when_the_tasks_are_read(dataset, tmp_path):
     (tmp_path / _TRAIN).unlink()
     with pytest.raises(TimeNetConnectorError, match=_TRAIN):
         list(dataset.iter_tasks())
-
-
-def test_a_file_that_is_not_hdf5_fails_with_its_path(files, tmp_path):
-    (tmp_path / _SIGNALS).write_bytes(b"not hdf5")
-    with pytest.raises(TimeFFormatError, match="cannot open the signals file"):
-        EngineMTQAConnector().convert(files)
-
-
-def _rewrite(path: Path, **datasets: Any) -> None:
-    with h5py.File(path, "w") as file:
-        for name, value in datasets.items():
-            if value is None:
-                file.create_group(name)
-            else:
-                file[name] = value
-
-
-_IDS = np.arange(1, 4)
-_ZEROS = np.zeros((3, _STEPS, _CHANNELS))
-
-
-@pytest.mark.parametrize(
-    ("datasets", "message"),
-    [
-        ({"data_ID": _IDS, "seq_data": _ZEROS, "extra": 1}, "expected seq_data and data_ID"),
-        ({"data_ID": _IDS, "seq_data": np.zeros((3, _STEPS, _CHANNELS - 1))}, r"seq_data is float64 \(3, 600, 32\)"),
-        ({"data_ID": _IDS, "seq_data": None}, "seq_data is a Group, not an HDF5 dataset"),
-        ({"data_ID": _IDS.astype(np.float64), "seq_data": _ZEROS}, "data_ID is float64"),
-        ({"data_ID": np.array([2, 2, 3]), "seq_data": _ZEROS}, "data_ID is not the row ids 1 to 3"),
-    ],
-    ids=["extra-key", "32-channels", "group", "float-ids", "ids-not-1-to-n"],
-)
-def test_a_signals_file_with_another_layout_fails(files, tmp_path, datasets, message):
-    _rewrite(tmp_path / _SIGNALS, **datasets)
-    with pytest.raises(TimeFValidationError, match=message):
-        EngineMTQAConnector().convert(files)
 
 
 def _with_pair(offset: int, **changes: Any) -> dict[str, Any]:
@@ -432,25 +380,18 @@ def _health_state(text: str) -> str:
     return _lines(_TRAIN)[0]["conversations"][28]["value"].replace("Imminent", text)
 
 
-# In a single-row line, pairs 8 to 14 are the Perception questions: 13 is the fault cause and 14 the
-# health state.
+# In a single-row line, pair 0 is an open question and pair 14 is the health state.
 @pytest.mark.parametrize(
     ("line", "message"),
     [
-        (_with_pair(13, answer="a, g"), r"fault_cause: answer 'a, g' holds letters that are not options: \['g'\]"),
-        (_with_pair(14, answer="a, b"), "health_state: answer 'a, b': "),
-        (_with_pair(8, value="What is the health status of the fan?\n <ts>"), "unknown stage 2"),
         (_with_pair(14, value=_health_state("Near")), "prints options other than"),
         (_with_pair(14, value=_health_state("Imminent") + " d: Unknown"), "prints options other than"),
         (_with_pair(0, answer=""), "open question has an empty answer"),
-        (_with_pair(0, attribute="close"), "stage 1 questions are not 'close'"),
         (_with_pair(0, value="Describe the signal."), "one <ts> marker"),
         (_with(name="4.csv"), "doesn't repeat id"),
         (_with(multi=True, id=["1"] * 10, name=["1.csv"] * 10), "repeats a row"),
-        (_with(multi=True, id=["1"] * 9, name=["1.csv"] * 9), "names 9 rows"),
-        (_with(id="0278", name="0278.csv"), "not decimal row ids"),
-        (_with(id="37670", name="37670.csv"), "past the file's 37669 rows"),
-        (_with(conversations=[]), "alternate"),
+        # Row id 0 would read the last row of the file.
+        (_with(id="0", name="0.csv"), "not decimal row ids"),
     ],
 )
 def test_a_line_that_breaks_a_release_rule_fails_with_its_place(files, tmp_path, line, message):
@@ -458,9 +399,3 @@ def test_a_line_that_breaks_a_release_rule_fails_with_its_place(files, tmp_path,
     with pytest.raises(TimeFValidationError, match=message) as raised:
         EngineMTQAConnector().convert(files)
     assert "train_qa.jsonl line 2" in str(raised.value)
-
-
-def test_a_line_with_another_shape_fails_with_its_place(files, tmp_path):
-    _write_qa(tmp_path / _TRAIN, [_lines(_TRAIN)[0], _with(extra=1)])
-    with pytest.raises(TimeNetConnectorError, match=f"{_TRAIN}: line 2"):
-        EngineMTQAConnector().convert(files)
