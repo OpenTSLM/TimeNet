@@ -15,8 +15,9 @@ import logging
 from pathlib import Path
 import re
 import string
-from typing import Any, ClassVar, Literal, NamedTuple
+from typing import ClassVar, Literal, NamedTuple
 
+import h5py
 from jaxtyping import Bool, Float64
 import numpy as np
 import pyarrow as pa
@@ -528,23 +529,7 @@ class _QAFile:
             yield from pairs
 
 
-def _import_h5py() -> Any:
-    """Import ``h5py`` when a file is read, so the connector loads without it.
-
-    Returns:
-        The ``h5py`` module.
-
-    Raises:
-        ImportError: If ``h5py`` is not installed.
-    """
-    try:
-        import h5py  # ruff: ignore[import-outside-top-level]
-    except ImportError as exc:
-        raise ImportError("reading EngineMT-QA needs h5py, declared in this connector's requirements.txt") from exc
-    return h5py
-
-
-def _open_signals(path: Path) -> Any:
+def _open_signals(path: Path) -> h5py.File:
     """Open the signals file as a context manager for reading.
 
     Returns:
@@ -553,7 +538,6 @@ def _open_signals(path: Path) -> Any:
     Raises:
         TimeFFormatError: If the file cannot be opened as HDF5.
     """
-    h5py = _import_h5py()
     try:
         return h5py.File(path, "r")
     except OSError as exc:
@@ -570,7 +554,6 @@ def _check_layout(path: Path) -> int:
         TimeFValidationError: If the layout, shapes, data types or ids differ from the expected format.
         TimeFFormatError: If the file cannot be opened or read as HDF5.
     """
-    h5py = _import_h5py()
     with _open_signals(path) as file:
         if set(file) != {_SEQ_DATA, _DATA_ID}:
             raise TimeFValidationError(f"{path}: expected {_SEQ_DATA} and {_DATA_ID}, got {sorted(file)}")
@@ -592,7 +575,7 @@ def _check_layout(path: Path) -> int:
     return n_rows
 
 
-def _read(file: Any, path: Path, row_id: int, steps: slice) -> Float64[np.ndarray, "steps 33"]:
+def _read(file: h5py.File, path: Path, row_id: int, steps: slice) -> Float64[np.ndarray, "steps 33"]:
     """Read the values of some steps of one row, and check that they are finite."""
     try:
         values = np.asarray(file[_SEQ_DATA][row_id - 1, steps], dtype=np.float64)
