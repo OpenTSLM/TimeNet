@@ -515,7 +515,7 @@ def _count_validated_signal_rows(path: Path) -> int:
 
 
 def _read_row_steps(file: h5py.File, path: Path, row_id: int, steps: slice) -> Float64[np.ndarray, "steps 33"]:
-    """Read the values of some steps of one row, and check that they are finite."""
+    """Read the values of a slice of steps of one row."""
     try:
         values = np.asarray(file[_SEQ_DATA][row_id - 1, steps], dtype=np.float64)
     except (KeyError, IndexError, ValueError, OSError) as exc:
