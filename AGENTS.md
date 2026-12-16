@@ -81,6 +81,9 @@ finishes.
 
 In final summaries, state which checks you ran and call out any you could not run.
 
+Before submitting changes to TimeSeriesExam or shared code that affects its option order,
+serialization or prompts, follow the [TimeSeriesExam verification instructions](packages/timenet-connectors/src/timenet_connectors/datasets/autonlab/timeseriesexam1/AGENTS.md).
+
 ## Stacked PRs
 This repository uses GitHub Stacked PRs via the `gh stack` CLI extension. Each branch in a stack
 maps to one PR whose base is the branch below it, so a large change ships as a chain of small,
