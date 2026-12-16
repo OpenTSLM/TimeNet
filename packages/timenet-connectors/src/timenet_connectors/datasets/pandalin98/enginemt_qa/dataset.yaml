@@ -9,7 +9,11 @@ description: >-
   10-minute window of 33 unnamed, scaled channels. Reasoning and Decision-Making ask about the
   first 60 steps of each of 10 windows, concatenated into one signal. Perception and Reasoning
   are multiple choice. Understanding and Decision-Making are open-ended answers. The associated
-  paper states that LLMs wrote them and experts checked them.
+  paper states that LLMs wrote them and experts checked them. This build differs from the
+  release: it leaves out 27,961 train pairs that repeat a test pair and 1,769 pairs with an empty
+  answer, it drops the zero padding at the end of a flight, and a closed target is the option text,
+  not its letter. Warning: the train and test lists share rows, and each row always has the same
+  Reasoning answers, so a lookup in the train split answers every Reasoning test question.
 license: MIT
 source_url: https://huggingface.co/datasets/pandalin98/EngineMT-QA
 source_revision: ea2051a15512212976c22c1a075ec549c7d48eef

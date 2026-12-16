@@ -271,6 +271,23 @@ The two files still share rows. Row 40034 is the only row that a single-row line
 The multi-row lines of both files draw on the same 1,900 rows, in other combinations. No list of 10
 rows is in both files.
 
+These shared rows still give away every Reasoning test answer. We measured this on the pinned files,
+after the connector leaves out the repeated pairs:
+
+- Every row of the 3,384 test lists also occurs in a train list.
+- In the train lists, each of the 1,900 rows always comes with the same condition grade and the
+  same failure probability.
+- So a lookup of the first row of a test list in the train split answers all 6,768 Reasoning test
+  questions correctly. The most common answer alone is right for 43.1% of the condition questions
+  and 32.0% of the probability questions.
+- Each test list shares 7 or 8 of its 10 rows, in the same positions, with one train list: 8 rows
+  for 2,821 lists and 7 rows for 563 lists.
+
+The Decision-Making advice follows the condition grade (see
+[The multi-row questions](#the-multi-row-questions)), so the same lookup also predicts its content.
+The connector keeps the authors' split, so that test results stay comparable with the paper. A high
+Reasoning test score therefore does not show that a model reads the signals.
+
 ## Empty answers
 
 1,769 closed answers are empty: the fault cause 1,054 times in train and 422 times in test, the
@@ -359,7 +376,8 @@ options, and a target is the option text, not its letter.
 ## Data limitations
 
 - The released train file holds copies of most test lines. The connector leaves them out, but the
-  multi-row lines of both splits still draw on the same rows. See
+  multi-row lines of both splits still draw on the same rows, and each row always carries the same
+  Reasoning answers. A lookup in the train split answers every Reasoning test question. See
   [Train and test overlap](#train-and-test-overlap).
 - 651 multi-row lists mix two runs of channel 32, which can be two engine units. The connector keeps
   them.
