@@ -13,7 +13,7 @@ from timenet.reader import TimeFReader
 from timenet.registry import LocalRegistry, open_local_version
 from timenet.types import AnswerTask, ClassificationTask, MissingReason, Task
 from timenet.types.text import read_value
-from timenet_connectors.datasets.pandalin98.enginemt_qa import EngineMTQAConnector
+from timenet_connectors.datasets.pandalin98.enginemt_qa import EngineMTQAConnector, connector as connector_module
 from timenet_connectors.datasets.pandalin98.enginemt_qa.connector import (
     _ClosedQuestion,
     _FileCounts,
@@ -90,7 +90,7 @@ def _write_qa(path: Path, lines: list[dict[str, Any]]) -> None:
 
 @pytest.fixture(autouse=True)
 def _fixture_counts(monkeypatch):
-    monkeypatch.setattr(EngineMTQAConnector, "SOURCE_COUNTS", _COUNTS)
+    monkeypatch.setattr(connector_module, "_SOURCE_COUNTS", _COUNTS)
 
 
 @pytest.fixture

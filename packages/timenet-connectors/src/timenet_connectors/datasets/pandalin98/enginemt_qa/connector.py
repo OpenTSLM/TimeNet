@@ -13,7 +13,7 @@ import logging
 from pathlib import Path
 import re
 import string
-from typing import ClassVar, Literal, NamedTuple
+from typing import Literal, NamedTuple
 
 import h5py
 from jaxtyping import Bool, Float64
@@ -282,6 +282,31 @@ class _FileCounts(NamedTuple):
     """The pair count for each stage, including empty answers."""
     unlabelled: Mapping[_ClosedQuestion, int]
     """The count of empty answers for each closed question with missing answers."""
+
+
+# Counted on the pinned files. They match the authors' README: 101,565 train and 42,477 test pairs.
+_SOURCE_COUNTS: Mapping[_SourceFile, _FileCounts] = {
+    _SourceFile.TRAIN: _FileCounts(
+        lines=13_291,
+        pairs={
+            _QuestionStage.UNDERSTANDING: 41_128,
+            _QuestionStage.PERCEPTION: 35_987,
+            _QuestionStage.REASONING: 16_300,
+            _QuestionStage.DECISION_MAKING: 8_150,
+        },
+        unlabelled={_ClosedQuestion.FAULT_CAUSE: 1_054, _ClosedQuestion.HEALTH_STATE: 215},
+    ),
+    _SourceFile.TEST: _FileCounts(
+        lines=5_539,
+        pairs={
+            _QuestionStage.UNDERSTANDING: 17_240,
+            _QuestionStage.PERCEPTION: 15_085,
+            _QuestionStage.REASONING: 6_768,
+            _QuestionStage.DECISION_MAKING: 3_384,
+        },
+        unlabelled={_ClosedQuestion.FAULT_CAUSE: 422, _ClosedQuestion.HEALTH_STATE: 78},
+    ),
+}
 
 
 class _SourceLocation(NamedTuple):
@@ -660,35 +685,11 @@ class EngineMTQAConnector(
 ):
     """Build EngineMT-QA from a fixed version of its Hugging Face files."""
 
-    # Counted on the pinned files. They match the authors' README: 101,565 train and 42,477 test pairs.
-    SOURCE_COUNTS: ClassVar[Mapping[_SourceFile, _FileCounts]] = {
-        _SourceFile.TRAIN: _FileCounts(
-            lines=13_291,
-            pairs={
-                _QuestionStage.UNDERSTANDING: 41_128,
-                _QuestionStage.PERCEPTION: 35_987,
-                _QuestionStage.REASONING: 16_300,
-                _QuestionStage.DECISION_MAKING: 8_150,
-            },
-            unlabelled={_ClosedQuestion.FAULT_CAUSE: 1_054, _ClosedQuestion.HEALTH_STATE: 215},
-        ),
-        _SourceFile.TEST: _FileCounts(
-            lines=5_539,
-            pairs={
-                _QuestionStage.UNDERSTANDING: 17_240,
-                _QuestionStage.PERCEPTION: 15_085,
-                _QuestionStage.REASONING: 6_768,
-                _QuestionStage.DECISION_MAKING: 3_384,
-            },
-            unlabelled={_ClosedQuestion.FAULT_CAUSE: 422, _ClosedQuestion.HEALTH_STATE: 78},
-        ),
-    }
-
     def convert(self, files: Mapping[str, Path]) -> TimeFDataset:
         """Convert the downloaded files into lazy Records and a stream of tasks."""
         signals_path = files[_SourceFile.SIGNALS]
         n_rows = _count_validated_signal_rows(signals_path)
-        summary = _summarize_question_answer_files(files, n_rows, self.SOURCE_COUNTS)
+        summary = _summarize_question_answer_files(files, n_rows, _SOURCE_COUNTS)
         grouped_rows = {row for rows in summary.row_groups for row in rows}
         lengths = _unpadded_row_lengths(signals_path, summary.single_rows | grouped_rows)
         reader = _SignalsReader(signals_path, lengths)
