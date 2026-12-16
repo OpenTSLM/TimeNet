@@ -28,7 +28,8 @@ _STEPS = 600
 _CHANNELS = 33
 _N_ROWS = 37_669
 """The largest row id that a fixture line names, so the fixture file has just enough rows."""
-_SINGLE_ROWS = [20, 278, 8435, 37669]
+_SINGLE_ROWS = [278, 8435, 20, 37669]
+"""The single rows in the order that the fixture lines first name them: train lines 0 to 2, then test line 2."""
 _MULTI_TRAIN = (279, 287, 295, 305, 310, 319, 327, 335, 340, 346)
 _MULTI_TEST = (279, 287, 295, 304, 309, 319, 326, 334, 339, 346)
 _NAMED_ROWS = sorted({*_SINGLE_ROWS, *_MULTI_TRAIN, *_MULTI_TEST})
@@ -173,7 +174,7 @@ def _joined(rows: tuple[int, ...], channel: int) -> list[float | None]:
 
 
 def test_converts_the_fixture(dataset):
-    # One Record per single row, then one per 10-row list. Row 20 is named in both files.
+    # One Record per single row, then one per 10-row list, in first-seen order. Row 20 is named in both files.
     assert [_rows(record) for record in dataset.records] == [(row,) for row in _SINGLE_ROWS] + [
         _MULTI_TRAIN,
         _MULTI_TEST,

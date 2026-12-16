@@ -13,7 +13,7 @@ import logging
 from pathlib import Path
 import re
 import string
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, TypeAlias
 
 import h5py
 from jaxtyping import Bool, Float64
@@ -41,6 +41,9 @@ from timenet_connectors.sources.readers import DataRow, JsonlDataReader
 
 
 _LOGGER = logging.getLogger(__name__)
+
+_RowGroupIds: TypeAlias = tuple[int, ...]
+"""The row ids that one question names, in published order: one for a single-row question, ten for a multi-row one."""
 
 _N_STEPS = 600
 _N_CHANNELS = 33
@@ -249,7 +252,7 @@ class _ClosedQuestion(Enum):
     def from_question_text(cls, stage: _QuestionStage, text: str) -> "_ClosedQuestion":
         """Identify a closed question from its stage, stem and options."""
         stem, _, text_after_stem = text.partition("?")
-        question = _BY_STEM.get(stem)
+        question = _QUESTION_BY_STEM.get(stem)
         if question is None or question.stage is not stage:
             raise TimeFValidationError(f"unknown stage {stage} closed question {text[:80]!r}")
         if not _is_option_list(text_after_stem, question.label_set):
@@ -271,7 +274,7 @@ class _ClosedQuestion(Enum):
         return names
 
 
-_BY_STEM = {question.stem: question for question in _ClosedQuestion}
+_QUESTION_BY_STEM = {question.stem: question for question in _ClosedQuestion}
 
 
 class _FileCounts(NamedTuple):
@@ -331,7 +334,7 @@ class _SourceLocation(NamedTuple):
 class _PairKey(NamedTuple):
     """The row ids, question and answer of a pair, equal for a train pair that repeats a test pair."""
 
-    row_ids: tuple[int, ...]
+    row_ids: _RowGroupIds
     question: str
     answer: str
 
@@ -341,7 +344,7 @@ class _QuestionAnswerPair:
     """A published question, its answer and its row ids."""
 
     location: _SourceLocation
-    rows: tuple[int, ...]
+    rows: _RowGroupIds
     """The row ids in published order, with one or ten ids per question."""
     stage: _QuestionStage
     question: str
@@ -408,7 +411,7 @@ class _QuestionFileLine(DataRow):
     conversations: list[_QuestionTurn | _AnswerTurn]
 
 
-def _parse_row_ids(line: _QuestionFileLine, n_rows: int) -> tuple[int, ...]:
+def _parse_row_ids(line: _QuestionFileLine, n_rows: int) -> _RowGroupIds:
     """Read the one or ten row ids of a line, in published order, and check that its file names repeat them."""
     is_list = isinstance(line.id, list)
     ids = line.id if is_list else [line.id]
@@ -428,7 +431,7 @@ def _parse_row_ids(line: _QuestionFileLine, n_rows: int) -> tuple[int, ...]:
 
 
 def _parse_question_answer_pair(
-    location: _SourceLocation, row_ids: tuple[int, ...], question: object, answer: object
+    location: _SourceLocation, row_ids: _RowGroupIds, question: object, answer: object
 ) -> _QuestionAnswerPair:
     """Validate a question and answer against their stage and row count."""
     if not isinstance(question, _QuestionTurn) or not isinstance(answer, _AnswerTurn):
@@ -557,7 +560,7 @@ class _SignalsReader:
         """Read one channel of a row without trailing zero padding."""
         return pa.array(self._cached_row_values(row_id)[:, channel], type=pa.float64())
 
-    def read_joined_channel(self, rows: tuple[int, ...], channel: int) -> pa.Array:
+    def read_joined_channel(self, rows: _RowGroupIds, channel: int) -> pa.Array:
         """Read one channel of the joined rows: 600 values with nulls at padded steps."""
         values, missing = self._cached_joined_values(rows)
         return pa.array(values[:, channel], mask=missing, type=pa.float64())
@@ -569,7 +572,7 @@ class _SignalsReader:
         _count_real_steps(values, f"{self._path}: row id {row_id}")
         return values[: self._lengths[row_id]]
 
-    def _read_joined(self, rows: tuple[int, ...]) -> tuple[Float64[np.ndarray, "600 33"], Bool[np.ndarray, " 600"]]:
+    def _read_joined(self, rows: _RowGroupIds) -> tuple[Float64[np.ndarray, "600 33"], Bool[np.ndarray, " 600"]]:
         blocks = []
         with _open_signals(self._path) as file:
             for row in rows:
@@ -609,7 +612,7 @@ def _build_row_record(row_id: int, length: int, reader: _SignalsReader) -> Recor
     return Record(sources=[source], metadata=metadata)
 
 
-def _build_joined_record(rows: tuple[int, ...], lengths: Mapping[int, int], reader: _SignalsReader) -> Record:
+def _build_joined_record(rows: _RowGroupIds, lengths: Mapping[int, int], reader: _SignalsReader) -> Record:
     """Build a Record by joining the first 60 steps of each of 10 rows."""
     null_count = sum(max(0, _STEPS_PER_ROW - lengths[row]) for row in rows)
     source = _build_engine_source(
@@ -623,9 +626,9 @@ def _build_joined_record(rows: tuple[int, ...], lengths: Mapping[int, int], read
 class _QuestionAnswerSummary:
     """The rows that the labelled pairs name, and the pairs that get no task."""
 
-    single_rows: set[int] = field(default_factory=set)
-    """The row ids referenced by labelled single-row pairs."""
-    row_groups: dict[tuple[int, ...], None] = field(default_factory=dict)
+    single_rows: dict[int, None] = field(default_factory=dict)
+    """The row ids referenced by labelled single-row pairs, in first-seen order."""
+    row_groups: dict[_RowGroupIds, None] = field(default_factory=dict)
     """The row groups referenced by labelled multi-row pairs, in first-seen order."""
     unlabelled: list[_SourceLocation] = field(default_factory=list)
     """The locations of closed questions with empty answers."""
@@ -660,7 +663,7 @@ def _summarize_question_answer_files(
                 if pair.stage.is_multi_row:
                     summary.row_groups[pair.rows] = None
                 else:
-                    summary.single_rows.update(pair.rows)
+                    summary.single_rows.update(dict.fromkeys(pair.rows))
         found = _FileCounts(n_lines, dict(pairs_by_stage), dict(unlabelled_by_question))
         if found != counts[source_file]:
             raise TimeFValidationError(f"{files[source_file]}: expected {counts[source_file]}, found {found}")
@@ -691,12 +694,12 @@ class EngineMTQAConnector(
         n_rows = _count_validated_signal_rows(signals_path)
         summary = _summarize_question_answer_files(files, n_rows, _SOURCE_COUNTS)
         grouped_rows = {row for rows in summary.row_groups for row in rows}
-        lengths = _unpadded_row_lengths(signals_path, summary.single_rows | grouped_rows)
+        lengths = _unpadded_row_lengths(signals_path, summary.single_rows.keys() | grouped_rows)
         reader = _SignalsReader(signals_path, lengths)
-        records: dict[tuple[int, ...], Record] = {
-            (row,): _build_row_record(row, lengths[row], reader) for row in sorted(summary.single_rows)
+        records_by_row_ids: dict[_RowGroupIds, Record] = {
+            (row,): _build_row_record(row, lengths[row], reader) for row in summary.single_rows
         }
-        records |= {rows: _build_joined_record(rows, lengths, reader) for rows in summary.row_groups}
+        records_by_row_ids |= {rows: _build_joined_record(rows, lengths, reader) for rows in summary.row_groups}
 
         annotations = [
             _locations_annotation(
@@ -711,7 +714,7 @@ class EngineMTQAConnector(
             ),
         ]
         dataset = TimeFDataset(metadata=self.metadata(), annotations=annotations)
-        for record in records.values():
+        for record in records_by_row_ids.values():
             dataset.add_record(record)
 
         left_out = set(summary.test_pairs_in_train)
@@ -721,7 +724,7 @@ class EngineMTQAConnector(
                 for line_pairs in _iter_line_pairs(files[source_file], source_file, n_rows):
                     for pair in line_pairs:
                         if pair.unanswered_closed_question is None and pair.location not in left_out:
-                            yield pair.build_task(records[pair.rows])
+                            yield pair.build_task(records_by_row_ids[pair.rows])
 
         dataset.set_task_stream((AnswerTask, ClassificationTask), iter_tasks)
         return dataset
