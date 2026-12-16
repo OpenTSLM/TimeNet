@@ -62,10 +62,9 @@ _ROW_ID_PATTERN = re.compile(r"[1-9][0-9]*")
 _OPTION_PATTERN = re.compile(r"([a-z]):\s+([^\n]+)\n")
 
 # The row Record of a single-row question.
-_SAMPLE_RATE_HZ = 1
-"""The sample rate in hertz for each 600-point, 10-minute row."""
 _ROW_SPEC = TimeSeriesSpec(spec_type="enginemt_qa_channel", name="Engine signal", unit_value=None, dtype="float64")
-_ROW_AXIS = RegularAxis.from_rate_hz(_SAMPLE_RATE_HZ)
+_ROW_AXIS = RegularAxis.from_rate_hz(1)
+"""Each row holds 600 points over 10 minutes, one point per second."""
 
 # The joined Record of a multi-row question.
 _ROWS_PER_MULTI_ROW_QUESTION = 10
