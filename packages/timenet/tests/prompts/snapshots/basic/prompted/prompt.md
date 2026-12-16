@@ -24,7 +24,12 @@ age_band: 38-52
 placement: dominant wrist
 instructions: Use only the acceleration.
 What is the subject doing?
-Options: light, moderate-vigorous, sedentary, sleep. Answer with one label.
+Options:
+- light
+- moderate-vigorous
+- sedentary
+- sleep
+Answer with one label.
 ```
 
 ## Target

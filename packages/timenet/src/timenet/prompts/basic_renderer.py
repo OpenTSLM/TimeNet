@@ -7,7 +7,6 @@ from typing import Literal
 from pydantic import StrictBool
 from typing_extensions import override
 
-from timenet.errors import TimeFValidationError
 from timenet.prompts.formatting import (
     as_separate_lines,
     render_annotation_line,
@@ -19,7 +18,6 @@ from timenet.prompts.render import PromptBuilder, PromptRenderer, RenderContext
 from timenet.prompts.views import (
     AnnotationView,
     ClassificationInputView,
-    LabelSetView,
     RecordView,
     TaskInputView,
     TaskTargetView,
@@ -40,8 +38,8 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
     """List the options of a label set in an order that the seed and the task's ID fix. A task's own prompt keeps
     its text."""
     show_options: StrictBool = True
-    """Write the line with the options and the number of labels to answer with after the question. Turn it off for
-    a dataset whose prompts list the options and say how to answer."""
+    """Write the options, one per line, and the number of labels to answer with after the question. Turn it off
+    for a dataset whose prompts list the options and say how to answer."""
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(shuffle_options={self.shuffle_options}, show_options={self.show_options})"
@@ -86,7 +84,7 @@ def source_annotations(record: RecordView) -> list[AnnotationView]:
 
 
 def question_prompt(task: TaskInputView, *, show_options: bool = True) -> PromptBuilder:
-    """Ask the task's own prompt as it is, then list the options of a classification task on their own line.
+    """Ask the task's own prompt as it is, then list the options of a classification task, one per line.
 
     Returns:
         The question. A classification task without a prompt asks which label matches, and an answer task without
@@ -94,27 +92,13 @@ def question_prompt(task: TaskInputView, *, show_options: bool = True) -> Prompt
     """
     if not isinstance(task, ClassificationInputView):
         return PromptBuilder() if task.prompt is None else PromptBuilder().add_text(task.prompt)
+    question = task.prompt or "Which label matches the input?"
     if not show_options:
-        return PromptBuilder().add_text(task.prompt or "Which label matches the input?")
+        return PromptBuilder().add_text(question)
+    validate_label_set(task.label_set)
+    options = [f"- {label.name}" for label in task.label_set.labels]
     if task.label_set.multi_label:
         answer_instructions = "Answer with every label that applies, one per line."
     else:
         answer_instructions = "Answer with one label."
-    options = f"Options: {render_options_line(task.label_set)}. {answer_instructions}"
-    if task.prompt is None:
-        return PromptBuilder().add_text(f"Which label matches the input? {options}")
-    return PromptBuilder().add_text(task.prompt, options)
-
-
-def render_options_line(label_set: LabelSetView) -> str:
-    """Return the label names on one line, separated by commas.
-
-    Raises:
-        TimeFValidationError: If a name holds a comma.
-    """
-    validate_label_set(label_set)
-    names = [label.name for label in label_set.labels]
-    for name in names:
-        if "," in name:
-            raise TimeFValidationError(f"label {name!r} holds a comma, so one line would list it as several options")
-    return ", ".join(names)
+    return PromptBuilder().add_text(question, "Options:", *options, answer_instructions)

@@ -25,7 +25,13 @@ events:
 2. turn
 placement: left wrist
 range: 8 g
-Which label matches the input? Options: light, moderate-vigorous, sedentary, sleep. Answer with one label.
+Which label matches the input?
+Options:
+- light
+- moderate-vigorous
+- sedentary
+- sleep
+Answer with one label.
 ```
 
 ## Target

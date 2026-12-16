@@ -32,7 +32,13 @@ def test_without_a_prompt_asks_the_label_question(capture: Capture):
         "age_band: 38-52\n"
         "placement: dominant wrist\n"
         "instructions: Use only the acceleration.\n"
-        "Which label matches the input? Options: light, moderate-vigorous, sedentary, sleep. Answer with one label."
+        "Which label matches the input?\n"
+        "Options:\n"
+        "- light\n"
+        "- moderate-vigorous\n"
+        "- sedentary\n"
+        "- sleep\n"
+        "Answer with one label."
     )
 
 
@@ -69,7 +75,7 @@ def test_shuffle_options_keeps_the_tasks_own_prompt(capture: Capture):
     }
 
     assert len(texts) > 1
-    assert all(f"\n{_QUESTION}\nOptions: " in text for text in texts)
+    assert all(f"\n{_QUESTION}\nOptions:\n" in text for text in texts)
 
 
 def test_repr_shows_the_settings():
@@ -122,11 +128,10 @@ def test_list_item_with_a_line_break_fails(capture: Capture):
         render(capture.replace(input_annotations=[steps]), BasicPromptRenderer())
 
 
-def test_label_with_a_comma_fails_in_the_options_line(capture: Capture):
-    task = capture.replace(targets="a, b", label_set=capture.label_set(labels={"a, b": None}))
+def test_a_label_with_a_comma_is_one_option(capture: Capture):
+    task = capture.replace(targets="a, b", label_set=capture.label_set(labels={"a, b": None, "c": None}))
 
-    with pytest.raises(TimeFValidationError, match="several options"):
-        render(task, BasicPromptRenderer())
+    assert "Options:\n- a, b\n- c\n" in _text(render(task, BasicPromptRenderer()).input)
 
 
 def test_target_label_with_a_line_break_fails(capture: Capture):

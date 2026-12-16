@@ -92,7 +92,7 @@ TimeNet has default renderers for classification and answer tasks. Your code cho
 
 | Renderer | Question |
 | --- | --- |
-| `BasicPromptRenderer` | The task's own prompt as it is. A classification task then gets its options and the number of labels to answer with on one line. The latter can be disabled with `show_options=False`. |
+| `BasicPromptRenderer` | The task's own prompt as it is. A classification task then gets its options, one per line, and the number of labels to answer with. The latter can be disabled with `show_options=False`. |
 | `VerbosePromptRenderer` | A prompt renderer that passes all available information to the rendered prompt. Useful for checking for information leakage in connector tests. `options=OptionSettings(...)` sets how it displays the classification options. A setting of `RANDOM` lets the seed vary it across tasks. |
 
 The renderers reply with the rationale and an empty line, if the task has a rationale, then one

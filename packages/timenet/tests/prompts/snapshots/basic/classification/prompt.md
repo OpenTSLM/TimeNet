@@ -23,7 +23,13 @@ axis_note: x points along the forearm
 age_band: 38-52
 placement: dominant wrist
 instructions: Use only the acceleration.
-Which label matches the input? Options: light, moderate-vigorous, sedentary, sleep. Answer with one label.
+Which label matches the input?
+Options:
+- light
+- moderate-vigorous
+- sedentary
+- sleep
+Answer with one label.
 ```
 
 ## Target
