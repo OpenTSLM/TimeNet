@@ -14,7 +14,12 @@ from timenet.registry import LocalRegistry, open_local_version
 from timenet.types import AnswerTask, ClassificationTask, MissingReason, Task
 from timenet.types.text import read_value
 from timenet_connectors.datasets.pandalin98.enginemt_qa import EngineMTQAConnector
-from timenet_connectors.datasets.pandalin98.enginemt_qa.connector import _ClosedQuestion, _FileCounts, _Part, _Stage
+from timenet_connectors.datasets.pandalin98.enginemt_qa.connector import (
+    _ClosedQuestion,
+    _FileCounts,
+    _SourceFile,
+    _Stage,
+)
 
 
 _FIXTURES = Path(__file__).parent / "fixtures"
@@ -33,12 +38,12 @@ fewer than the 60 that a multi-row question takes."""
 
 # See tests/README.md for where each fixture line comes from.
 _COUNTS = {
-    _Part.TRAIN: _FileCounts(
+    _SourceFile.TRAIN: _FileCounts(
         lines=4,
         pairs={_Stage.UNDERSTANDING: 24, _Stage.PERCEPTION: 21, _Stage.REASONING: 2, _Stage.DECISION_MAKING: 1},
         unlabelled={_ClosedQuestion.HEALTH_STATE: 1},
     ),
-    _Part.TEST: _FileCounts(
+    _SourceFile.TEST: _FileCounts(
         lines=3,
         pairs={_Stage.UNDERSTANDING: 16, _Stage.PERCEPTION: 14, _Stage.REASONING: 2, _Stage.DECISION_MAKING: 1},
         unlabelled={_ClosedQuestion.FAULT_CAUSE: 1},

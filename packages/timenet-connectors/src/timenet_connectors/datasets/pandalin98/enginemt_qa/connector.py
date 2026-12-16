@@ -86,8 +86,8 @@ _JOINED_AXIS = OrdinalAxis()
 
 
 @unique
-class _Key(StrEnum):
-    """Keys for annotations and metadata."""
+class _MetadataKey(StrEnum):
+    """Keys of the Record metadata and the task metadata."""
 
     ROW_ID = "row_id"
     ROW_IDS = "row_ids"
@@ -98,12 +98,18 @@ class _Key(StrEnum):
     QA_OFFSET = "qa_offset"
     STAGE = "stage"
     CLOSED_QUESTION = "closed_question"
+
+
+@unique
+class _AnnotationKey(StrEnum):
+    """Keys of the dataset annotations that list the pairs without a task."""
+
     UNLABELLED_PAIRS = "unlabelled_pairs"
     TEST_PAIRS_IN_TRAIN = "test_pairs_in_train"
 
 
 @unique
-class _Part(StrEnum):
+class _SourceFile(StrEnum):
     """The signal file and the training and test question files."""
 
     SIGNALS = "signals"
@@ -111,9 +117,9 @@ class _Part(StrEnum):
     TEST = "test"
 
     @property
-    def source_file(self) -> str:
+    def file_name(self) -> str:
         """The file name in the Hugging Face repository."""
-        return "time_series_data.h5" if self is _Part.SIGNALS else f"{self.value}_qa.jsonl"
+        return "time_series_data.h5" if self is _SourceFile.SIGNALS else f"{self.value}_qa.jsonl"
 
     @property
     def task_split(self) -> Split:
@@ -121,8 +127,8 @@ class _Part(StrEnum):
         return _SPLITS[self]
 
 
-_SPLITS = {_Part.TRAIN: Split.TRAIN, _Part.TEST: Split.TEST}
-_QA_PARTS = tuple(_SPLITS)
+_SPLITS = {_SourceFile.TRAIN: Split.TRAIN, _SourceFile.TEST: Split.TEST}
+_QA_SOURCE_FILES = tuple(_SPLITS)
 
 
 @unique
@@ -311,7 +317,7 @@ class _FileCounts(NamedTuple):
 class _Place(NamedTuple):
     """The location of a published question and answer pair."""
 
-    part: _Part
+    source_file: _SourceFile
     line: int
     """The zero-based line number in the file."""
     offset: int
@@ -320,7 +326,11 @@ class _Place(NamedTuple):
     @property
     def metadata(self) -> dict[str, JsonValue]:
         """The source file, line number and pair index, under the names that the authors' evaluation uses."""
-        return {_Key.SOURCE_FILE: self.part.source_file, _Key.SOURCE_LINE: self.line, _Key.QA_OFFSET: self.offset}
+        return {
+            _MetadataKey.SOURCE_FILE: self.source_file.file_name,
+            _MetadataKey.SOURCE_LINE: self.line,
+            _MetadataKey.QA_OFFSET: self.offset,
+        }
 
 
 @dataclass(frozen=True)
@@ -370,8 +380,8 @@ class _Pair:
         Returns:
             An answer task for an open question or a classification task for a closed question.
         """
-        metadata = self.place.metadata | {_Key.STAGE: self.stage.value}
-        split = self.place.part.task_split
+        metadata = self.place.metadata | {_MetadataKey.STAGE: self.stage.value}
+        split = self.place.source_file.task_split
         if self.closed is None:
             return AnswerTask(
                 inputs=(record,), prompt=self.prompt, targets=(self.answer,), split=split, metadata=metadata
@@ -382,7 +392,7 @@ class _Pair:
             targets=self.targets,
             label_set=self.closed.label_set,
             split=split,
-            metadata=metadata | {_Key.CLOSED_QUESTION: self.closed.value},
+            metadata=metadata | {_MetadataKey.CLOSED_QUESTION: self.closed.value},
         )
 
 
@@ -470,7 +480,7 @@ class _QAFile:
     """A question file and the number of signal rows it can reference."""
 
     path: Path
-    part: _Part
+    source_file: _SourceFile
     n_rows: int
 
     def lines(self) -> Iterator[tuple[int, list[_Pair]]]:
@@ -486,7 +496,7 @@ class _QAFile:
             try:
                 yield number, self._line_pairs(number, line)
             except ValueError as exc:
-                raise TimeFValidationError(f"{self.part.source_file} line {number + 1}: {exc}") from exc
+                raise TimeFValidationError(f"{self.source_file.file_name} line {number + 1}: {exc}") from exc
 
     def _line_pairs(self, number: int, line: _Line) -> list[_Pair]:
         """Parse a line into question and answer pairs.
@@ -504,7 +514,9 @@ class _QAFile:
         pairs = []
         for offset in range(len(turns) // 2):
             try:
-                pairs.append(_parse_pair(_Place(self.part, number, offset), rows, *turns[2 * offset : 2 * offset + 2]))
+                pairs.append(
+                    _parse_pair(_Place(self.source_file, number, offset), rows, *turns[2 * offset : 2 * offset + 2])
+                )
             except ValueError as exc:
                 raise ValueError(f"pair {offset}: {exc}") from exc
         return pairs
@@ -714,7 +726,7 @@ def _row_record(row_id: int, length: int, reader: _RowReader) -> Record:
         )
         for channel, name in enumerate(_CHANNELS)
     )
-    metadata: dict[str, JsonValue] = {_Key.ROW_ID: row_id, _Key.PADDED_STEPS: _N_STEPS - length}
+    metadata: dict[str, JsonValue] = {_MetadataKey.ROW_ID: row_id, _MetadataKey.PADDED_STEPS: _N_STEPS - length}
     return Record(sources=[Source(_SOURCE_NAME, signals=signals)], metadata=metadata)
 
 
@@ -736,7 +748,7 @@ def _joined_record(rows: tuple[int, ...], lengths: Mapping[int, int], reader: _J
         )
         for channel, name in enumerate(_CHANNELS)
     )
-    metadata: dict[str, JsonValue] = {_Key.ROW_IDS: list(rows), _Key.STEPS_PER_ROW: _STEPS_PER_ROW}
+    metadata: dict[str, JsonValue] = {_MetadataKey.ROW_IDS: list(rows), _MetadataKey.STEPS_PER_ROW: _STEPS_PER_ROW}
     return Record(sources=[Source(_SOURCE_NAME, signals=signals)], metadata=metadata)
 
 
@@ -754,7 +766,7 @@ class _Scan:
     """The locations of labelled training pairs that repeat test pairs."""
 
 
-def _scan(qa_files: Sequence[_QAFile], counts: Mapping[_Part, _FileCounts]) -> _Scan:
+def _scan(qa_files: Sequence[_QAFile], counts: Mapping[_SourceFile, _FileCounts]) -> _Scan:
     """Validate question file counts and collect rows, missing labels and duplicates.
 
     Returns:
@@ -764,7 +776,7 @@ def _scan(qa_files: Sequence[_QAFile], counts: Mapping[_Part, _FileCounts]) -> _
         TimeFValidationError: If a file's counts differ from the expected counts.
     """
     scan = _Scan()
-    labelled: dict[_Part, list[tuple[bytes, _Place]]] = {}
+    labelled: dict[_SourceFile, list[tuple[bytes, _Place]]] = {}
     for qa in qa_files:
         digests: list[tuple[bytes, _Place]] = []
         pairs: Counter[_Stage] = Counter()
@@ -785,11 +797,11 @@ def _scan(qa_files: Sequence[_QAFile], counts: Mapping[_Part, _FileCounts]) -> _
                 else:
                     scan.single_rows.update(pair.rows)
         found = _FileCounts(n_lines, dict(pairs), dict(unlabelled))
-        if found != counts[qa.part]:
-            raise TimeFValidationError(f"{qa.path}: expected {counts[qa.part]}, found {found}")
-        labelled[qa.part] = digests
-    test_digests = {digest for digest, _ in labelled[_Part.TEST]}
-    scan.test_pairs_in_train = [place for digest, place in labelled[_Part.TRAIN] if digest in test_digests]
+        if found != counts[qa.source_file]:
+            raise TimeFValidationError(f"{qa.path}: expected {counts[qa.source_file]}, found {found}")
+        labelled[qa.source_file] = digests
+    test_digests = {digest for digest, _ in labelled[_SourceFile.TEST]}
+    scan.test_pairs_in_train = [place for digest, place in labelled[_SourceFile.TRAIN] if digest in test_digests]
     if scan.unlabelled:
         _LOGGER.warning("%d closed pairs have an empty answer and get no task", len(scan.unlabelled))
     if scan.test_pairs_in_train:
@@ -797,7 +809,7 @@ def _scan(qa_files: Sequence[_QAFile], counts: Mapping[_Part, _FileCounts]) -> _
     return scan
 
 
-def _places_annotation(key: _Key, places: Sequence[_Place], description: str) -> Annotation:
+def _places_annotation(key: _AnnotationKey, places: Sequence[_Place], description: str) -> Annotation:
     pairs: list[JsonValue] = [place.metadata for place in places]
     return Annotation(key, value=len(places), description=description, metadata={"pairs": pairs})
 
@@ -806,13 +818,13 @@ class EngineMTQAConnector(
     BaseHuggingFaceConnector,
     hf_repo="pandalin98/EngineMT-QA",
     source_revision="ea2051a15512212976c22c1a075ec549c7d48eef",
-    source_files={part.value: part.source_file for part in _Part},
+    source_files={source_file.value: source_file.file_name for source_file in _SourceFile},
 ):
     """Build EngineMT-QA from a fixed version of its Hugging Face files."""
 
     # Counted on the pinned files. They match the authors' README: 101,565 train and 42,477 test pairs.
-    SOURCE_COUNTS: ClassVar[Mapping[_Part, _FileCounts]] = {
-        _Part.TRAIN: _FileCounts(
+    SOURCE_COUNTS: ClassVar[Mapping[_SourceFile, _FileCounts]] = {
+        _SourceFile.TRAIN: _FileCounts(
             lines=13_291,
             pairs={
                 _Stage.UNDERSTANDING: 41_128,
@@ -822,7 +834,7 @@ class EngineMTQAConnector(
             },
             unlabelled={_ClosedQuestion.FAULT_CAUSE: 1_054, _ClosedQuestion.HEALTH_STATE: 215},
         ),
-        _Part.TEST: _FileCounts(
+        _SourceFile.TEST: _FileCounts(
             lines=5_539,
             pairs={
                 _Stage.UNDERSTANDING: 17_240,
@@ -840,7 +852,7 @@ class EngineMTQAConnector(
         Keep the files available until the dataset is written because signal values load on demand.
 
         Args:
-            files: The downloaded path for each file part.
+            files: The downloaded path of each source file.
 
         Returns:
             A dataset with the Records, the tasks, and annotations for the pairs without a task.
@@ -848,9 +860,9 @@ class EngineMTQAConnector(
         Raises:
             TimeFValidationError: If file contents or counts differ from the expected release.
         """  # ruff: ignore[docstring-extraneous-exception] - raised by _check_layout and _scan
-        signals_path = files[_Part.SIGNALS]
+        signals_path = files[_SourceFile.SIGNALS]
         n_rows = _check_layout(signals_path)
-        qa_files = [_QAFile(files[part], part, n_rows) for part in _QA_PARTS]
+        qa_files = [_QAFile(files[source_file], source_file, n_rows) for source_file in _QA_SOURCE_FILES]
         scan = _scan(qa_files, self.SOURCE_COUNTS)
         grouped_rows = {row for rows in scan.row_groups for row in rows}
         lengths = _row_lengths(signals_path, scan.single_rows | grouped_rows)
@@ -862,12 +874,12 @@ class EngineMTQAConnector(
 
         annotations = [
             _places_annotation(
-                _Key.UNLABELLED_PAIRS,
+                _AnnotationKey.UNLABELLED_PAIRS,
                 scan.unlabelled,
                 "How many closed pairs have an empty published answer. They are missing labels and have no task.",
             ),
             _places_annotation(
-                _Key.TEST_PAIRS_IN_TRAIN,
+                _AnnotationKey.TEST_PAIRS_IN_TRAIN,
                 scan.test_pairs_in_train,
                 "How many train pairs repeat a test pair with the same rows, question and answer. They have no task.",
             ),
