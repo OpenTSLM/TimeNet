@@ -17,6 +17,7 @@ import re
 import string
 from typing import Any, ClassVar, Literal, NamedTuple
 
+from jaxtyping import Bool, Float64
 import numpy as np
 import pyarrow as pa
 from pydantic import BaseModel, ConfigDict, Field
@@ -591,16 +592,8 @@ def _check_layout(path: Path) -> int:
     return n_rows
 
 
-def _read(file: Any, path: Path, row_id: int, steps: slice) -> np.ndarray:
-    """Read finite signal values for selected steps of one row.
-
-    Returns:
-        The values with shape ``(steps, 33)``.
-
-    Raises:
-        TimeFFormatError: If the row is missing or its values cannot be read.
-        TimeFValidationError: If a value is NaN or infinite.
-    """
+def _read(file: Any, path: Path, row_id: int, steps: slice) -> Float64[np.ndarray, "steps 33"]:
+    """Read the values of some steps of one row, and check that they are finite."""
     try:
         values = np.asarray(file[_SEQ_DATA][row_id - 1, steps], dtype=np.float64)
     except (KeyError, IndexError, ValueError, OSError) as exc:
@@ -610,7 +603,7 @@ def _read(file: Any, path: Path, row_id: int, steps: slice) -> np.ndarray:
     return values
 
 
-def _real_steps(values: np.ndarray, where: str) -> int:
+def _real_steps(values: Float64[np.ndarray, "steps 33"], where: str) -> int:
     """Count row steps before trailing zero padding.
 
     Returns:
@@ -653,7 +646,7 @@ class _RowReader:
         self._lengths = lengths
         self._row = lru_cache(maxsize=1)(self._read)
 
-    def _read(self, row_id: int) -> np.ndarray:
+    def _read(self, row_id: int) -> Float64[np.ndarray, "steps 33"]:
         with _open_signals(self._path) as file:
             values = _read(file, self._path, row_id, slice(None))
         # Conversion reads only the last step of an unpadded row, so a zero step inside it fails here.
@@ -677,7 +670,7 @@ class _JoinedReader:
         self._lengths = lengths
         self._joined = lru_cache(maxsize=1)(self._read)
 
-    def _read(self, rows: tuple[int, ...]) -> tuple[np.ndarray, np.ndarray]:
+    def _read(self, rows: tuple[int, ...]) -> tuple[Float64[np.ndarray, "600 33"], Bool[np.ndarray, " 600"]]:
         blocks = []
         with _open_signals(self._path) as file:
             for row in rows:
@@ -700,7 +693,7 @@ class _JoinedReader:
         return pa.array(values[:, channel], mask=missing, type=pa.float64())
 
 
-def _block_missing(length: int) -> np.ndarray:
+def _block_missing(length: int) -> Bool[np.ndarray, " 60"]:
     """Mark padding within the first 60 steps of a row.
 
     Returns:
