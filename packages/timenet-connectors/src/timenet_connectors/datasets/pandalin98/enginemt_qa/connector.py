@@ -501,14 +501,7 @@ class _QAFile:
                 raise TimeFValidationError(f"{self.source_file.file_name} line {number + 1}: {exc}") from exc
 
     def _line_pairs(self, number: int, line: _Line) -> list[_Pair]:
-        """Parse a line into question and answer pairs.
-
-        Returns:
-            The pairs in published order.
-
-        Raises:
-            ValueError: If the line contains invalid rows, questions or answers.
-        """
+        """Parse a line into question and answer pairs, in published order."""
         rows = _row_ids(line, self.n_rows)
         turns = line.conversations
         if not turns or len(turns) % 2:
@@ -530,14 +523,7 @@ class _QAFile:
 
 
 def _open_signals(path: Path) -> h5py.File:
-    """Open the signals file as a context manager for reading.
-
-    Returns:
-        The open ``h5py.File`` object.
-
-    Raises:
-        TimeFFormatError: If the file cannot be opened as HDF5.
-    """
+    """Open the signals file as a context manager for reading."""
     try:
         return h5py.File(path, "r")
     except OSError as exc:
@@ -545,15 +531,7 @@ def _open_signals(path: Path) -> h5py.File:
 
 
 def _check_layout(path: Path) -> int:
-    """Validate the signals file's datasets, shapes, data types and row ids.
-
-    Returns:
-        The number of signal rows.
-
-    Raises:
-        TimeFValidationError: If the layout, shapes, data types or ids differ from the expected format.
-        TimeFFormatError: If the file cannot be opened or read as HDF5.
-    """
+    """Validate the signals file's datasets, shapes, data types and row ids and return the number of signal rows."""
     with _open_signals(path) as file:
         if set(file) != {_SEQ_DATA, _DATA_ID}:
             raise TimeFValidationError(f"{path}: expected {_SEQ_DATA} and {_DATA_ID}, got {sorted(file)}")
@@ -587,14 +565,7 @@ def _read(file: h5py.File, path: Path, row_id: int, steps: slice) -> Float64[np.
 
 
 def _real_steps(values: Float64[np.ndarray, "steps 33"], where: str) -> int:
-    """Count row steps before trailing zero padding.
-
-    Returns:
-        The number of steps before trailing steps with zeros in all 33 channels.
-
-    Raises:
-        TimeFValidationError: If the row is all zeros or an all-zero step precedes a nonzero step.
-    """
+    """Count row steps before trailing zero padding."""
     real = ~(values == 0).all(axis=1)
     if not real.any():
         raise TimeFValidationError(f"{where} holds only zeros")
@@ -637,11 +608,7 @@ class _RowReader:
         return values[: self._lengths[row_id]]
 
     def __call__(self, row_id: int, channel: int) -> pa.Array:
-        """Read one channel without trailing zero padding.
-
-        Returns:
-            The channel values as a float64 array.
-        """
+        """Read one channel without trailing zero padding."""
         return pa.array(self._row(row_id)[:, channel], type=pa.float64())
 
 
@@ -667,30 +634,18 @@ class _JoinedReader:
         return np.concatenate(blocks), missing
 
     def __call__(self, rows: tuple[int, ...], channel: int) -> pa.Array:
-        """Read one channel from the joined rows.
-
-        Returns:
-            A float64 array of 600 values with nulls at padded steps.
-        """
+        """Read one channel from the joined rows and return a float64 array of 600 values with nulls at padded steps."""
         values, missing = self._joined(rows)
         return pa.array(values[:, channel], mask=missing, type=pa.float64())
 
 
 def _block_missing(length: int) -> Bool[np.ndarray, " 60"]:
-    """Mark padding within the first 60 steps of a row.
-
-    Returns:
-        One flag per step, with ``True`` for padding.
-    """
+    """Mark padding within the first 60 steps of a row."""
     return np.arange(_STEPS_PER_ROW) >= length
 
 
 def _row_record(row_id: int, length: int, reader: _RowReader) -> Record:
-    """Build the Record of one row: 33 lazy signals at 1 Hz.
-
-    Returns:
-        The Record, with its row id and the number of padded steps left out as metadata.
-    """
+    """Build the Record of one row: 33 lazy signals at 1 Hz."""
     signals = tuple(
         Signal.from_loader(
             name=name,
@@ -707,11 +662,7 @@ def _row_record(row_id: int, length: int, reader: _RowReader) -> Record:
 
 
 def _joined_record(rows: tuple[int, ...], lengths: Mapping[int, int], reader: _JoinedReader) -> Record:
-    """Build a Record by joining the first 60 steps of each of 10 rows.
-
-    Returns:
-        The Record, with the row ids and the steps taken from each row as metadata.
-    """
+    """Build a Record by joining the first 60 steps of each of 10 rows."""
     null_count = int(sum(_block_missing(lengths[row]).sum() for row in rows))
     signals = tuple(
         Signal.from_loader(
@@ -743,14 +694,7 @@ class _Scan:
 
 
 def _scan(qa_files: Sequence[_QAFile], counts: Mapping[_SourceFile, _FileCounts]) -> _Scan:
-    """Validate question file counts and collect rows, missing labels and duplicates.
-
-    Returns:
-        The referenced rows, unlabelled pairs and training pairs that repeat test pairs.
-
-    Raises:
-        TimeFValidationError: If a file's counts differ from the expected counts.
-    """
+    """Validate question file counts and collect rows, missing labels and duplicates."""
     scan = _Scan()
     labelled: dict[_SourceFile, list[tuple[bytes, _Place]]] = {}
     for qa in qa_files:
@@ -823,19 +767,7 @@ class EngineMTQAConnector(
     }
 
     def convert(self, files: Mapping[str, Path]) -> TimeFDataset:
-        """Convert the downloaded files into lazy Records and a stream of tasks.
-
-        Keep the files available until the dataset is written because signal values load on demand.
-
-        Args:
-            files: The downloaded path of each source file.
-
-        Returns:
-            A dataset with the Records, the tasks, and annotations for the pairs without a task.
-
-        Raises:
-            TimeFValidationError: If file contents or counts differ from the expected release.
-        """  # ruff: ignore[docstring-extraneous-exception] - raised by _check_layout and _scan
+        """Convert the downloaded files into lazy Records and a stream of tasks."""
         signals_path = files[_SourceFile.SIGNALS]
         n_rows = _check_layout(signals_path)
         qa_files = [_QAFile(files[source_file], source_file, n_rows) for source_file in _QA_SOURCE_FILES]
