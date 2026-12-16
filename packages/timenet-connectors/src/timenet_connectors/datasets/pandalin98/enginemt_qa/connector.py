@@ -177,7 +177,9 @@ _FAULT_CAUSE = _build_label_set(
     # The authors' answers list every cause that applies, such as "a, b, e".
     multi_label=True,
 )
-_HEALTH_STATE = _build_label_set("health_state", ("Operating Normally", "Abnormal Degradation", "Imminent Failure"))
+_HEALTH_STATE = _build_label_set(
+    "health_state", ("Operating Normally", "Abnormal Degradation", "Imminent Failure"), ordered=True
+)
 _ENGINE_CONDITION = _build_label_set(
     "engine_condition",
     ("Good Condition", "Moderate Condition", "Poor Condition", "Bad Condition", "Extremely Poor Condition"),
