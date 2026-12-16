@@ -41,7 +41,7 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
     its text."""
     show_options: StrictBool = True
     """Write the line with the options and the number of labels to answer with after the question. Turn it off for
-    a dataset whose prompts list the options and say how to answer, such as TSAQA."""
+    a dataset whose prompts list the options and say how to answer."""
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(shuffle_options={self.shuffle_options}, show_options={self.show_options})"
