@@ -130,11 +130,11 @@ class _SourceFile(StrEnum):
 
 
 _SPLITS = {_SourceFile.TRAIN: Split.TRAIN, _SourceFile.TEST: Split.TEST}
-_QA_SOURCE_FILES = tuple(_SPLITS)
+_QUESTION_ANSWER_SOURCE_FILES = tuple(_SPLITS)
 
 
 @unique
-class _Stage(IntEnum):
+class _QuestionStage(IntEnum):
     """The four question stages in the release."""
 
     UNDERSTANDING = 1
@@ -145,12 +145,12 @@ class _Stage(IntEnum):
     @property
     def is_closed(self) -> bool:
         """Whether the stage uses questions with fixed answer options."""
-        return self in {_Stage.PERCEPTION, _Stage.REASONING}
+        return self in {_QuestionStage.PERCEPTION, _QuestionStage.REASONING}
 
     @property
     def is_multi_row(self) -> bool:
         """Whether the stage uses questions about 10 rows."""
-        return self in {_Stage.REASONING, _Stage.DECISION_MAKING}
+        return self in {_QuestionStage.REASONING, _QuestionStage.DECISION_MAKING}
 
 
 def _options(name: str, options: Sequence[str], *, multi_label: bool = False) -> LabelSet:
@@ -195,7 +195,7 @@ _FAILURE_PROBABILITY = _options("failure_probability", ("1%-10%", "10%-30%", "30
 
 
 class _ClosedSpec(NamedTuple):
-    stage: _Stage
+    stage: _QuestionStage
     label_set: LabelSet
     stem: str
     """The question text before the ``?``."""
@@ -229,7 +229,7 @@ class _ClosedQuestion(StrEnum):
     FAILURE_PROBABILITY = "failure_probability"
 
     @property
-    def stage(self) -> _Stage:
+    def stage(self) -> _QuestionStage:
         """The stage of the question."""
         return _CLOSED[self].stage
 
@@ -239,7 +239,7 @@ class _ClosedQuestion(StrEnum):
         return _CLOSED[self].label_set
 
     @classmethod
-    def of(cls, stage: _Stage, text: str) -> "_ClosedQuestion":
+    def of(cls, stage: _QuestionStage, text: str) -> "_ClosedQuestion":
         """Identify a closed question from its stage, stem and options.
 
         Returns:
@@ -279,7 +279,9 @@ class _ClosedQuestion(StrEnum):
 
 
 def _health_spec(component: str) -> _ClosedSpec:
-    return _ClosedSpec(_Stage.PERCEPTION, _COMPONENT_HEALTH, f"What is the health status of {component} {_ONE_CYCLE}")
+    return _ClosedSpec(
+        _QuestionStage.PERCEPTION, _COMPONENT_HEALTH, f"What is the health status of {component} {_ONE_CYCLE}"
+    )
 
 
 _CLOSED = {
@@ -289,18 +291,20 @@ _CLOSED = {
     _ClosedQuestion.HPT_HEALTH: _health_spec("HPT"),
     _ClosedQuestion.LPT_HEALTH: _health_spec("LPT"),
     _ClosedQuestion.FAULT_CAUSE: _ClosedSpec(
-        _Stage.PERCEPTION,
+        _QuestionStage.PERCEPTION,
         _FAULT_CAUSE,
         f"Was the timing issue in the operation {_ONE_CYCLE} caused by efficiency or flow problems",
     ),
     _ClosedQuestion.HEALTH_STATE: _ClosedSpec(
-        _Stage.PERCEPTION, _HEALTH_STATE, f"What is the potential health state {_ONE_CYCLE}"
+        _QuestionStage.PERCEPTION, _HEALTH_STATE, f"What is the potential health state {_ONE_CYCLE}"
     ),
     _ClosedQuestion.ENGINE_CONDITION: _ClosedSpec(
-        _Stage.REASONING, _ENGINE_CONDITION, _REASONING_STEM + "what is the qualitative condition of the engine"
+        _QuestionStage.REASONING, _ENGINE_CONDITION, _REASONING_STEM + "what is the qualitative condition of the engine"
     ),
     _ClosedQuestion.FAILURE_PROBABILITY: _ClosedSpec(
-        _Stage.REASONING, _FAILURE_PROBABILITY, _REASONING_STEM + "what is the probability range of engine failure"
+        _QuestionStage.REASONING,
+        _FAILURE_PROBABILITY,
+        _REASONING_STEM + "what is the probability range of engine failure",
     ),
 }
 _BY_STEM = {spec.stem: question for question, spec in _CLOSED.items()}
@@ -310,13 +314,13 @@ class _FileCounts(NamedTuple):
     """The expected line and pair counts for a question file."""
 
     lines: int
-    pairs: Mapping[_Stage, int]
+    pairs: Mapping[_QuestionStage, int]
     """The pair count for each stage, including empty answers."""
     unlabelled: Mapping[_ClosedQuestion, int]
     """The count of empty answers for each closed question with missing answers."""
 
 
-class _Place(NamedTuple):
+class _SourceLocation(NamedTuple):
     """The location of a published question and answer pair."""
 
     source_file: _SourceFile
@@ -336,13 +340,13 @@ class _Place(NamedTuple):
 
 
 @dataclass(frozen=True)
-class _Pair:
+class _QuestionAnswerPair:
     """A published question, its answer and its row ids."""
 
-    place: _Place
+    location: _SourceLocation
     rows: tuple[int, ...]
     """The row ids in published order, with one or ten ids per question."""
-    stage: _Stage
+    stage: _QuestionStage
     question: str
     """The published question text, including its ``<ts>`` marker."""
     answer: str
@@ -382,8 +386,8 @@ class _Pair:
         Returns:
             An answer task for an open question or a classification task for a closed question.
         """
-        metadata = self.place.metadata | {_MetadataKey.STAGE: self.stage.value}
-        split = self.place.source_file.task_split
+        metadata = self.location.metadata | {_MetadataKey.STAGE: self.stage.value}
+        split = self.location.source_file.task_split
         if self.closed is None:
             return AnswerTask(
                 inputs=(record,), prompt=self.prompt, targets=(self.answer,), split=split, metadata=metadata
@@ -450,7 +454,9 @@ def _row_ids(line: _Line, n_rows: int) -> tuple[int, ...]:
     return rows
 
 
-def _parse_pair(place: _Place, rows: tuple[int, ...], question: object, answer: object) -> _Pair:
+def _parse_pair(
+    location: _SourceLocation, rows: tuple[int, ...], question: object, answer: object
+) -> _QuestionAnswerPair:
     """Validate a question and answer against their stage and row count.
 
     Returns:
@@ -461,7 +467,7 @@ def _parse_pair(place: _Place, rows: tuple[int, ...], question: object, answer: 
     """
     if not isinstance(question, _QuestionTurn) or not isinstance(answer, _AnswerTurn):
         raise ValueError("conversations must alternate a human question and a gpt answer")
-    stage = _Stage(int(question.stage))
+    stage = _QuestionStage(int(question.stage))
     if (question.attribute == "close") != stage.is_closed:
         raise ValueError(f"stage {stage} questions are not {question.attribute!r}")
     if (len(rows) > 1) != stage.is_multi_row:
@@ -474,18 +480,18 @@ def _parse_pair(place: _Place, rows: tuple[int, ...], question: object, answer: 
         raise ValueError("an open question has an empty answer")
     # Parse here, so a malformed answer fails the read and not the task stream.
     targets = closed.parse_answer(reply) if closed is not None and reply else ()
-    return _Pair(place, rows, stage, text, reply, closed, targets)
+    return _QuestionAnswerPair(location, rows, stage, text, reply, closed, targets)
 
 
 @dataclass(frozen=True)
-class _QAFile:
+class _QuestionAnswerFile:
     """A question file and the number of signal rows it can reference."""
 
     path: Path
     source_file: _SourceFile
     n_rows: int
 
-    def lines(self) -> Iterator[tuple[int, list[_Pair]]]:
+    def lines(self) -> Iterator[tuple[int, list[_QuestionAnswerPair]]]:
         """Read question file lines as lists of pairs in file order.
 
         Yields:
@@ -500,7 +506,7 @@ class _QAFile:
             except ValueError as exc:
                 raise TimeFValidationError(f"{self.source_file.file_name} line {number + 1}: {exc}") from exc
 
-    def _line_pairs(self, number: int, line: _Line) -> list[_Pair]:
+    def _line_pairs(self, number: int, line: _Line) -> list[_QuestionAnswerPair]:
         """Parse a line into question and answer pairs, in published order."""
         rows = _row_ids(line, self.n_rows)
         turns = line.conversations
@@ -510,13 +516,15 @@ class _QAFile:
         for offset in range(len(turns) // 2):
             try:
                 pairs.append(
-                    _parse_pair(_Place(self.source_file, number, offset), rows, *turns[2 * offset : 2 * offset + 2])
+                    _parse_pair(
+                        _SourceLocation(self.source_file, number, offset), rows, *turns[2 * offset : 2 * offset + 2]
+                    )
                 )
             except ValueError as exc:
                 raise ValueError(f"pair {offset}: {exc}") from exc
         return pairs
 
-    def pairs(self) -> Iterator[_Pair]:
+    def pairs(self) -> Iterator[_QuestionAnswerPair]:
         """Yield question and answer pairs in file order."""
         for _, pairs in self.lines():
             yield from pairs
@@ -687,41 +695,43 @@ class _Scan:
     """The row ids referenced by labelled single-row pairs."""
     row_groups: dict[tuple[int, ...], None] = field(default_factory=dict)
     """The row groups referenced by labelled multi-row pairs, in first-seen order."""
-    unlabelled: list[_Place] = field(default_factory=list)
+    unlabelled: list[_SourceLocation] = field(default_factory=list)
     """The locations of closed questions with empty answers."""
-    test_pairs_in_train: list[_Place] = field(default_factory=list)
+    test_pairs_in_train: list[_SourceLocation] = field(default_factory=list)
     """The locations of labelled training pairs that repeat test pairs."""
 
 
-def _scan(qa_files: Sequence[_QAFile], counts: Mapping[_SourceFile, _FileCounts]) -> _Scan:
+def _scan(question_answer_files: Sequence[_QuestionAnswerFile], counts: Mapping[_SourceFile, _FileCounts]) -> _Scan:
     """Validate question file counts and collect rows, missing labels and duplicates."""
     scan = _Scan()
-    labelled: dict[_SourceFile, list[tuple[bytes, _Place]]] = {}
-    for qa in qa_files:
-        digests: list[tuple[bytes, _Place]] = []
-        pairs: Counter[_Stage] = Counter()
+    labelled: dict[_SourceFile, list[tuple[bytes, _SourceLocation]]] = {}
+    for question_answer_file in question_answer_files:
+        digests: list[tuple[bytes, _SourceLocation]] = []
+        pairs: Counter[_QuestionStage] = Counter()
         unlabelled: Counter[_ClosedQuestion] = Counter()
         n_lines = 0
-        for _, line_pairs in qa.lines():
+        for _, line_pairs in question_answer_file.lines():
             n_lines += 1
             for pair in line_pairs:
                 pairs[pair.stage] += 1
                 question = pair.missing_label
                 if question is not None:
-                    scan.unlabelled.append(pair.place)
+                    scan.unlabelled.append(pair.location)
                     unlabelled[question] += 1
                     continue
-                digests.append((pair.digest, pair.place))
+                digests.append((pair.digest, pair.location))
                 if pair.stage.is_multi_row:
                     scan.row_groups[pair.rows] = None
                 else:
                     scan.single_rows.update(pair.rows)
         found = _FileCounts(n_lines, dict(pairs), dict(unlabelled))
-        if found != counts[qa.source_file]:
-            raise TimeFValidationError(f"{qa.path}: expected {counts[qa.source_file]}, found {found}")
-        labelled[qa.source_file] = digests
+        if found != counts[question_answer_file.source_file]:
+            raise TimeFValidationError(
+                f"{question_answer_file.path}: expected {counts[question_answer_file.source_file]}, found {found}"
+            )
+        labelled[question_answer_file.source_file] = digests
     test_digests = {digest for digest, _ in labelled[_SourceFile.TEST]}
-    scan.test_pairs_in_train = [place for digest, place in labelled[_SourceFile.TRAIN] if digest in test_digests]
+    scan.test_pairs_in_train = [location for digest, location in labelled[_SourceFile.TRAIN] if digest in test_digests]
     if scan.unlabelled:
         _LOGGER.warning("%d closed pairs have an empty answer and get no task", len(scan.unlabelled))
     if scan.test_pairs_in_train:
@@ -729,9 +739,9 @@ def _scan(qa_files: Sequence[_QAFile], counts: Mapping[_SourceFile, _FileCounts]
     return scan
 
 
-def _places_annotation(key: _AnnotationKey, places: Sequence[_Place], description: str) -> Annotation:
-    pairs: list[JsonValue] = [place.metadata for place in places]
-    return Annotation(key, value=len(places), description=description, metadata={"pairs": pairs})
+def _locations_annotation(key: _AnnotationKey, locations: Sequence[_SourceLocation], description: str) -> Annotation:
+    pairs: list[JsonValue] = [location.metadata for location in locations]
+    return Annotation(key, value=len(locations), description=description, metadata={"pairs": pairs})
 
 
 class EngineMTQAConnector(
@@ -747,20 +757,20 @@ class EngineMTQAConnector(
         _SourceFile.TRAIN: _FileCounts(
             lines=13_291,
             pairs={
-                _Stage.UNDERSTANDING: 41_128,
-                _Stage.PERCEPTION: 35_987,
-                _Stage.REASONING: 16_300,
-                _Stage.DECISION_MAKING: 8_150,
+                _QuestionStage.UNDERSTANDING: 41_128,
+                _QuestionStage.PERCEPTION: 35_987,
+                _QuestionStage.REASONING: 16_300,
+                _QuestionStage.DECISION_MAKING: 8_150,
             },
             unlabelled={_ClosedQuestion.FAULT_CAUSE: 1_054, _ClosedQuestion.HEALTH_STATE: 215},
         ),
         _SourceFile.TEST: _FileCounts(
             lines=5_539,
             pairs={
-                _Stage.UNDERSTANDING: 17_240,
-                _Stage.PERCEPTION: 15_085,
-                _Stage.REASONING: 6_768,
-                _Stage.DECISION_MAKING: 3_384,
+                _QuestionStage.UNDERSTANDING: 17_240,
+                _QuestionStage.PERCEPTION: 15_085,
+                _QuestionStage.REASONING: 6_768,
+                _QuestionStage.DECISION_MAKING: 3_384,
             },
             unlabelled={_ClosedQuestion.FAULT_CAUSE: 422, _ClosedQuestion.HEALTH_STATE: 78},
         ),
@@ -770,8 +780,11 @@ class EngineMTQAConnector(
         """Convert the downloaded files into lazy Records and a stream of tasks."""
         signals_path = files[_SourceFile.SIGNALS]
         n_rows = _check_layout(signals_path)
-        qa_files = [_QAFile(files[source_file], source_file, n_rows) for source_file in _QA_SOURCE_FILES]
-        scan = _scan(qa_files, self.SOURCE_COUNTS)
+        question_answer_files = [
+            _QuestionAnswerFile(files[source_file], source_file, n_rows)
+            for source_file in _QUESTION_ANSWER_SOURCE_FILES
+        ]
+        scan = _scan(question_answer_files, self.SOURCE_COUNTS)
         grouped_rows = {row for rows in scan.row_groups for row in rows}
         lengths = _row_lengths(signals_path, scan.single_rows | grouped_rows)
         row_reader, joined_reader = _RowReader(signals_path, lengths), _JoinedReader(signals_path, lengths)
@@ -781,12 +794,12 @@ class EngineMTQAConnector(
         records |= {rows: _joined_record(rows, lengths, joined_reader) for rows in scan.row_groups}
 
         annotations = [
-            _places_annotation(
+            _locations_annotation(
                 _AnnotationKey.UNLABELLED_PAIRS,
                 scan.unlabelled,
                 "How many closed pairs have an empty published answer. They are missing labels and have no task.",
             ),
-            _places_annotation(
+            _locations_annotation(
                 _AnnotationKey.TEST_PAIRS_IN_TRAIN,
                 scan.test_pairs_in_train,
                 "How many train pairs repeat a test pair with the same rows, question and answer. They have no task.",
@@ -799,9 +812,9 @@ class EngineMTQAConnector(
         left_out = set(scan.test_pairs_in_train)
 
         def tasks() -> Iterator[Task]:
-            for qa in qa_files:
-                for pair in qa.pairs():
-                    if pair.has_label and pair.place not in left_out:
+            for question_answer_file in question_answer_files:
+                for pair in question_answer_file.pairs():
+                    if pair.has_label and pair.location not in left_out:
                         yield pair.task(records[pair.rows])
 
         dataset.set_task_stream((AnswerTask, ClassificationTask), tasks)

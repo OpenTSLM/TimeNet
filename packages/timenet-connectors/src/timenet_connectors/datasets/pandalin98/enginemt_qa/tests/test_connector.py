@@ -17,8 +17,8 @@ from timenet_connectors.datasets.pandalin98.enginemt_qa import EngineMTQAConnect
 from timenet_connectors.datasets.pandalin98.enginemt_qa.connector import (
     _ClosedQuestion,
     _FileCounts,
+    _QuestionStage,
     _SourceFile,
-    _Stage,
 )
 
 
@@ -40,12 +40,22 @@ fewer than the 60 that a multi-row question takes."""
 _COUNTS = {
     _SourceFile.TRAIN: _FileCounts(
         lines=4,
-        pairs={_Stage.UNDERSTANDING: 24, _Stage.PERCEPTION: 21, _Stage.REASONING: 2, _Stage.DECISION_MAKING: 1},
+        pairs={
+            _QuestionStage.UNDERSTANDING: 24,
+            _QuestionStage.PERCEPTION: 21,
+            _QuestionStage.REASONING: 2,
+            _QuestionStage.DECISION_MAKING: 1,
+        },
         unlabelled={_ClosedQuestion.HEALTH_STATE: 1},
     ),
     _SourceFile.TEST: _FileCounts(
         lines=3,
-        pairs={_Stage.UNDERSTANDING: 16, _Stage.PERCEPTION: 14, _Stage.REASONING: 2, _Stage.DECISION_MAKING: 1},
+        pairs={
+            _QuestionStage.UNDERSTANDING: 16,
+            _QuestionStage.PERCEPTION: 14,
+            _QuestionStage.REASONING: 2,
+            _QuestionStage.DECISION_MAKING: 1,
+        },
         unlabelled={_ClosedQuestion.FAULT_CAUSE: 1},
     ),
 }
