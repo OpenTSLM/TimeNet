@@ -6,12 +6,13 @@ dataset_version: 1.0.0
 source_revision: "2026-11-01T16:55:53.793587Z"
 name: OpenMHC-XS (minute-level days)
 description: >-
-  OpenMHC-XS is the 593-participant development subset of OpenMHC, the open benchmark release of
-  the MyHeart Counts study. Each record is a run of consecutive days of one participant, at one
-  sample per minute, with 19 Apple HealthKit channels as OpenMHC publishes them: iPhone and Apple
-  Watch step count and walking distance, iPhone flights climbed, Apple Watch heart rate and active
-  energy, sleep (asleep, in bed) and ten workout types as on/off states. Values keep OpenMHC's
-  units and encoding; NaN becomes null.
+  OpenMHC-XS is the 593-participant development subset of OpenMHC (openmhc/openmhc-daily), the open
+  benchmark release of the MyHeart Counts study. It has the same layout and is built the same way;
+  only the participants and the DOI differ. Each record is a run of consecutive days of one
+  participant, at one sample per minute, with 19 Apple HealthKit channels as OpenMHC publishes them:
+  iPhone and Apple Watch step count and walking distance, iPhone flights climbed, Apple Watch heart
+  rate and active energy, sleep (asleep, in bed) and ten workout types as on/off states. Values keep
+  OpenMHC's units and encoding; NaN becomes null.
 # OpenMHC is shared under a data use agreement on Harvard Dataverse, not under an SPDX license.
 license: OTHER
 license_url: https://doi.org/10.7910/DVN/RIKSK4

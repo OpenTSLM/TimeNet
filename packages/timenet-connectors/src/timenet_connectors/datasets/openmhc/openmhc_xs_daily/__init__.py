@@ -1,4 +1,4 @@
-"""OpenMHC-XS: minute-level Apple HealthKit data of 593 MyHeart Counts participants."""
+"""OpenMHC-XS: the 593-participant development subset of OpenMHC."""
 
 from timenet_connectors.datasets.openmhc.openmhc_xs_daily.connector import (
     CONNECTOR as CONNECTOR,
