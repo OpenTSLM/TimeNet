@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from timenet.dataset import OrdinalAxis, Record, RegularAxis, Signal, Source, TimeFDataset
 from timenet.dataset.axis import TimeAxis
-from timenet.errors import TimeFFormatError, TimeFValidationError
+from timenet.errors import TimeFValidationError, TimeNetConnectorError
 from timenet.json import JsonValue
 from timenet.types import (
     Annotation,
@@ -256,9 +256,9 @@ class _ClosedQuestion(Enum):
         stem, _, text_after_stem = text.partition("?")
         question = _QUESTION_BY_STEM.get(stem)
         if question is None or question.stage is not stage:
-            raise TimeFValidationError(f"unknown stage {stage} closed question {text[:80]!r}")
+            raise TimeNetConnectorError(f"unknown stage {stage} closed question {text[:80]!r}")
         if not _is_option_list(text_after_stem, question.label_set):
-            raise TimeFValidationError(f"{question} prints options other than its label set's: {text_after_stem!r}")
+            raise TimeNetConnectorError(f"{question} prints options other than its label set's: {text_after_stem!r}")
         return question
 
     def parse_answer(self, answer: str) -> tuple[str, ...]:
@@ -267,12 +267,12 @@ class _ClosedQuestion(Enum):
         letters = answer.split(", ")
         unknown = [letter for letter in letters if letter not in names_by_letter]
         if unknown:
-            raise TimeFValidationError(f"{self}: answer {answer!r} holds letters that are not options: {unknown}")
+            raise TimeNetConnectorError(f"{self}: answer {answer!r} holds letters that are not options: {unknown}")
         names = tuple(names_by_letter[letter] for letter in letters)
         try:
             self.label_set.check_targets(names)
         except TimeFValidationError as exc:
-            raise TimeFValidationError(f"{self}: answer {answer!r}: {exc}") from exc
+            raise TimeNetConnectorError(f"{self}: answer {answer!r}: {exc}") from exc
         return names
 
 
@@ -419,16 +419,16 @@ def _parse_row_ids(line: _QuestionFileLine, n_rows: int) -> _RowGroupIds:
     ids = line.id if is_list else [line.id]
     names = line.name if isinstance(line.name, list) else [line.name]
     if isinstance(line.name, list) != is_list or names != [f"{i}.csv" for i in ids]:
-        raise TimeFValidationError(f"name {line.name!r} doesn't repeat id {line.id!r}")
+        raise TimeNetConnectorError(f"name {line.name!r} doesn't repeat id {line.id!r}")
     if not all(_ROW_ID_PATTERN.fullmatch(i) for i in ids):
-        raise TimeFValidationError(f"id {line.id!r} is not decimal row ids")
+        raise TimeNetConnectorError(f"id {line.id!r} is not decimal row ids")
     row_ids = tuple(int(i) for i in ids)
     if is_list and len(row_ids) != _ROWS_PER_MULTI_ROW_QUESTION:
-        raise TimeFValidationError(f"a multi-row id names {len(row_ids)} rows, not {_ROWS_PER_MULTI_ROW_QUESTION}")
+        raise TimeNetConnectorError(f"a multi-row id names {len(row_ids)} rows, not {_ROWS_PER_MULTI_ROW_QUESTION}")
     if len(set(row_ids)) != len(row_ids):
-        raise TimeFValidationError(f"id {line.id!r} repeats a row")
+        raise TimeNetConnectorError(f"id {line.id!r} repeats a row")
     if max(row_ids) > n_rows:
-        raise TimeFValidationError(f"id {line.id!r} names a row past the file's {n_rows} rows")
+        raise TimeNetConnectorError(f"id {line.id!r} names a row past the file's {n_rows} rows")
     return row_ids
 
 
@@ -437,18 +437,18 @@ def _parse_question_answer_pair(
 ) -> _QuestionAnswerPair:
     """Validate a question and answer against their stage and row count."""
     if not isinstance(question, _QuestionTurn) or not isinstance(answer, _AnswerTurn):
-        raise TimeFValidationError("conversations must alternate a human question and a gpt answer")
+        raise TimeNetConnectorError("conversations must alternate a human question and a gpt answer")
     stage = _QuestionStage(int(question.stage))
     if (question.attribute == "close") != stage.is_closed:
-        raise TimeFValidationError(f"stage {stage} questions are not {question.attribute!r}")
+        raise TimeNetConnectorError(f"stage {stage} questions are not {question.attribute!r}")
     if (len(row_ids) > 1) != stage.is_multi_row:
-        raise TimeFValidationError(f"a stage {stage} question names {len(row_ids)} rows")
+        raise TimeNetConnectorError(f"a stage {stage} question names {len(row_ids)} rows")
     text, reply = question.value, answer.value
     if text.count("<ts>") != 1:
-        raise TimeFValidationError("a question must hold one <ts> marker")
+        raise TimeNetConnectorError("a question must hold one <ts> marker")
     closed = _ClosedQuestion.from_question_text(stage, text) if stage.is_closed else None
     if closed is None and not reply.strip():
-        raise TimeFValidationError("an open question has an empty answer")
+        raise TimeNetConnectorError("an open question has an empty answer")
     # Parse here, so a malformed answer fails the read and not the task stream.
     targets = closed.parse_answer(reply) if closed is not None and reply else ()
     return _QuestionAnswerPair(location, row_ids, stage, text, reply, closed, targets)
@@ -461,15 +461,15 @@ def _parse_line_pairs(
     row_ids = _parse_row_ids(line, n_rows)
     turns = line.conversations
     if not turns or len(turns) % 2:
-        raise TimeFValidationError("conversations must alternate a human question and a gpt answer")
+        raise TimeNetConnectorError("conversations must alternate a human question and a gpt answer")
     pairs = []
     for offset, (question, answer) in enumerate(zip(turns[::2], turns[1::2], strict=True)):
         try:
             pairs.append(
                 _parse_question_answer_pair(_SourceLocation(source_file, number, offset), row_ids, question, answer)
             )
-        except TimeFValidationError as exc:
-            raise TimeFValidationError(f"pair {offset}: {exc}") from exc
+        except TimeNetConnectorError as exc:
+            raise TimeNetConnectorError(f"pair {offset}: {exc}") from exc
     return pairs
 
 
@@ -478,8 +478,8 @@ def _iter_line_pairs(path: Path, source_file: _SourceFile, n_rows: int) -> Itera
     for number, line in enumerate(JsonlDataReader(path, _QuestionFileLine).iter_rows()):
         try:
             pairs = _parse_line_pairs(line, source_file, number, n_rows)
-        except TimeFValidationError as exc:
-            raise TimeFValidationError(f"{source_file.file_name} line {number + 1}: {exc}") from exc
+        except TimeNetConnectorError as exc:
+            raise TimeNetConnectorError(f"{source_file.file_name} line {number + 1}: {exc}") from exc
         yield pairs
 
 
@@ -488,29 +488,29 @@ def _open_signals(path: Path) -> h5py.File:
     try:
         return h5py.File(path, "r")
     except OSError as exc:
-        raise TimeFFormatError(f"{path}: cannot open the signals file: {exc}") from exc
+        raise TimeNetConnectorError(f"{path}: cannot open the signals file: {exc}") from exc
 
 
 def _count_validated_signal_rows(path: Path) -> int:
     """Validate the signals file's datasets, shapes, data types and row ids and return the number of signal rows."""
     with _open_signals(path) as file:
         if set(file) != {_SEQ_DATA, _DATA_ID}:
-            raise TimeFValidationError(f"{path}: expected {_SEQ_DATA} and {_DATA_ID}, got {sorted(file)}")
+            raise TimeNetConnectorError(f"{path}: expected {_SEQ_DATA} and {_DATA_ID}, got {sorted(file)}")
         values, ids = file[_SEQ_DATA], file[_DATA_ID]
         for name, node in ((_SEQ_DATA, values), (_DATA_ID, ids)):
             if not isinstance(node, h5py.Dataset):
-                raise TimeFValidationError(f"{path}: {name} is a {type(node).__name__}, not an HDF5 dataset")
+                raise TimeNetConnectorError(f"{path}: {name} is a {type(node).__name__}, not an HDF5 dataset")
         if values.shape is None or values.shape[1:] != _ROW_SHAPE or values.dtype != np.float64:
-            raise TimeFValidationError(f"{path}: {_SEQ_DATA} is {values.dtype} {values.shape}")
+            raise TimeNetConnectorError(f"{path}: {_SEQ_DATA} is {values.dtype} {values.shape}")
         n_rows = values.shape[0]
         if ids.shape != (n_rows,) or not np.issubdtype(ids.dtype, np.integer):
-            raise TimeFValidationError(f"{path}: {_DATA_ID} is {ids.dtype} {ids.shape}, not {n_rows} integer ids")
+            raise TimeNetConnectorError(f"{path}: {_DATA_ID} is {ids.dtype} {ids.shape}, not {n_rows} integer ids")
         try:
             published_ids = ids[:]
         except OSError as exc:
-            raise TimeFFormatError(f"{path}: cannot read {_DATA_ID}: {exc}") from exc
+            raise TimeNetConnectorError(f"{path}: cannot read {_DATA_ID}: {exc}") from exc
         if not np.array_equal(published_ids, np.arange(1, n_rows + 1)):
-            raise TimeFValidationError(f"{path}: {_DATA_ID} is not the row ids 1 to {n_rows}")
+            raise TimeNetConnectorError(f"{path}: {_DATA_ID} is not the row ids 1 to {n_rows}")
     return n_rows
 
 
@@ -519,9 +519,9 @@ def _read_row_steps(file: h5py.File, path: Path, row_id: int, steps: slice) -> F
     try:
         values = np.asarray(file[_SEQ_DATA][row_id - 1, steps], dtype=np.float64)
     except (KeyError, IndexError, ValueError, OSError) as exc:
-        raise TimeFFormatError(f"{path}: cannot read row id {row_id}: {exc}") from exc
+        raise TimeNetConnectorError(f"{path}: cannot read row id {row_id}: {exc}") from exc
     if not np.isfinite(values).all():
-        raise TimeFValidationError(f"{path}: row id {row_id} holds a NaN or an infinite value")
+        raise TimeNetConnectorError(f"{path}: row id {row_id} holds a NaN or an infinite value")
     return values
 
 
@@ -529,10 +529,10 @@ def _count_real_steps(values: Float64[np.ndarray, "steps 33"], where: str) -> in
     """Count row steps before trailing zero padding."""
     real = ~(values == 0).all(axis=1)
     if not real.any():
-        raise TimeFValidationError(f"{where} holds only zeros")
+        raise TimeNetConnectorError(f"{where} holds only zeros")
     n_real = int(np.flatnonzero(real)[-1]) + 1
     if not real[:n_real].all():
-        raise TimeFValidationError(f"{where} has a step of 33 zeros before its last real step")
+        raise TimeNetConnectorError(f"{where} has a step of 33 zeros before its last real step")
     return n_real
 
 
@@ -582,7 +582,7 @@ class _SignalsReader:
                 n_real, where = min(self._lengths[row], _STEPS_PER_ROW), f"{self._path}: row id {row}"
                 # Zero steps that end the block of a longer row lie inside that row.
                 if _count_real_steps(values[:n_real], where) != n_real:
-                    raise TimeFValidationError(f"{where} has a step of 33 zeros before its last real step")
+                    raise TimeNetConnectorError(f"{where} has a step of 33 zeros before its last real step")
                 blocks.append(values)
         lengths = np.array([self._lengths[row] for row in rows])
         missing = (np.arange(_STEPS_PER_ROW) >= lengths[:, None]).ravel()
@@ -638,9 +638,7 @@ class _QuestionAnswerSummary:
     """The locations of labelled training pairs that repeat test pairs."""
 
 
-def _summarize_question_answer_files(
-    files: Mapping[str, Path], n_rows: int, counts: Mapping[_SourceFile, _FileCounts]
-) -> _QuestionAnswerSummary:
+def _summarize_question_answer_files(files: Mapping[str, Path], n_rows: int) -> _QuestionAnswerSummary:
     """Validate question file counts and collect rows, missing labels and duplicates."""
     summary = _QuestionAnswerSummary()
     test_keys: set[_PairKey] = set()
@@ -667,8 +665,8 @@ def _summarize_question_answer_files(
                 else:
                     summary.single_rows.update(dict.fromkeys(pair.rows))
         found = _FileCounts(n_lines, dict(pairs_by_stage), dict(unlabelled_by_question))
-        if found != counts[source_file]:
-            raise TimeFValidationError(f"{files[source_file]}: expected {counts[source_file]}, found {found}")
+        if found != _SOURCE_COUNTS[source_file]:
+            raise TimeNetConnectorError(f"{files[source_file]}: expected {_SOURCE_COUNTS[source_file]}, found {found}")
     summary.test_pairs_in_train = [pair.location for pair in train_pairs if pair.duplicate_key in test_keys]
     if summary.unlabelled:
         _LOGGER.warning("%d closed pairs have an empty answer and get no task", len(summary.unlabelled))
@@ -694,7 +692,7 @@ class EngineMTQAConnector(
         """Convert the downloaded files into lazy Records and a stream of tasks."""
         signals_path = files[_SourceFile.SIGNALS]
         n_rows = _count_validated_signal_rows(signals_path)
-        summary = _summarize_question_answer_files(files, n_rows, _SOURCE_COUNTS)
+        summary = _summarize_question_answer_files(files, n_rows)
         grouped_rows = {row for rows in summary.row_groups for row in rows}
         lengths = _unpadded_row_lengths(signals_path, summary.single_rows.keys() | grouped_rows)
         reader = _SignalsReader(signals_path, lengths)

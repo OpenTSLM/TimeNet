@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from timenet.dataset import OrdinalAxis, Record, RegularAxis, TimeFDataset
-from timenet.errors import TimeFFormatError, TimeFValidationError, TimeNetConnectorError
+from timenet.errors import TimeNetConnectorError
 from timenet.reader import TimeFReader
 from timenet.registry import LocalRegistry, open_local_version
 from timenet.types import AnswerTask, ClassificationTask, MissingReason, Task
@@ -304,21 +304,21 @@ def test_storage_round_trip_keeps_every_task_and_value(dataset, tmp_path):
 
 def test_a_qa_file_with_other_counts_fails(files, tmp_path):
     _write_qa(tmp_path / _TRAIN, _lines(_TRAIN)[:-1])
-    with pytest.raises(TimeFValidationError, match="expected") as raised:
+    with pytest.raises(TimeNetConnectorError, match="expected") as raised:
         EngineMTQAConnector().convert(files)
     assert _TRAIN in str(raised.value)
 
 
 def test_a_missing_signals_file_fails_when_read(dataset, tmp_path):
     (tmp_path / _SIGNALS).unlink()
-    with pytest.raises(TimeFFormatError, match="cannot open the signals file"):
+    with pytest.raises(TimeNetConnectorError, match="cannot open the signals file"):
         dataset.records[0].signals[0].to_numpy()
 
 
 def test_a_row_with_a_nan_fails_when_read(dataset, tmp_path):
     with h5py.File(tmp_path / _SIGNALS, "a") as file:
         file["seq_data"][19, 5, 3] = np.nan
-    with pytest.raises(TimeFValidationError, match="row id 20 holds a NaN"):
+    with pytest.raises(TimeNetConnectorError, match="row id 20 holds a NaN"):
         _record(dataset, (20,)).signals[0].to_numpy()
 
 
@@ -326,14 +326,14 @@ def test_a_zero_step_inside_an_unpadded_row_fails_when_read(dataset, tmp_path):
     # Conversion reads only the last step of a row that does not end in padding.
     with h5py.File(tmp_path / _SIGNALS, "a") as file:
         file["seq_data"][19, 10] = 0
-    with pytest.raises(TimeFValidationError, match="row id 20 has a step of 33 zeros before its last real step"):
+    with pytest.raises(TimeNetConnectorError, match="row id 20 has a step of 33 zeros before its last real step"):
         _record(dataset, (20,)).signals[0].to_numpy()
 
 
 def test_zero_steps_that_end_the_block_of_a_longer_row_fail_when_read(dataset, tmp_path):
     with h5py.File(tmp_path / _SIGNALS, "a") as file:
         file["seq_data"][278, 50:60] = 0
-    with pytest.raises(TimeFValidationError, match="row id 279 has a step of 33 zeros before its last real step"):
+    with pytest.raises(TimeNetConnectorError, match="row id 279 has a step of 33 zeros before its last real step"):
         _record(dataset, _MULTI_TRAIN).signals[0].to_numpy()
 
 
@@ -350,7 +350,7 @@ def test_a_signals_file_with_another_layout_fails(files, tmp_path, ids, n_channe
     with h5py.File(tmp_path / _SIGNALS, "w") as file:
         file["data_ID"] = np.array(ids)
         file["seq_data"] = np.zeros((3, _STEPS, n_channels))
-    with pytest.raises(TimeFValidationError, match=message):
+    with pytest.raises(TimeNetConnectorError, match=message):
         EngineMTQAConnector().convert(files)
 
 
@@ -396,6 +396,6 @@ def _health_state(text: str) -> str:
 )
 def test_a_line_that_breaks_a_release_rule_fails_with_its_place(files, tmp_path, line, message):
     _write_qa(tmp_path / _TRAIN, [_lines(_TRAIN)[0], line])
-    with pytest.raises(TimeFValidationError, match=message) as raised:
+    with pytest.raises(TimeNetConnectorError, match=message) as raised:
         EngineMTQAConnector().convert(files)
     assert "train_qa.jsonl line 2" in str(raised.value)

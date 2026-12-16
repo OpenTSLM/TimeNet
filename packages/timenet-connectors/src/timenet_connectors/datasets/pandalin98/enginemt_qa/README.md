@@ -290,16 +290,15 @@ as published.
 
 ## What the connector checks
 
-If the content is wrong, conversion fails. For a QA line, the message names the file and the line.
-Conversion fails in these cases:
+If the content is wrong, conversion fails with `TimeNetConnectorError`. For a QA line, the message
+names the file and the line. Conversion fails in these cases:
 
 - The signals file does not hold exactly the HDF5 datasets `seq_data` and `data_ID`, with `seq_data`
   as float64 shaped (rows, 600, 33) and `data_ID` as the integers 1 to the number of rows.
 - A QA file has another number of lines, pairs per stage or empty answers per question than the
   pinned release. This catches a truncated or empty file.
 - A QA line is not one JSON object with exactly the keys `id`, `name` and `conversations`, or a turn
-  has other keys, values or roles than the release uses. The validated JSON Lines reader raises
-  `TimeNetConnectorError` for these.
+  has other keys, values or roles than the release uses.
 - A `name` does not repeat its `id`, an id is not a row of the file, or a list does not hold 10
   distinct ids.
 - The conversation does not alternate a `human` question and a `gpt` answer.
@@ -315,11 +314,10 @@ Conversion fails in these cases:
 
 Conversion reads the last step of each named row. If all 33 values are zero, it reads the whole row to
 find where the padding starts. The other values stay in the HDF5 file until the writer reads them.
-When a signal reads its rows, it can fail:
+When a signal reads its rows, it can fail with `TimeNetConnectorError`:
 
-- If the file cannot be opened or a row cannot be read, it raises `TimeFFormatError`.
-- If a row holds a NaN or an infinite value, or a step of 33 zeros before its last real step, it
-  raises `TimeFValidationError`.
+- The file cannot be opened, or a row cannot be read.
+- A row holds a NaN or an infinite value, or a step of 33 zeros before its last real step.
 
 A joined Record reads only the first 60 steps of each row. So for a row that no single-row question
 names, the connector checks only those 60 steps.
