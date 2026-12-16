@@ -154,21 +154,13 @@ class _QuestionStage(IntEnum):
 
 
 def _options(name: str, options: Sequence[str], *, multi_label: bool = False) -> LabelSet:
-    """Build a label set named ``name`` with one label per option text, in published order.
-
-    Returns:
-        The label set. The published letter of a label is its place in it: ``a`` for the first.
-    """
+    """Build a label set of the option texts in published order, so a label's letter is its place: ``a`` first."""
     labels = [Label(name=option) for option in options]
     return LabelSet(labels, multi_label=multi_label, annotations=[Annotation("name", value=name)])
 
 
 def _published_letters(label_set: LabelSet) -> dict[str, str]:
-    """Map each published letter of a label set to its label name, from ``a`` for the first label.
-
-    Returns:
-        The label name of each letter.
-    """
+    """Map each published letter of a label set to its label name, from ``a`` for the first label."""
     return dict(zip(string.ascii_lowercase, (label.name for label in label_set.labels), strict=False))
 
 
@@ -240,14 +232,7 @@ class _ClosedQuestion(StrEnum):
 
     @classmethod
     def of(cls, stage: _QuestionStage, text: str) -> "_ClosedQuestion":
-        """Identify a closed question from its stage, stem and options.
-
-        Returns:
-            The matching question.
-
-        Raises:
-            ValueError: If the stage, stem or options do not match a known question.
-        """
+        """Identify a closed question from its stage, stem and options."""
         stem, _, options = text.partition("?")
         question = _BY_STEM.get(stem)
         if question is None or question.stage is not stage:
@@ -257,14 +242,7 @@ class _ClosedQuestion(StrEnum):
         return question
 
     def parse_answer(self, answer: str) -> tuple[str, ...]:
-        """Parse a published answer, such as ``a, b, e``, into the label names of its letters, in published order.
-
-        Returns:
-            The label names.
-
-        Raises:
-            ValueError: If letters are invalid, repeated, too numerous or not separated by ``", "``.
-        """
+        """Parse a published answer, such as ``a, b, e``, into the label names of its letters, in published order."""
         names_by_letter = _published_letters(self.label_set)
         letters = answer.split(", ")
         unknown = [letter for letter in letters if letter not in names_by_letter]
@@ -381,11 +359,7 @@ class _QuestionAnswerPair:
         return hashlib.blake2b(content, digest_size=_DIGEST_BYTES).digest()
 
     def task(self, record: Record) -> AnswerTask | ClassificationTask:
-        """Build the task of a labelled pair over the Record of its rows.
-
-        Returns:
-            An answer task for an open question or a classification task for a closed question.
-        """
+        """Build the task of a labelled pair over the Record of its rows: an answer task or a classification task."""
         metadata = self.location.metadata | {_MetadataKey.STAGE: self.stage.value}
         split = self.location.source_file.task_split
         if self.closed is None:
@@ -429,14 +403,7 @@ class _Line(DataRow):
 
 
 def _row_ids(line: _Line, n_rows: int) -> tuple[int, ...]:
-    """Read row ids and check that the file names match them.
-
-    Returns:
-        One or ten row ids in published order.
-
-    Raises:
-        ValueError: If ids are invalid, repeated, out of range, the wrong count or inconsistent with names.
-    """
+    """Read the one or ten row ids of a line, in published order, and check that its file names repeat them."""
     is_list = isinstance(line.id, list)
     ids = line.id if isinstance(line.id, list) else [line.id]
     names = line.name if isinstance(line.name, list) else [line.name]
@@ -457,14 +424,7 @@ def _row_ids(line: _Line, n_rows: int) -> tuple[int, ...]:
 def _parse_pair(
     location: _SourceLocation, rows: tuple[int, ...], question: object, answer: object
 ) -> _QuestionAnswerPair:
-    """Validate a question and answer against their stage and row count.
-
-    Returns:
-        The validated pair.
-
-    Raises:
-        ValueError: If turns, stage, format, rows or answers are invalid.
-    """
+    """Validate a question and answer against their stage and row count."""
     if not isinstance(question, _QuestionTurn) or not isinstance(answer, _AnswerTurn):
         raise ValueError("conversations must alternate a human question and a gpt answer")
     stage = _QuestionStage(int(question.stage))
@@ -492,14 +452,7 @@ class _QuestionAnswerFile:
     n_rows: int
 
     def lines(self) -> Iterator[tuple[int, list[_QuestionAnswerPair]]]:
-        """Read question file lines as lists of pairs in file order.
-
-        Yields:
-            The zero-based line number and its pairs, including empty answers.
-
-        Raises:
-            TimeFValidationError: If a line contains invalid rows, questions or answers.
-        """
+        """Yield each line's zero-based number and its pairs, empty answers included, in file order."""
         for number, line in enumerate(JsonlDataReader(self.path, _Line).iter_rows()):
             try:
                 yield number, self._line_pairs(number, line)
@@ -584,11 +537,7 @@ def _real_steps(values: Float64[np.ndarray, "steps 33"], where: str) -> int:
 
 
 def _row_lengths(path: Path, rows: Iterable[int]) -> dict[int, int]:
-    """Find each row's length without trailing zero padding.
-
-    Returns:
-        A mapping from row ids to their number of real steps.
-    """
+    """Find each row's length without trailing zero padding."""
     lengths = {}
     with _open_signals(path) as file:
         for row in sorted(rows):
