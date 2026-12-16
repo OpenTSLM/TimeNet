@@ -5,12 +5,10 @@ authors' model reads them.
 """
 
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from enum import IntEnum, StrEnum, unique
+from enum import Enum, IntEnum, StrEnum, unique
 from functools import lru_cache, partial
-import hashlib
-import json
 import logging
 from pathlib import Path
 import re
@@ -24,6 +22,7 @@ import pyarrow as pa
 from pydantic import BaseModel, ConfigDict, Field
 
 from timenet.dataset import OrdinalAxis, Record, RegularAxis, Signal, Source, TimeFDataset
+from timenet.dataset.axis import TimeAxis
 from timenet.errors import TimeFFormatError, TimeFValidationError
 from timenet.json import JsonValue
 from timenet.types import (
@@ -59,8 +58,6 @@ _CHANNELS = tuple(f"channel_{index:02d}" for index in range(_N_CHANNELS))
 _ROW_ID = re.compile(r"[1-9][0-9]*")
 # One printed option of a closed question: its letter, then its text, such as "a: Health\n".
 _OPTION = re.compile(r"([a-z]):\s+([^\n]+)\n")
-_DIGEST_BYTES = 16
-"""The pair digest size in bytes, large enough that two of the 144,042 pairs never match by accident."""
 
 # The row Record of a single-row question.
 _SAMPLE_RATE_HZ = 1
@@ -130,7 +127,7 @@ class _SourceFile(StrEnum):
 
 
 _SPLITS = {_SourceFile.TRAIN: Split.TRAIN, _SourceFile.TEST: Split.TEST}
-_QUESTION_ANSWER_SOURCE_FILES = tuple(_SPLITS)
+_QUESTION_ANSWER_SOURCE_FILES = (_SourceFile.TRAIN, _SourceFile.TEST)
 
 
 @unique
@@ -200,6 +197,12 @@ _REASONING_STEM = (
 _ONE_CYCLE = "of the given engine signal in one cycle"
 
 
+def _health_spec(component: str) -> _ClosedSpec:
+    return _ClosedSpec(
+        _QuestionStage.PERCEPTION, _COMPONENT_HEALTH, f"What is the health status of {component} {_ONE_CYCLE}"
+    )
+
+
 def _prints_options(options: str, label_set: LabelSet) -> bool:
     """Check whether text contains only a ``<ts>`` marker and the expected options."""
     rest = _OPTION.sub("", options).replace("<ts>", "")
@@ -207,28 +210,45 @@ def _prints_options(options: str, label_set: LabelSet) -> bool:
 
 
 @unique
-class _ClosedQuestion(StrEnum):
-    """A question with a fixed stem and answer options."""
+class _ClosedQuestion(Enum):
+    """A question with a fixed stem and answer options. Its lowercase name is its ``closed_question`` metadata."""
 
-    FAN_HEALTH = "fan_health"
-    LPC_HEALTH = "lpc_health"
-    HPC_HEALTH = "hpc_health"
-    HPT_HEALTH = "hpt_health"
-    LPT_HEALTH = "lpt_health"
-    FAULT_CAUSE = "fault_cause"
-    HEALTH_STATE = "health_state"
-    ENGINE_CONDITION = "engine_condition"
-    FAILURE_PROBABILITY = "failure_probability"
+    _value_: _ClosedSpec
+
+    FAN_HEALTH = _health_spec("fan")
+    LPC_HEALTH = _health_spec("LPC")
+    HPC_HEALTH = _health_spec("HPC")
+    HPT_HEALTH = _health_spec("HPT")
+    LPT_HEALTH = _health_spec("LPT")
+    FAULT_CAUSE = _ClosedSpec(
+        _QuestionStage.PERCEPTION,
+        _FAULT_CAUSE,
+        f"Was the timing issue in the operation {_ONE_CYCLE} caused by efficiency or flow problems",
+    )
+    HEALTH_STATE = _ClosedSpec(
+        _QuestionStage.PERCEPTION, _HEALTH_STATE, f"What is the potential health state {_ONE_CYCLE}"
+    )
+    ENGINE_CONDITION = _ClosedSpec(
+        _QuestionStage.REASONING, _ENGINE_CONDITION, _REASONING_STEM + "what is the qualitative condition of the engine"
+    )
+    FAILURE_PROBABILITY = _ClosedSpec(
+        _QuestionStage.REASONING,
+        _FAILURE_PROBABILITY,
+        _REASONING_STEM + "what is the probability range of engine failure",
+    )
+
+    def __str__(self) -> str:
+        return self.name.lower()
 
     @property
     def stage(self) -> _QuestionStage:
         """The stage of the question."""
-        return _CLOSED[self].stage
+        return self.value.stage
 
     @property
     def label_set(self) -> LabelSet:
         """The label set for the question's answer options."""
-        return _CLOSED[self].label_set
+        return self.value.label_set
 
     @classmethod
     def of(cls, stage: _QuestionStage, text: str) -> "_ClosedQuestion":
@@ -256,36 +276,7 @@ class _ClosedQuestion(StrEnum):
         return names
 
 
-def _health_spec(component: str) -> _ClosedSpec:
-    return _ClosedSpec(
-        _QuestionStage.PERCEPTION, _COMPONENT_HEALTH, f"What is the health status of {component} {_ONE_CYCLE}"
-    )
-
-
-_CLOSED = {
-    _ClosedQuestion.FAN_HEALTH: _health_spec("fan"),
-    _ClosedQuestion.LPC_HEALTH: _health_spec("LPC"),
-    _ClosedQuestion.HPC_HEALTH: _health_spec("HPC"),
-    _ClosedQuestion.HPT_HEALTH: _health_spec("HPT"),
-    _ClosedQuestion.LPT_HEALTH: _health_spec("LPT"),
-    _ClosedQuestion.FAULT_CAUSE: _ClosedSpec(
-        _QuestionStage.PERCEPTION,
-        _FAULT_CAUSE,
-        f"Was the timing issue in the operation {_ONE_CYCLE} caused by efficiency or flow problems",
-    ),
-    _ClosedQuestion.HEALTH_STATE: _ClosedSpec(
-        _QuestionStage.PERCEPTION, _HEALTH_STATE, f"What is the potential health state {_ONE_CYCLE}"
-    ),
-    _ClosedQuestion.ENGINE_CONDITION: _ClosedSpec(
-        _QuestionStage.REASONING, _ENGINE_CONDITION, _REASONING_STEM + "what is the qualitative condition of the engine"
-    ),
-    _ClosedQuestion.FAILURE_PROBABILITY: _ClosedSpec(
-        _QuestionStage.REASONING,
-        _FAILURE_PROBABILITY,
-        _REASONING_STEM + "what is the probability range of engine failure",
-    ),
-}
-_BY_STEM = {spec.stem: question for question, spec in _CLOSED.items()}
+_BY_STEM = {question.value.stem: question for question in _ClosedQuestion}
 
 
 class _FileCounts(NamedTuple):
@@ -353,10 +344,9 @@ class _QuestionAnswerPair:
         return self.missing_label is None
 
     @property
-    def digest(self) -> bytes:
-        """The digest of the row ids, question and answer, equal for a train pair that repeats a test pair."""
-        content = json.dumps([self.rows, self.question, self.answer]).encode()
-        return hashlib.blake2b(content, digest_size=_DIGEST_BYTES).digest()
+    def content(self) -> tuple[tuple[int, ...], str, str]:
+        """The row ids, question and answer, equal for a train pair that repeats a test pair."""
+        return self.rows, self.question, self.answer
 
     def task(self, record: Record) -> AnswerTask | ClassificationTask:
         """Build the task of a labelled pair over the Record of its rows: an answer task or a classification task."""
@@ -372,7 +362,7 @@ class _QuestionAnswerPair:
             targets=self.targets,
             label_set=self.closed.label_set,
             split=split,
-            metadata=metadata | {_MetadataKey.CLOSED_QUESTION: self.closed.value},
+            metadata=metadata | {_MetadataKey.CLOSED_QUESTION: str(self.closed)},
         )
 
 
@@ -405,7 +395,7 @@ class _Line(DataRow):
 def _row_ids(line: _Line, n_rows: int) -> tuple[int, ...]:
     """Read the one or ten row ids of a line, in published order, and check that its file names repeat them."""
     is_list = isinstance(line.id, list)
-    ids = line.id if isinstance(line.id, list) else [line.id]
+    ids = line.id if is_list else [line.id]
     names = line.name if isinstance(line.name, list) else [line.name]
     if isinstance(line.name, list) != is_list or names != [f"{i}.csv" for i in ids]:
         raise ValueError(f"name {line.name!r} doesn't repeat id {line.id!r}")
@@ -477,11 +467,6 @@ class _QuestionAnswerFile:
                 raise ValueError(f"pair {offset}: {exc}") from exc
         return pairs
 
-    def pairs(self) -> Iterator[_QuestionAnswerPair]:
-        """Yield question and answer pairs in file order."""
-        for _, pairs in self.lines():
-            yield from pairs
-
 
 def _open_signals(path: Path) -> h5py.File:
     """Open the signals file as a context manager for reading."""
@@ -549,35 +534,32 @@ def _row_lengths(path: Path, rows: Iterable[int]) -> dict[int, int]:
     return lengths
 
 
-class _RowReader:
-    """Read row channels without trailing zero padding, caching the last row for its 33 signals."""
+class _SignalsReader:
+    """Read rows of the signals file for lazy signals, caching the last row or group for its 33 signals."""
 
     def __init__(self, path: Path, lengths: Mapping[int, int]) -> None:
         self._path = path
         self._lengths = lengths
-        self._row = lru_cache(maxsize=1)(self._read)
+        self._row = lru_cache(maxsize=1)(self._read_row)
+        self._joined = lru_cache(maxsize=1)(self._read_joined)
 
-    def _read(self, row_id: int) -> Float64[np.ndarray, "steps 33"]:
+    def read_row_channel(self, row_id: int, channel: int) -> pa.Array:
+        """Read one channel of a row without trailing zero padding."""
+        return pa.array(self._row(row_id)[:, channel], type=pa.float64())
+
+    def read_joined_channel(self, rows: tuple[int, ...], channel: int) -> pa.Array:
+        """Read one channel of the joined rows: 600 values with nulls at padded steps."""
+        values, missing = self._joined(rows)
+        return pa.array(values[:, channel], mask=missing, type=pa.float64())
+
+    def _read_row(self, row_id: int) -> Float64[np.ndarray, "steps 33"]:
         with _open_signals(self._path) as file:
             values = _read(file, self._path, row_id, slice(None))
         # Conversion reads only the last step of an unpadded row, so a zero step inside it fails here.
         _real_steps(values, f"{self._path}: row id {row_id}")
         return values[: self._lengths[row_id]]
 
-    def __call__(self, row_id: int, channel: int) -> pa.Array:
-        """Read one channel without trailing zero padding."""
-        return pa.array(self._row(row_id)[:, channel], type=pa.float64())
-
-
-class _JoinedReader:
-    """Join the first 60 steps of each of 10 rows, caching the last group for its 33 signals."""
-
-    def __init__(self, path: Path, lengths: Mapping[int, int]) -> None:
-        self._path = path
-        self._lengths = lengths
-        self._joined = lru_cache(maxsize=1)(self._read)
-
-    def _read(self, rows: tuple[int, ...]) -> tuple[Float64[np.ndarray, "600 33"], Bool[np.ndarray, " 600"]]:
+    def _read_joined(self, rows: tuple[int, ...]) -> tuple[Float64[np.ndarray, "600 33"], Bool[np.ndarray, " 600"]]:
         blocks = []
         with _open_signals(self._path) as file:
             for row in rows:
@@ -590,55 +572,48 @@ class _JoinedReader:
         missing = np.concatenate([_block_missing(self._lengths[row]) for row in rows])
         return np.concatenate(blocks), missing
 
-    def __call__(self, rows: tuple[int, ...], channel: int) -> pa.Array:
-        """Read one channel from the joined rows and return a float64 array of 600 values with nulls at padded steps."""
-        values, missing = self._joined(rows)
-        return pa.array(values[:, channel], mask=missing, type=pa.float64())
-
 
 def _block_missing(length: int) -> Bool[np.ndarray, " 60"]:
     """Mark padding within the first 60 steps of a row."""
     return np.arange(_STEPS_PER_ROW) >= length
 
 
-def _row_record(row_id: int, length: int, reader: _RowReader) -> Record:
-    """Build the Record of one row: 33 lazy signals at 1 Hz."""
+def _source(
+    spec: TimeSeriesSpec, axis: TimeAxis, n_values: int, null_count: int, read_channel: Callable[[int], pa.Array]
+) -> Source:
+    """Build the engine Source: 33 lazy signals, each loaded by ``read_channel`` with its channel index."""
     signals = tuple(
         Signal.from_loader(
             name=name,
-            spec=_ROW_SPEC,
-            time_axis=_ROW_AXIS,
-            n_values=length,
-            null_count=0,
-            loader=partial(reader, row_id, channel),
+            spec=spec,
+            time_axis=axis,
+            n_values=n_values,
+            null_count=null_count,
+            loader=partial(read_channel, channel),
         )
         for channel, name in enumerate(_CHANNELS)
     )
+    return Source(_SOURCE_NAME, signals=signals)
+
+
+def _row_record(row_id: int, length: int, reader: _SignalsReader) -> Record:
+    """Build the Record of one row: 33 lazy signals at 1 Hz."""
+    source = _source(_ROW_SPEC, _ROW_AXIS, length, 0, partial(reader.read_row_channel, row_id))
     metadata: dict[str, JsonValue] = {_MetadataKey.ROW_ID: row_id, _MetadataKey.PADDED_STEPS: _N_STEPS - length}
-    return Record(sources=[Source(_SOURCE_NAME, signals=signals)], metadata=metadata)
+    return Record(sources=[source], metadata=metadata)
 
 
-def _joined_record(rows: tuple[int, ...], lengths: Mapping[int, int], reader: _JoinedReader) -> Record:
+def _joined_record(rows: tuple[int, ...], lengths: Mapping[int, int], reader: _SignalsReader) -> Record:
     """Build a Record by joining the first 60 steps of each of 10 rows."""
     null_count = int(sum(_block_missing(lengths[row]).sum() for row in rows))
-    signals = tuple(
-        Signal.from_loader(
-            name=name,
-            spec=_JOINED_SPEC,
-            time_axis=_JOINED_AXIS,
-            n_values=_N_STEPS,
-            null_count=null_count,
-            loader=partial(reader, rows, channel),
-        )
-        for channel, name in enumerate(_CHANNELS)
-    )
+    source = _source(_JOINED_SPEC, _JOINED_AXIS, _N_STEPS, null_count, partial(reader.read_joined_channel, rows))
     metadata: dict[str, JsonValue] = {_MetadataKey.ROW_IDS: list(rows), _MetadataKey.STEPS_PER_ROW: _STEPS_PER_ROW}
-    return Record(sources=[Source(_SOURCE_NAME, signals=signals)], metadata=metadata)
+    return Record(sources=[source], metadata=metadata)
 
 
 @dataclass
-class _Scan:
-    """The rows, missing labels and duplicate pairs found in question files."""
+class _QuestionAnswerSummary:
+    """The rows that the labelled pairs name, and the pairs that get no task."""
 
     single_rows: set[int] = field(default_factory=set)
     """The row ids referenced by labelled single-row pairs."""
@@ -650,12 +625,14 @@ class _Scan:
     """The locations of labelled training pairs that repeat test pairs."""
 
 
-def _scan(question_answer_files: Sequence[_QuestionAnswerFile], counts: Mapping[_SourceFile, _FileCounts]) -> _Scan:
+def _summarize_question_answer_files(
+    question_answer_files: Sequence[_QuestionAnswerFile], counts: Mapping[_SourceFile, _FileCounts]
+) -> _QuestionAnswerSummary:
     """Validate question file counts and collect rows, missing labels and duplicates."""
-    scan = _Scan()
-    labelled: dict[_SourceFile, list[tuple[bytes, _SourceLocation]]] = {}
+    summary = _QuestionAnswerSummary()
+    labelled: dict[_SourceFile, list[tuple[tuple[tuple[int, ...], str, str], _SourceLocation]]] = {}
     for question_answer_file in question_answer_files:
-        digests: list[tuple[bytes, _SourceLocation]] = []
+        contents: list[tuple[tuple[tuple[int, ...], str, str], _SourceLocation]] = []
         pairs: Counter[_QuestionStage] = Counter()
         unlabelled: Counter[_ClosedQuestion] = Counter()
         n_lines = 0
@@ -665,27 +642,29 @@ def _scan(question_answer_files: Sequence[_QuestionAnswerFile], counts: Mapping[
                 pairs[pair.stage] += 1
                 question = pair.missing_label
                 if question is not None:
-                    scan.unlabelled.append(pair.location)
+                    summary.unlabelled.append(pair.location)
                     unlabelled[question] += 1
                     continue
-                digests.append((pair.digest, pair.location))
+                contents.append((pair.content, pair.location))
                 if pair.stage.is_multi_row:
-                    scan.row_groups[pair.rows] = None
+                    summary.row_groups[pair.rows] = None
                 else:
-                    scan.single_rows.update(pair.rows)
+                    summary.single_rows.update(pair.rows)
         found = _FileCounts(n_lines, dict(pairs), dict(unlabelled))
         if found != counts[question_answer_file.source_file]:
             raise TimeFValidationError(
                 f"{question_answer_file.path}: expected {counts[question_answer_file.source_file]}, found {found}"
             )
-        labelled[question_answer_file.source_file] = digests
-    test_digests = {digest for digest, _ in labelled[_SourceFile.TEST]}
-    scan.test_pairs_in_train = [location for digest, location in labelled[_SourceFile.TRAIN] if digest in test_digests]
-    if scan.unlabelled:
-        _LOGGER.warning("%d closed pairs have an empty answer and get no task", len(scan.unlabelled))
-    if scan.test_pairs_in_train:
-        _LOGGER.warning("%d train pairs repeat a test pair and get no task", len(scan.test_pairs_in_train))
-    return scan
+        labelled[question_answer_file.source_file] = contents
+    test_contents = {content for content, _ in labelled[_SourceFile.TEST]}
+    summary.test_pairs_in_train = [
+        location for content, location in labelled[_SourceFile.TRAIN] if content in test_contents
+    ]
+    if summary.unlabelled:
+        _LOGGER.warning("%d closed pairs have an empty answer and get no task", len(summary.unlabelled))
+    if summary.test_pairs_in_train:
+        _LOGGER.warning("%d train pairs repeat a test pair and get no task", len(summary.test_pairs_in_train))
+    return summary
 
 
 def _locations_annotation(key: _AnnotationKey, locations: Sequence[_SourceLocation], description: str) -> Annotation:
@@ -733,24 +712,24 @@ class EngineMTQAConnector(
             _QuestionAnswerFile(files[source_file], source_file, n_rows)
             for source_file in _QUESTION_ANSWER_SOURCE_FILES
         ]
-        scan = _scan(question_answer_files, self.SOURCE_COUNTS)
-        grouped_rows = {row for rows in scan.row_groups for row in rows}
-        lengths = _row_lengths(signals_path, scan.single_rows | grouped_rows)
-        row_reader, joined_reader = _RowReader(signals_path, lengths), _JoinedReader(signals_path, lengths)
+        summary = _summarize_question_answer_files(question_answer_files, self.SOURCE_COUNTS)
+        grouped_rows = {row for rows in summary.row_groups for row in rows}
+        lengths = _row_lengths(signals_path, summary.single_rows | grouped_rows)
+        reader = _SignalsReader(signals_path, lengths)
         records: dict[tuple[int, ...], Record] = {
-            (row,): _row_record(row, lengths[row], row_reader) for row in sorted(scan.single_rows)
+            (row,): _row_record(row, lengths[row], reader) for row in sorted(summary.single_rows)
         }
-        records |= {rows: _joined_record(rows, lengths, joined_reader) for rows in scan.row_groups}
+        records |= {rows: _joined_record(rows, lengths, reader) for rows in summary.row_groups}
 
         annotations = [
             _locations_annotation(
                 _AnnotationKey.UNLABELLED_PAIRS,
-                scan.unlabelled,
+                summary.unlabelled,
                 "How many closed pairs have an empty published answer. They are missing labels and have no task.",
             ),
             _locations_annotation(
                 _AnnotationKey.TEST_PAIRS_IN_TRAIN,
-                scan.test_pairs_in_train,
+                summary.test_pairs_in_train,
                 "How many train pairs repeat a test pair with the same rows, question and answer. They have no task.",
             ),
         ]
@@ -758,13 +737,14 @@ class EngineMTQAConnector(
         for record in records.values():
             dataset.add_record(record)
 
-        left_out = set(scan.test_pairs_in_train)
+        left_out = set(summary.test_pairs_in_train)
 
         def tasks() -> Iterator[Task]:
             for question_answer_file in question_answer_files:
-                for pair in question_answer_file.pairs():
-                    if pair.has_label and pair.location not in left_out:
-                        yield pair.task(records[pair.rows])
+                for _, line_pairs in question_answer_file.lines():
+                    for pair in line_pairs:
+                        if pair.has_label and pair.location not in left_out:
+                            yield pair.task(records[pair.rows])
 
         dataset.set_task_stream((AnswerTask, ClassificationTask), tasks)
         return dataset
