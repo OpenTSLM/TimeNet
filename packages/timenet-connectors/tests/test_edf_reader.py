@@ -302,8 +302,8 @@ _ANY_SPEC = TimeSeriesSpec(spec_type="eeg", name="Any", unit_value=ureg.microvol
 def test_build_channels_preserves_requested_order_and_header_sample_rates(tmp_path):
     file = reader.open_edf(_write_psg(tmp_path))
     channels = [
-        timeseries.EdfChannel(index=1, label="Resp oro-nasal", name="resp", spec=_ANY_SPEC),
-        timeseries.EdfChannel(index=0, label="EEG Fpz-Cz", name="eeg", spec=_ANY_SPEC),
+        timeseries.EdfChannel(index=1, label="Resp oro-nasal", signal_name="resp", spec=_ANY_SPEC),
+        timeseries.EdfChannel(index=0, label="EEG Fpz-Cz", signal_name="eeg", spec=_ANY_SPEC),
     ]
     signals = timeseries.build_channels(file, channels)
     assert [signal.name for signal in signals] == ["resp", "eeg"]
@@ -321,7 +321,7 @@ def test_build_channels_preserves_requested_order_and_header_sample_rates(tmp_pa
 )
 def test_build_channels_refuses_a_channel_the_header_does_not_hold_at_its_position(tmp_path, index, label):
     file = reader.open_edf(_write_psg(tmp_path))
-    channel = timeseries.EdfChannel(index=index, label=label, name="x", spec=_ANY_SPEC)
+    channel = timeseries.EdfChannel(index=index, label=label, signal_name="x", spec=_ANY_SPEC)
     with pytest.raises(TimeFValidationError, match=f"holds no signal {label!r} at position {index}"):
         timeseries.build_channels(file, [channel])
 

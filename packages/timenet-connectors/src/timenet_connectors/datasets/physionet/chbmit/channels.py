@@ -94,8 +94,10 @@ def select_channels(labels: tuple[str, ...], units: tuple[str, ...], file_name: 
 
         occurrences[label] += 1
         count = occurrences[label]
-        name = label if count == 1 else f"{label} ({count})"
-        selected.append(EdfChannel(index=index, label=label, name=name, spec=spec_for_label(label, file_name)))
+        signal_name = label if count == 1 else f"{label} ({count})"
+        selected.append(
+            EdfChannel(index=index, label=label, signal_name=signal_name, spec=spec_for_label(label, file_name))
+        )
     return tuple(selected)
 
 
