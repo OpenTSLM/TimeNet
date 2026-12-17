@@ -112,3 +112,8 @@ classification tasks over the `condition` intervals.
 The dataset's web page allows use "for scientific, non-commercial purposes", with credit to the
 owners in any publication. No SPDX license matches these terms, so the card says `OTHER` and links
 the page.
+
+Anyone can download the archive without an account, so the card says `access: open`. The terms
+say nothing about redistribution, so a built copy shouldn't be published to the hosted registry or
+shared elsewhere unless the authors agree. Build it yourself with `timenet-build build wesad/wesad`.
+Mirrors that list WESAD under CC BY 4.0 don't match the terms on the authors' page.

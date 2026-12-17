@@ -18,6 +18,9 @@ description: >-
 # matches these terms.
 license: OTHER
 license_url: https://ubi29.informatik.uni-siegen.de/usi/data_wesad.html
+# Anyone can download the archive without an account or agreement. The terms do not grant
+# redistribution, so the hosted registry should not serve a built copy unless the authors agree.
+access: open
 domains:
   - health
   - cardiology
