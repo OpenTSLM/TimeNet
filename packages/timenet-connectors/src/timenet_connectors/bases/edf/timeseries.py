@@ -1,7 +1,7 @@
 """Turn the signals of one recording into :class:`~timenet.dataset.Signal`.
 
 The caller passes the signal-to-spec table, or the channels it picked, thus this module holds
-nothing of this dataset. It reads no sample: each Signal loads its values with
+nothing of the dataset. It reads no sample: each Signal loads its values with
 :func:`reader.build_signal_loader` when the writer reads it. Every other attribute comes from the
 header.
 """
@@ -20,14 +20,15 @@ from timenet_connectors.bases.edf import reader
 class EdfChannel:
     """One signal of an EDF header that becomes a time series.
 
-    ``index`` is its position in the header and ``label`` the label there. ``name`` is the name of
-    the time series, which can differ from the label, for example when a file writes one label
-    twice.
+    ``index`` is its position in the header and ``label`` the label written there.
+    ``signal_name`` is the name of the Signal built from it. The caller derives it from the label
+    and gives a label that a header writes more than once a distinct name for each occurrence, so a
+    selection by name finds one Signal.
     """
 
     index: int
     label: str
-    name: str
+    signal_name: str
     spec: TimeSeriesSpec
 
 
@@ -49,7 +50,7 @@ def build(file: reader.EdfFile, specs: Mapping[str, TimeSeriesSpec]) -> tuple[Si
         spec = specs.get(label)
         if spec is None:
             raise TimeFFormatError(f"{file.path}: the header names a signal this release does not record: {label!r}")
-        channels.append(EdfChannel(index=index, label=label, name=label, spec=spec))
+        channels.append(EdfChannel(index=index, label=label, signal_name=label, spec=spec))
     return build_channels(file, channels)
 
 
@@ -85,7 +86,7 @@ def build_channels(file: reader.EdfFile, channels: Sequence[EdfChannel], *, offs
         series.append(
             Signal.from_loader(
                 spec=channel.spec,
-                name=channel.name,
+                name=channel.signal_name,
                 # From the header of this file, thus the signals at 1 Hz and the one
                 # recording that writes records of 60 s need no special case.
                 time_axis=RegularAxis.from_rate_hz(
