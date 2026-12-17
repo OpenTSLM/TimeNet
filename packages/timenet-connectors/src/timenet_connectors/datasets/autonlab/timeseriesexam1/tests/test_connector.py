@@ -38,7 +38,7 @@ def test_metadata():
     metadata = TimeSeriesExam1Connector().metadata()
     assert metadata.dataset_id == "autonlab/timeseriesexam1"
     assert str(metadata.license) == "MIT"
-    assert str(metadata.dataset_version) == "1.0.0"
+    assert str(metadata.dataset_version) == "1.0.1"
     assert metadata.license_url
     assert metadata.citation
 
@@ -86,7 +86,7 @@ def test_task_fields(tmp_path):
         assert task.split == Split.TEST
         assert task.targets == (row["answer"],)
         assert task.label_set.names == tuple(row["options"])
-        assert not task.label_set.ordered
+        assert task.label_set.ordered
         assert task.label_set.multi_label is False
         assert read_value(task.prompt) == row["question"]
 
@@ -100,14 +100,15 @@ def test_metadata_is_as_published(tmp_path):
         assert metadata == {"id": row["id"], **{key: row[key] for key in keys}}
 
 
-def test_options_and_answers_survive_a_write(tmp_path):
-    with TimeFReader(open_local_version(_convert(tmp_path).write(path=tmp_path / "out"))) as reader:
+def test_opposite_option_orders_keep_distinct_answer_letters(tmp_path):
+    first = _source_rows()[0]
+    second = {**first, "id": first["id"] + 1, "options": first["options"][::-1]}
+    dataset = _convert(tmp_path, [first, second])
+    with TimeFReader(open_local_version(dataset.write(path=tmp_path / "out"))) as reader:
         stored = reader.read()
-    rows = {row["id"]: row for row in _source_rows()}
-    for task in stored.tasks_of(ClassificationTask):
-        row = rows[task.metadata["id"]]
-        assert set(task.label_set.names) == set(row["options"])
-        assert [read_value(target) for target in task.targets or ()] == [row["answer"]]
+    for row in (first, second):
+        task = _task_for(stored, row["id"])
+        assert task.label_set.names.index(row["answer"]) == row["options"].index(row["answer"])
 
 
 @pytest.mark.parametrize(
