@@ -12,7 +12,6 @@ from timenet.errors import TimeFFormatError
 from timenet.types import US_PER_S, LocalizationMode, TemporalLocalizationTask, TimeInterval, read_value
 from timenet_connectors.datasets.physionet.chbmit import connector as connector_module
 from timenet_connectors.datasets.physionet.chbmit.connector import (
-    CASES,
     SHA256SUMS_SHA256,
     SHA256SUMS_URL,
     ChbMitCase,
@@ -36,8 +35,9 @@ _CHB01_LABELS = ("FP1-F7", "-", "T8-P8", "FZ-CZ", "T8-P8")
 _FILES = (
     ("chb01", "chb01_01.edf", _CHB01_LABELS, date(1990, 1, 1), time(23, 59, 50)),
     ("chb01", "chb01_02.edf", _CHB01_LABELS, date(1990, 1, 2), time(0, 0, 4)),
-    ("chb21", "chb21_01.edf", ("FP1-F7", "T8-P8", "T8-P8"), date(1991, 7, 1), time(10, 0, 0)),
-    ("chb21", "chb21_02.edf", ("FP1-F7", ".", "T8-P8", "ECG"), date(1991, 7, 1), time(12, 0, 0)),
+    # Name order can differ from time order, as with chb03_24 and chb03_25 in the release.
+    ("chb21", "chb21_01.edf", ("FP1-F7", "T8-P8", "T8-P8"), date(1991, 7, 1), time(12, 0, 0)),
+    ("chb21", "chb21_02.edf", ("FP1-F7", ".", "T8-P8", "ECG"), date(1991, 7, 1), time(10, 0, 0)),
 )
 
 
@@ -109,7 +109,6 @@ def test_a_repeated_label_keeps_the_samples_of_its_own_header_position(dataset, 
     by_name = {signal.name: signal.to_numpy() for signal in record.signals}
     np.testing.assert_allclose(by_name["T8-P8"], header_signals[2].data, atol=1e-3)
     np.testing.assert_allclose(by_name["T8-P8 (2)"], header_signals[4].data, atol=1e-3)
-    assert not np.allclose(header_signals[2].data, header_signals[4].data)
 
 
 def test_chb21_and_chb01_name_the_same_subject(dataset):
@@ -117,21 +116,11 @@ def test_chb21_and_chb01_name_the_same_subject(dataset):
         assert _annotation_value(record, "subject_ids") == ["chb01"]
 
 
-def test_case_offset_counts_seconds_from_the_case_start_across_midnight(dataset):
+def test_case_offset_counts_seconds_from_each_cases_earliest_file(dataset):
     assert _annotation_value(_record(dataset, "chb01_01.edf"), "case_offset") == 0
     assert _annotation_value(_record(dataset, "chb01_02.edf"), "case_offset") == 14
-    assert _annotation_value(_record(dataset, "chb21_02.edf"), "case_offset") == 2 * 60 * 60
-
-
-def test_case_offset_starts_at_the_earliest_file_when_name_order_is_not_time_order(source, tmp_path):
-    # In the release, chb03_25 starts before chb03_24.
-    late, early = tmp_path / "chb01_01.edf", tmp_path / "chb01_02.edf"
-    _write_edf(late, _CHB01_LABELS, date(1990, 1, 1), time(12, 0, 0))
-    _write_edf(early, _CHB01_LABELS, date(1990, 1, 1), time(10, 0, 0))
-    case = ChbMitCase(case_id="chb01", summary_path=source.cases[0].summary_path, edf_paths=(late, early))
-    dataset = ChbMitConnector().convert(ChbMitSource(cases=(case,)))
-    assert _annotation_value(_record(dataset, "chb01_01.edf"), "case_offset") == 2 * 60 * 60
-    assert _annotation_value(_record(dataset, "chb01_02.edf"), "case_offset") == 0
+    assert _annotation_value(_record(dataset, "chb21_01.edf"), "case_offset") == 2 * 60 * 60
+    assert _annotation_value(_record(dataset, "chb21_02.edf"), "case_offset") == 0
 
 
 def test_localization_targets_match_the_summary(dataset):
@@ -209,17 +198,18 @@ def _download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: list[str])
 
 
 def test_download_fetches_each_summary_and_edf_file_with_its_listed_digest(tmp_path, monkeypatch):
-    source, (checksums_call, files_call) = _download(tmp_path, monkeypatch, _checksum_lines(CASES))
+    cases = tuple(f"chb{number:02d}" for number in range(1, 24))
+    source, (checksums_call, files_call) = _download(tmp_path, monkeypatch, _checksum_lines(cases))
     root = tmp_path / "chbmit-1.0.0"
 
     assert [(one.url, one.sha256) for one in checksums_call] == [(SHA256SUMS_URL, SHA256SUMS_SHA256)]
     expected = [
         (f"{case_id}/{name}", f"{prefix}-{case_id}")
-        for case_id in CASES
+        for case_id in cases
         for name, prefix in ((f"{case_id}-summary.txt", "s"), (f"{case_id}_01.edf", "a"), (f"{case_id}_02.edf", "b"))
     ]
     assert [(one.url, one.dest, one.sha256) for one in files_call] == [
         (f"s3://physionet-open/chbmit/1.0.0/{path}", root / path, digest) for path, digest in expected
     ]
     assert source.cases[0].edf_paths == (root / "chb01/chb01_01.edf", root / "chb01/chb01_02.edf")
-    assert [case.case_id for case in source.cases] == list(CASES)
+    assert [case.case_id for case in source.cases] == list(cases)

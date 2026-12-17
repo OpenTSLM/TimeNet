@@ -8,8 +8,8 @@ Channel 2: T8-P8
 Channel 3: T8-P8
 
 File Name: chb21_01.edf
-File Start Time: 10:00:00
-File End Time: 10:00:11
+File Start Time: 12:00:00
+File End Time: 12:00:11
 Number of Seizures in File: 0
 
 Channels changed:
@@ -20,8 +20,8 @@ Channel 3: T8-P8
 Channel 4: ECG
 
 File Name: chb21_02.edf
-File Start Time: 12:00:00
-File End Time: 12:00:11
+File Start Time: 10:00:00
+File End Time: 10:00:11
 Number of Seizures in File: 2
 Seizure 1 Start Time:  2 seconds
 Seizure 1 End Time:  4 seconds
