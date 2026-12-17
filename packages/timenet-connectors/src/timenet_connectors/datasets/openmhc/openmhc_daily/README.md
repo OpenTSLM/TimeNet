@@ -5,7 +5,7 @@ MyHeart Counts study, in which 11,894 participants shared Apple HealthKit data f
 Apple Watch. OpenMHC also publishes OpenMHC-XS, a 593-participant development subset with the same
 layout: [`openmhc/openmhc-xs-daily`](../openmhc_xs_daily/README.md) builds it with this connector.
 
-OpenMHC is shared under a data use agreement on Harvard Dataverse, behind a guestbook. The hosted
+OpenMHC is shared on Harvard Dataverse under Stanford's research use agreement, behind a guestbook. The hosted
 registry does not serve it, and the connector does not download it. Request access at the
 `access_url` of the dataset card, install the release (the OpenMHC repository's `DATASET.md` shows
 how; the connector needs only the `daily_hf` archive and the small metadata files), and point `OPENMHC_DATA_DIR`, or OpenMHC's own `MHC_DATA_DIR`, at the release root: the folder
@@ -14,6 +14,12 @@ that holds `dataset_version.json`. Then build the dataset yourself:
 ```bash
 OPENMHC_DATA_DIR=/path/to/data-full timenet-build build openmhc/openmhc-daily
 ```
+
+The agreement also covers what you build. It allows non-commercial research use only. Each person
+must register, even within one organization. Nothing derived from the data that would let others
+obtain it may be shared. A build is such a copy, so keep it in a location only you can read, and
+don't publish it to a hosted or shared registry. The agreement covers OpenMHC and all of its
+subsets, OpenMHC-XS included.
 
 ## The source data
 

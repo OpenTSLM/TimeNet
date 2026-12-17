@@ -12,8 +12,9 @@ layout, channels and encoding, so its connector is OpenMHC's: everything in the
 | Split file | `splits/sharable_users_seed42_2026_xs.json` | `splits/sharable_users_seed42_2026.json` |
 | Dataverse DOI | [10.7910/DVN/RIKSK4](https://doi.org/10.7910/DVN/RIKSK4) | [10.7910/DVN/XNBITM](https://doi.org/10.7910/DVN/XNBITM) |
 
-OpenMHC-XS has its own DOI and data use agreement, so it is a dataset of its own rather than a
-child of `openmhc/openmhc-daily`: building it does not need the full release. The two releases
+OpenMHC-XS has its own DOI and its own download, so it is a dataset of its own rather than a
+child of `openmhc/openmhc-daily`: building it does not need the full release. One research use
+agreement covers both releases, and its rules on sharing a build apply here too. The two releases
 currently share one revision, `2026-11-01T16:55:53.793587Z`.
 
 Install the release (the OpenMHC repository's `DATASET.md` shows how) and build it from the

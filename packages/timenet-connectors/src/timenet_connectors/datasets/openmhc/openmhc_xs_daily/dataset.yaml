@@ -13,7 +13,9 @@ description: >-
   iPhone and Apple Watch step count and walking distance, iPhone flights climbed, Apple Watch heart
   rate and active energy, sleep (asleep, in bed) and ten workout types as on/off states. Values keep
   OpenMHC's units and encoding; NaN becomes null.
-# OpenMHC is shared under a data use agreement on Harvard Dataverse, not under an SPDX license.
+# OpenMHC is shared under Stanford's research use agreement on Harvard Dataverse, not under an SPDX
+# license: non-commercial research only, one registration per person. Access needs that registration
+# and a click-through agreement but no case-by-case approval, so it is credentialed.
 license: OTHER
 license_url: https://doi.org/10.7910/DVN/RIKSK4
 access: credentialed

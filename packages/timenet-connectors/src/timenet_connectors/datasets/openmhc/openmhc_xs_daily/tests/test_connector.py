@@ -22,7 +22,7 @@ def test_has_its_own_card():
     xs, full = OpenMhcXsDailyConnector().metadata(), OpenMhcDailyConnector().metadata()
     assert xs.dataset_id == "openmhc/openmhc-xs-daily"
     assert full.dataset_id == "openmhc/openmhc-daily"
-    assert xs.access_url != full.access_url  # each release has its own DOI and agreement
+    assert xs.access_url != full.access_url  # each release has its own DOI
 
 
 def test_converts_an_xs_release_like_the_full_one(tmp_path, monkeypatch):
