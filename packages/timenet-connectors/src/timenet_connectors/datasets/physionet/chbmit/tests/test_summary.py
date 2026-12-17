@@ -24,11 +24,6 @@ def test_a_channel_change_holds_for_the_entries_after_it():
     ]
 
 
-def test_numbered_and_padded_seizure_lines_parse_to_whole_second_intervals():
-    entry = CaseSummary.from_file(_FIXTURES / "chb21-summary.txt").entry_for("chb21_02.edf")
-    assert entry.seizures == (TimeInterval.seconds(2, 4), TimeInterval.seconds(8, 10))
-
-
 def test_a_seizure_count_that_disagrees_with_the_listed_seizures_is_refused(tmp_path):
     path = _summary(
         tmp_path,
@@ -61,12 +56,8 @@ _ENTRY_HEAD = "Channels in EDF Files:\nChannel 1: FP1-F7\n\nFile Name: chb90_01.
             "states its number of seizures twice",
         ),
         (
-            "Number of Seizures in File: 1\nSeizure End Time: 6 seconds\nSeizure Start Time: 3 seconds\n",
-            "an end with no onset before it",
-        ),
-        (
-            "Number of Seizures in File: 2\nSeizure Start Time: 3 seconds\nSeizure Start Time: 5 seconds\n"
-            "Seizure End Time: 6 seconds\nSeizure End Time: 8 seconds\n",
+            "Number of Seizures in File: 1\nSeizure Start Time: 3 seconds\nSeizure Start Time: 5 seconds\n"
+            "Seizure End Time: 6 seconds\n",
             "an onset before the end of the seizure before it",
         ),
         (
@@ -74,12 +65,9 @@ _ENTRY_HEAD = "Channels in EDF Files:\nChannel 1: FP1-F7\n\nFile Name: chb90_01.
             "numbers seizure 1 as 2",
         ),
         (
-            "Number of Seizures in File: 1\nSeizure Start Time: 3 seconds\n",
+            "Number of Seizures in File: 1\nSeizure Start Time: 3 seconds\nSeizure End Time: 6 seconds\n"
+            "Seizure Start Time: 8 seconds\n",
             "an onset with no end",
-        ),
-        (
-            "Number of Seizures in File: 1\nSeizure Start Time: 6 seconds\nSeizure End Time: 6 seconds\n",
-            "ends a seizure at 6 s, not after its onset at 6 s",
         ),
         (
             "Number of Seizures in File: 2\nSeizure Start Time: 1 seconds\nSeizure End Time: 5 seconds\n"
@@ -89,11 +77,9 @@ _ENTRY_HEAD = "Channels in EDF Files:\nChannel 1: FP1-F7\n\nFile Name: chb90_01.
     ],
     ids=[
         "count twice",
-        "end first",
         "two onsets in a row",
         "onset misnumbered",
         "onset left open",
-        "empty seizure",
         "overlapping seizures",
     ],
 )

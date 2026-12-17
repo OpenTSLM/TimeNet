@@ -6,6 +6,7 @@ import edfio
 import numpy as np
 import pytest
 
+from timenet.dataset import RegularAxis
 from timenet.errors import TimeFFormatError, TimeFValidationError
 from timenet.types import TimeSeriesSpec, ureg
 from timenet_connectors.bases.edf import reader, timeseries
@@ -298,7 +299,7 @@ def test_build_signal_loader_logs_bytes_after_the_last_record_only_when_the_file
 _ANY_SPEC = TimeSeriesSpec(spec_type="eeg", name="Any", unit_value=ureg.microvolt)
 
 
-def test_build_channels_gives_each_channel_its_name_and_its_own_samples(tmp_path):
+def test_build_channels_preserves_requested_order_and_header_sample_rates(tmp_path):
     file = reader.open_edf(_write_psg(tmp_path))
     channels = [
         timeseries.EdfChannel(index=1, label="Resp oro-nasal", name="resp", spec=_ANY_SPEC),
@@ -306,7 +307,11 @@ def test_build_channels_gives_each_channel_its_name_and_its_own_samples(tmp_path
     ]
     signals = timeseries.build_channels(file, channels)
     assert [signal.name for signal in signals] == ["resp", "eeg"]
-    assert len(signals[0].to_numpy()) == _SLOW_RATE * _NUM_RECORDS
+    assert [signal.time_axis for signal in signals] == [
+        RegularAxis.from_rate_hz(_SLOW_RATE),
+        RegularAxis.from_rate_hz(_FAST_RATE),
+    ]
+    assert [signal.n_values for signal in signals] == [_SLOW_RATE * _NUM_RECORDS, _FAST_RATE * _NUM_RECORDS]
 
 
 @pytest.mark.parametrize(
