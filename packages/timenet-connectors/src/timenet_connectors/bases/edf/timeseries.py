@@ -53,7 +53,7 @@ def build(file: reader.EdfFile, specs: Mapping[str, TimeSeriesSpec]) -> tuple[Si
     return build_channels(file, channels)
 
 
-def build_channels(file: reader.EdfFile, channels: Sequence[EdfChannel]) -> tuple[Signal, ...]:
+def build_channels(file: reader.EdfFile, channels: Sequence[EdfChannel], *, offset_us: int = 0) -> tuple[Signal, ...]:
     """Give one time series for each channel, for a release that does not turn every signal into one.
 
     A release can write channels that hold no measurement, or write one label twice. The caller
@@ -62,6 +62,8 @@ def build_channels(file: reader.EdfFile, channels: Sequence[EdfChannel]) -> tupl
     Args:
         file: Its open PSG file, from :func:`reader.open_edf`.
         channels: The channels to build.
+        offset_us: Where the file starts on the record's timeline, for a record whose origin
+            it shares with other files.
 
     Returns:
         One time series for each channel, in the order of ``channels``.
@@ -86,7 +88,9 @@ def build_channels(file: reader.EdfFile, channels: Sequence[EdfChannel]) -> tupl
                 name=channel.name,
                 # From the header of this file, thus the signals at 1 Hz and the one
                 # recording that writes records of 60 s need no special case.
-                time_axis=RegularAxis.from_rate_hz(Fraction(samples_per_record) / header.record_duration),
+                time_axis=RegularAxis.from_rate_hz(
+                    Fraction(samples_per_record) / header.record_duration, offset_us=offset_us
+                ),
                 loader=reader.build_signal_loader(file, index),
                 n_values=header.num_records * samples_per_record,
             )
