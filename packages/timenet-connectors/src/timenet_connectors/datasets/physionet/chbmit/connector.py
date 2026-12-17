@@ -8,12 +8,14 @@ One record is one EDF file, and not one case. An EDF file is continuous, and the
 files of a case range from 2 s to four days. TimeNet has no axis yet that holds one signal with
 gaps in it (TNET-167). A record for each case would therefore need one source for each file, and
 its exhaustive seizure task would state that no seizure happened in time that nobody recorded.
-Each record instead carries ``case_offset``, the seconds from the start of its case to its own
-start, so a consumer can place the files of a case on one timeline and see each gap.
+Instead, the records of one case share one origin, the start of the earliest file of the case,
+and each file starts at its offset from it. A consumer thus sees the files of a case on one
+timeline, with each gap.
 
 The EDF headers state surrogate dates: the release replaced each real date, and kept the time
-between the files of a case. The connector sets no ``Record.start_time`` and uses the header
-clock only to measure those offsets.
+between the files of a case. The shared origin therefore has no timestamp. The connector reads
+the header clock to place each file, and keeps it as the ``recording_start_local`` annotation,
+whose description says that the date is a surrogate.
 
 The connector adds only what the release states. Each record gets one task: where are its
 seizures? The task is exhaustive. The dataset page says that the start and end of each seizure is
@@ -31,11 +33,19 @@ that the dataset page states for the original 23 cases.
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 from timenet.dataset import Record, Source, TimeFDataset
 from timenet.errors import TimeFFormatError, TimeNetDownloadError
-from timenet.types import US_PER_S, Annotation, LocalizationMode, TemporalLocalizationTask, TimeInterval
+from timenet.types import (
+    US_PER_S,
+    Annotation,
+    LocalizationMode,
+    TemporalLocalizationTask,
+    TimeInterval,
+    TimeOrigin,
+)
 from timenet_connectors.bases.edf import reader, timeseries
 from timenet_connectors.bases.physionet import BasePhysioNetConnector
 from timenet_connectors.datasets.physionet.chbmit.channels import select_channels
@@ -59,6 +69,11 @@ SEIZURE_KEY = "seizure"
 _SUBJECT_OF_CASE = {"chb21": "chb01"}
 
 _SOURCE_NAME = "CHB-MIT scalp EEG"
+
+_RECORDING_START_DESCRIPTION = (
+    "The start of the file as its EDF header states it, with no time zone. The release replaced each real date "
+    "with a surrogate, and kept the time between the files of a case."
+)
 
 # A line of the checksum file holds a digest and a path.
 _CHECKSUM_FIELDS = 2
@@ -201,11 +216,14 @@ def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None
     # The first file in name order is not always the first in time: chb03_25 starts before
     # chb03_24, and chb02_16+ sorts before chb02_16. The earliest header clock starts the case.
     case_start = min(file.header.start_time for file in files)
+    # No timestamp, because the header dates are surrogates. Sharing the origin keeps the gaps.
+    case_origin = TimeOrigin()
     for file in files:
         entry = summary.entry_for(file.path.name)
         entry.check_channels(file.header.signals, file.path)
         channels = select_channels(file.header.signals, file.header.units, file.path.name)
-        series = timeseries.build_channels(file, channels)
+        offset_us = (file.header.start_time - case_start) // timedelta(microseconds=1)
+        series = timeseries.build_channels(file, channels, offset_us=offset_us)
 
         duration_us = reader.compute_signal_end_microseconds(file.header)
         if entry.seizures and entry.seizures[-1].end_us > duration_us:
@@ -213,28 +231,29 @@ def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None
                 f"{file.path}: the summary ends a seizure at {entry.seizures[-1].end_us // US_PER_S} s, after the "
                 f"file ends at {duration_us / US_PER_S} s"
             )
-        case_offset_s = int((file.header.start_time - case_start).total_seconds())
+        # The summary states each seizure from the start of its file.
+        seizures = [
+            TimeInterval.micros(offset_us + seizure.start_us, offset_us + seizure.end_us) for seizure in entry.seizures
+        ]
         record = Record(
             sources=[Source(_SOURCE_NAME, signals=series)],
-            time_span=TimeInterval.micros(0, duration_us),
+            start_time=case_origin,
+            time_span=TimeInterval.micros(offset_us, offset_us + duration_us),
             annotations=[
                 Annotation("subject_ids", value=[case.subject_id]),
                 Annotation(
-                    "case_offset",
-                    value=case_offset_s,
-                    unit="second",
-                    description="Seconds from the start of the earliest file of this case to the start of this file.",
+                    "recording_start_local",
+                    value=file.header.start_time.isoformat(),
+                    description=_RECORDING_START_DESCRIPTION,
                 ),
-                *(Annotation(SEIZURE_KEY, span=seizure) for seizure in entry.seizures),
+                *(Annotation(SEIZURE_KEY, span=seizure) for seizure in seizures),
             ],
             metadata={"case_id": case.case_id, "file_name": file.path.name},
         )
         dataset.add_record(record)
         # Exhaustive: the release marks every seizure (see the module docstring), so a file with no
         # seizure gets an empty target. The release defines no split.
-        dataset.add_task(
-            TemporalLocalizationTask(inputs=[record], targets=entry.seizures, mode=LocalizationMode.EXHAUSTIVE)
-        )
+        dataset.add_task(TemporalLocalizationTask(inputs=[record], targets=seizures, mode=LocalizationMode.EXHAUSTIVE))
 
 
 CONNECTOR = ChbMitConnector

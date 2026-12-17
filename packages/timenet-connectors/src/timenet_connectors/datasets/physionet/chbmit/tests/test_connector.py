@@ -9,7 +9,7 @@ import pytest
 
 from timenet.dataset import Record, TimeFDataset
 from timenet.errors import TimeFFormatError
-from timenet.types import US_PER_S, LocalizationMode, TemporalLocalizationTask, TimeInterval, read_value
+from timenet.types import LocalizationMode, TemporalLocalizationTask, TimeInterval, read_value
 from timenet_connectors.datasets.physionet.chbmit import connector as connector_module
 from timenet_connectors.datasets.physionet.chbmit.connector import (
     SHA256SUMS_SHA256,
@@ -100,7 +100,6 @@ def test_convert_gives_one_record_for_each_edf_file(dataset):
     assert [record.metadata for record in dataset.records] == [
         {"case_id": case_id, "file_name": name} for case_id, name, *_ in _FILES
     ]
-    assert all(record.time_span == TimeInterval.micros(0, _FILE_SECONDS * US_PER_S) for record in dataset.records)
 
 
 def test_a_repeated_label_keeps_the_samples_of_its_own_header_position(dataset, source):
@@ -116,17 +115,30 @@ def test_chb21_and_chb01_name_the_same_subject(dataset):
         assert _annotation_value(record, "subject_ids") == ["chb01"]
 
 
-def test_case_offset_counts_seconds_from_each_cases_earliest_file(dataset):
-    assert _annotation_value(_record(dataset, "chb01_01.edf"), "case_offset") == 0
-    assert _annotation_value(_record(dataset, "chb01_02.edf"), "case_offset") == 14
-    assert _annotation_value(_record(dataset, "chb21_01.edf"), "case_offset") == 2 * 60 * 60
-    assert _annotation_value(_record(dataset, "chb21_02.edf"), "case_offset") == 0
+def test_the_files_of_a_case_share_one_origin_at_the_start_of_its_earliest_file(dataset):
+    offsets_s = {"chb01_01.edf": 0, "chb01_02.edf": 14, "chb21_01.edf": 2 * 60 * 60, "chb21_02.edf": 0}
+    for file_name, offset_s in offsets_s.items():
+        record = _record(dataset, file_name)
+        span = TimeInterval.seconds(offset_s, offset_s + _FILE_SECONDS)
+        assert record.time_span == span
+        assert {signal.span_us for signal in record.signals} == {(span.start_us, span.end_us)}
+
+    chb01_origin, chb01_02_origin, chb21_origin, chb21_02_origin = (
+        _record(dataset, file_name).start_time for file_name in offsets_s
+    )
+    assert chb01_origin is chb01_02_origin
+    assert chb21_origin is chb21_02_origin
+    assert chb01_origin is not chb21_origin
+    # The header dates are surrogates.
+    assert chb01_origin.timestamp is None
+    assert _annotation_value(_record(dataset, "chb01_02.edf"), "recording_start_local") == "1990-01-02T00:00:04"
 
 
 def test_localization_targets_match_the_summary(dataset):
     expected = {
         "chb01_01.edf": (),
-        "chb01_02.edf": (TimeInterval.seconds(3, 6),),
+        # chb01_02 starts 14 s after chb01_01.
+        "chb01_02.edf": (TimeInterval.seconds(17, 20),),
         "chb21_01.edf": (),
         "chb21_02.edf": (TimeInterval.seconds(2, 4), TimeInterval.seconds(8, 10)),
     }

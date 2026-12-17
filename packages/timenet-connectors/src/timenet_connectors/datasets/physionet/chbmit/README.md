@@ -26,16 +26,20 @@ Each EDF file is one continuous recording. The files of a case have gaps between
 four days *(measured: chb10)*. A TimeNet signal cannot contain a gap yet (TNET-167), so each file
 becomes its own record.
 
-Each record carries `case_offset`: the seconds from the start of the earliest file of its case to
-the start of the record. It comes from the EDF header clocks. A consumer can place the files of a
-case on one timeline and see each gap. The record metadata holds `case_id` and `file_name`.
+The records of one case share one `TimeOrigin`, at the start of the earliest file of the case.
+Each file starts at its offset from that origin, which the EDF header clocks give. A consumer thus
+sees the files of a case on one timeline, with each gap. The record metadata holds `case_id` and
+`file_name`.
 
 ### The dates are not real
 
 The release replaced every date with a surrogate and kept the time between the files of a case.
-The connector sets no `Record.start_time`. It reads the header clock only to measure
-`case_offset`, which crosses midnight correctly because the header states a date. The summary
-clock does not wrap: it counts hours past 24, up to 27.
+EDF requires a start date in every header, so the release had to state one. The shared origin of a
+case has no timestamp, because a timestamp claims a real point in time. The connector reads the
+header clock to place each file, which crosses midnight correctly because the header states a date.
+It keeps that clock as the `recording_start_local` annotation of each record, whose description
+says that the date is a surrogate. The summary clock does not wrap: it counts hours past 24, up to
+27.
 
 ### Channels come from each file
 
@@ -142,4 +146,4 @@ fewer records than its header states still stops the build.
 ### File order is not time order twice
 
 `chb03_25` starts before `chb03_24`, and `chb02_16+` sorts before `chb02_16` but starts after it
-*(measured)*. Records follow the file names, and `case_offset` follows the clock.
+*(measured)*. Records follow the file names, and the offset of each file follows the clock.
