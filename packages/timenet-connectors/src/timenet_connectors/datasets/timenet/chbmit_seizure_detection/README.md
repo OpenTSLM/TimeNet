@@ -77,8 +77,9 @@ One `ClassificationTask` per window, with the labels `seizure` and `no seizure`.
   windows of one split are therefore not independent samples. No window crosses a split.
 - **Reproducible.** The length of the n-th window of a file comes from a BLAKE2 hash of the file
   name and n, not from a random generator. Every build gives the same windows, in any file order
-  and on any Python version. The first window starts at the file start. The stretch after the last
-  window, too short for the next length, gets no task.
+  and on any Python version. The first window starts at the file start. The parent places each
+  file at its offset on the timeline of its case, so the windows of a later file start there. The
+  stretch after the last window, too short for the next length, gets no task.
 - **`seizure_overlap`.** Each window task carries an annotation of that name: the seconds of its
   window that a marked seizure covers, from 0 to the window length. The marks and the windows are
   whole seconds, so the overlap is too. The connector refuses a parent whose marks are not whole

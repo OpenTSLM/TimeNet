@@ -27,7 +27,8 @@ from timenet_connectors.datasets.timenet.chbmit_seizure_detection.windows import
 
 
 # A synthetic release of two cases, written by these tests: chb21 (the subject of chb01, in train)
-# and chb03 (in validation). Every time and seizure is invented.
+# and chb03 (in validation). Every time and seizure is invented. chb21_02 starts 60 s after
+# chb21_01, so the parent places it at 60 s on the timeline of its case.
 _RATE_HZ = 256
 _FILE_SECONDS = 40
 _LABELS = ("FP1-F7", "T8-P8")
@@ -52,6 +53,11 @@ Seizure 1 Start Time: 16 seconds
 Seizure 1 End Time: 19 seconds
 Seizure 2 Start Time: 36 seconds
 Seizure 2 End Time: 38 seconds
+
+File Name: chb21_02.edf
+File Start Time: 10:01:00
+File End Time: 10:01:40
+Number of Seizures in File: 0
 """,
     "chb03": _SUMMARY_HEAD
     + """
@@ -62,29 +68,37 @@ Number of Seizures in File: 0
 """,
 }
 
+# The files of each case, with the clock that each header states.
+_FILE_STARTS = {
+    "chb21": (("chb21_01.edf", time(10, 0, 0)), ("chb21_02.edf", time(10, 1, 0))),
+    "chb03": (("chb03_01.edf", time(10, 0, 0)),),
+}
+
 
 def _write_case(root: Path, case_id: str) -> ChbMitCase:
     case_dir = root / case_id
     case_dir.mkdir()
     summary_path = case_dir / f"{case_id}-summary.txt"
     summary_path.write_text(_SUMMARIES[case_id], encoding="utf-8")
-    edf_path = case_dir / f"{case_id}_01.edf"
     rng = np.random.default_rng(0)
-    signals = [
-        edfio.EdfSignal(
-            rng.uniform(-100, 100, _RATE_HZ * _FILE_SECONDS),
-            _RATE_HZ,
-            label=label,
-            physical_dimension="uV",
-            physical_range=(-800.0, 800.0),
-            digital_range=(-2048, 2047),
-        )
-        for label in _LABELS
-    ]
-    edf = edfio.Edf(signals, starttime=time(10, 0, 0), data_record_duration=1)
-    edf.startdate = date(1990, 1, 1)
-    edf.write(edf_path)
-    return ChbMitCase(case_id=case_id, summary_path=summary_path, edf_paths=(edf_path,))
+    edf_paths = []
+    for file_name, start_time in _FILE_STARTS[case_id]:
+        signals = [
+            edfio.EdfSignal(
+                rng.uniform(-100, 100, _RATE_HZ * _FILE_SECONDS),
+                _RATE_HZ,
+                label=label,
+                physical_dimension="uV",
+                physical_range=(-800.0, 800.0),
+                digital_range=(-2048, 2047),
+            )
+            for label in _LABELS
+        ]
+        edf = edfio.Edf(signals, starttime=start_time, data_record_duration=1)
+        edf.startdate = date(1990, 1, 1)
+        edf.write(case_dir / file_name)
+        edf_paths.append(case_dir / file_name)
+    return ChbMitCase(case_id=case_id, summary_path=summary_path, edf_paths=tuple(edf_paths))
 
 
 @contextmanager
@@ -129,11 +143,16 @@ def test_each_record_gets_its_localization_task_again_with_the_targets_of_the_pa
         assert task.targets == (TimeInterval.seconds(16, 19), TimeInterval.seconds(36, 38))
 
 
-# The windows of each 40 s file, in seconds, with the seconds a seizure covers. The seizures of
-# chb21_01 are [16, 19) and [36, 38): [7, 16) and [19, 29) only touch the first. chb03_01 has none.
+# The windows of each 40 s file, in seconds on the timeline of its case, with the seconds a seizure
+# covers. The seizures of chb21_01 are [16, 19) and [36, 38): [7, 16) and [19, 29) only touch the
+# first. chb21_02 starts at 60 s and has none, and neither has chb03_01.
 _EXPECTED_WINDOWS = {
     "chb21_01.edf": [
         (0, 7, 0), (3, 11, 0), (7, 16, 0), (11, 21, 3), (16, 22, 3), (19, 29, 0), (24, 34, 0), (29, 38, 2),
+    ],
+    "chb21_02.edf": [
+        (60, 66, 0), (63, 73, 0), (68, 74, 0), (71, 79, 0), (75, 81, 0), (78, 85, 0), (81, 90, 0), (85, 93, 0),
+        (89, 99, 0),
     ],
     "chb03_01.edf": [
         (0, 6, 0), (3, 10, 0), (6, 16, 0), (11, 17, 0), (14, 20, 0), (17, 25, 0), (21, 30, 0), (25, 34, 0),
@@ -192,7 +211,7 @@ def test_a_parent_record_whose_subject_has_no_split_is_refused(release_dir):
 def test_a_parent_seizure_that_does_not_start_on_a_whole_second_is_refused(release_dir):
     case = _write_case(release_dir / "release", "chb21")
     parent = ChbMitConnector().convert(ChbMitSource(cases=(case,)))
-    (record,) = parent.records
+    record = _record(parent, "chb21_01.edf")
     record.annotations = [
         one if one.key != "seizure" else type(one)("seizure", span=TimeInterval.micros(16_500_000, 19 * US_PER_S))
         for one in record.annotations
@@ -211,7 +230,7 @@ def test_every_case_of_the_parent_belongs_to_a_subject_with_a_split():
 
 def test_windows_last_6_to_10_s_and_each_starts_half_the_previous_length_later():
     duration_us = 3600 * US_PER_S
-    windows = list(iter_windows("chb01_03.edf", duration_us))
+    windows = list(iter_windows("chb01_03.edf", TimeInterval.micros(0, duration_us)))
     lengths_s = [(window.end_us - window.start_us) // US_PER_S for window in windows]
     assert set(lengths_s) == set(range(MIN_WINDOW_S, MAX_WINDOW_S + 1))
     assert windows[0].start_us == 0
@@ -224,7 +243,8 @@ def test_windows_last_6_to_10_s_and_each_starts_half_the_previous_length_later()
 def test_the_windows_of_a_file_depend_only_on_its_name():
     def windows_of(name: str) -> list[tuple[int, int]]:
         return [
-            (window.start_us // US_PER_S, window.end_us // US_PER_S) for window in iter_windows(name, 40 * US_PER_S)
+            (window.start_us // US_PER_S, window.end_us // US_PER_S)
+            for window in iter_windows(name, TimeInterval.seconds(0, 40))
         ]
 
     # Pinned, so a change of the hash or the step that would move the windows of a published release

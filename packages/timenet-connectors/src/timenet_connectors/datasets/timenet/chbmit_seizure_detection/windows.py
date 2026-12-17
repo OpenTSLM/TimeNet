@@ -96,7 +96,7 @@ def _pick_window_length_s(file_name: str, index: int) -> int:
     return MIN_WINDOW_S + int.from_bytes(digest) % (MAX_WINDOW_S - MIN_WINDOW_S + 1)
 
 
-def iter_windows(file_name: str, duration_us: int) -> Iterator[TimeInterval]:
+def iter_windows(file_name: str, span: TimeInterval) -> Iterator[TimeInterval]:
     """Give the windows of a recording, as the module docstring describes.
 
     The first window starts at the recording start. The last one ends before the recording does,
@@ -104,16 +104,16 @@ def iter_windows(file_name: str, duration_us: int) -> Iterator[TimeInterval]:
 
     Args:
         file_name: The name of the file of the recording, which picks the window lengths.
-        duration_us: The length of the recording.
+        span: Where the recording lies on the timeline of its record.
 
     Yields:
         Each window, in time order.
     """
-    start_us = 0
+    start_us = span.start_us
     for index in itertools.count():
         length_s = _pick_window_length_s(file_name, index)
         end_us = start_us + length_s * US_PER_S
-        if end_us > duration_us:
+        if end_us > span.end_us:
             return
 
         yield TimeInterval.micros(start_us, end_us)
@@ -121,7 +121,7 @@ def iter_windows(file_name: str, duration_us: int) -> Iterator[TimeInterval]:
 
 
 def iter_window_tasks(
-    record: Record, seizures: Sequence[TimeInterval], *, file_name: str, duration_us: int, split: Split
+    record: Record, seizures: Sequence[TimeInterval], *, file_name: str, span: TimeInterval, split: Split
 ) -> Iterator[ClassificationTask]:
     """Ask, for each window of a recording, whether it holds a seizure.
 
@@ -131,13 +131,13 @@ def iter_window_tasks(
         record: The record that holds the recording.
         seizures: The marked seizures of the recording, which do not overlap.
         file_name: The name of the file of the recording.
-        duration_us: The length of the recording.
+        span: Where the recording lies on the timeline of its record.
         split: The split of the tasks.
 
     Yields:
         One task for each window of :func:`iter_windows`, in time order.
     """
-    for window in iter_windows(file_name, duration_us):
+    for window in iter_windows(file_name, span):
         overlap_us = measure_seizure_overlap_us(seizures, window)
         label = WindowLabel.SEIZURE if overlap_us else WindowLabel.NO_SEIZURE
         yield ClassificationTask(
