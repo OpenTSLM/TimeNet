@@ -59,8 +59,10 @@ class _Recording:
 
     record: Record
     file_name: str
-    duration_us: int
-    # The marked seizures, in onset order, as whole-record intervals from the file start.
+    # Where the file lies on the timeline of its case. The parent places the files of a case on one
+    # shared origin, so a later file starts after 0.
+    span: TimeInterval
+    # The marked seizures, in onset order, as whole-record intervals on the same timeline.
     seizures: tuple[TimeInterval, ...]
     split: Split
 
@@ -105,7 +107,7 @@ def _read_recording(record: Record) -> _Recording:
         The record with its seizures and the split of its subject.
 
     Raises:
-        TimeNetConnectorError: If the record names no file, does not start at 0, names no single
+        TimeNetConnectorError: If the record names no file, does not start on a whole second, names no single
             subject, names a subject with no split, or holds a seizure annotation that spans no time
             interval or does not start and end on a whole second.
     """
@@ -114,8 +116,12 @@ def _read_recording(record: Record) -> _Recording:
         raise TimeNetConnectorError(f"parent record {record.id} names no file, got {file_name!r}")
 
     span = record.time_span
-    if not isinstance(span, TimeInterval) or span.start_us != 0:
-        raise TimeNetConnectorError(f"{file_name}: the parent record does not span its file from 0, got {span!r}")
+    # The windows start at the file start and the marks are whole seconds, so the file start must be
+    # one too, or the overlap of a window could fall between whole seconds.
+    if not isinstance(span, TimeInterval) or span.start_us % US_PER_S:
+        raise TimeNetConnectorError(
+            f"{file_name}: the parent record does not span its file from a whole second, got {span!r}"
+        )
 
     subject_values = [read_value(one.value) for one in record.annotations if one.key == "subject_ids"]
     match subject_values:
@@ -144,9 +150,7 @@ def _read_recording(record: Record) -> _Recording:
                 f"{file_name}: a seizure of the parent does not start and end on a whole second, got {one.span!r}"
             )
         seizures.append(one.span)
-    return _Recording(
-        record=record, file_name=file_name, duration_us=span.end_us, seizures=tuple(seizures), split=split
-    )
+    return _Recording(record=record, file_name=file_name, span=span, seizures=tuple(seizures), split=split)
 
 
 def _iter_tasks(recordings: list[_Recording]) -> Iterator[Task]:
@@ -162,9 +166,7 @@ def _iter_tasks(recordings: list[_Recording]) -> Iterator[Task]:
         yield TemporalLocalizationTask(
             inputs=[one.record], targets=one.seizures, mode=LocalizationMode.EXHAUSTIVE, split=one.split
         )
-        yield from iter_window_tasks(
-            one.record, one.seizures, file_name=one.file_name, duration_us=one.duration_us, split=one.split
-        )
+        yield from iter_window_tasks(one.record, one.seizures, file_name=one.file_name, span=one.span, split=one.split)
 
 
 CONNECTOR = ChbMitSeizureDetectionConnector
