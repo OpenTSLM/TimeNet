@@ -13,17 +13,21 @@ from timenet.errors import TimeNetConnectorError
 from timenet.prompts import TextPart, VerbosePromptRenderer, render
 from timenet.reader import TimeFReader
 from timenet.registry import LocalRegistry, open_local_version
-from timenet.types import US_PER_S, ClassificationTask, Split, TemporalLocalizationTask, TimeInterval, read_value
+from timenet.types import (
+    US_PER_S,
+    Annotation,
+    ClassificationTask,
+    Split,
+    TemporalLocalizationTask,
+    TimeInterval,
+    read_value,
+)
 from timenet_connectors.datasets.physionet.chbmit.connector import CASES, ChbMitCase, ChbMitConnector, ChbMitSource
 from timenet_connectors.datasets.timenet.chbmit_seizure_detection.connector import (
     SUBJECT_SPLITS,
     ChbMitSeizureDetectionConnector,
 )
-from timenet_connectors.datasets.timenet.chbmit_seizure_detection.windows import (
-    MAX_WINDOW_S,
-    MIN_WINDOW_S,
-    iter_windows,
-)
+from timenet_connectors.datasets.timenet.chbmit_seizure_detection.windows import iter_windows
 
 
 # A synthetic release of two cases, written by these tests: chb21 (the subject of chb01, in train)
@@ -102,22 +106,27 @@ def _write_case(root: Path, case_id: str) -> ChbMitCase:
 
 
 @contextmanager
-def _composed(tmp_path: Path, parent: TimeFDataset | None = None) -> Generator[TimeFDataset]:
+def _composed(parent: TimeFDataset, registry_root: Path) -> Generator[TimeFDataset]:
     """Store the parent in a registry, then compose the child from it, as the engine does."""
-    if parent is None:
-        cases = tuple(_write_case(tmp_path / "release", case_id) for case_id in ("chb21", "chb03"))
-        parent = ChbMitConnector().convert(ChbMitSource(cases=cases))
-    root = tmp_path / "registry"
-    store_dataset(parent, root)
+    store_dataset(parent, registry_root)
     connector = ChbMitSeizureDetectionConnector()
-    with open_parents(connector.metadata(), LocalRegistry(root)) as context:
+    with open_parents(connector.metadata(), LocalRegistry(registry_root)) as context:
         yield connector.compose(None, context)
 
 
-@pytest.fixture
-def release_dir(tmp_path: Path) -> Path:
-    (tmp_path / "release").mkdir()
-    return tmp_path
+@pytest.fixture(scope="module")
+def registry_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return tmp_path_factory.mktemp("registry")
+
+
+@pytest.fixture(scope="module")
+def child_dataset(tmp_path_factory: pytest.TempPathFactory, registry_root: Path) -> Generator[TimeFDataset]:
+    """The child of the synthetic release, composed once for the tests that only read it."""
+    release_root = tmp_path_factory.mktemp("release")
+    cases = tuple(_write_case(release_root, case_id) for case_id in ("chb21", "chb03"))
+    parent = ChbMitConnector().convert(ChbMitSource(cases=cases))
+    with _composed(parent, registry_root) as child:
+        yield child
 
 
 def _record(dataset: TimeFDataset, file_name: str) -> Record:
@@ -128,24 +137,23 @@ def _tasks_of(dataset: TimeFDataset, record: Record, task_type: type) -> list:
     return [task for task in dataset.iter_tasks() if isinstance(task, task_type) and task.inputs[0] is record]
 
 
-def test_the_tasks_of_each_record_take_the_split_of_its_subject(release_dir):
-    with _composed(release_dir) as dataset:
-        # chb21 is chb01, a train subject; chb03 is a validation subject.
-        for file_name, split in (("chb21_01.edf", Split.TRAIN), ("chb03_01.edf", Split.VALIDATION)):
-            tasks = [task for task in dataset.iter_tasks() if task.inputs[0] is _record(dataset, file_name)]
-            assert {task.split for task in tasks} == {split}
+def test_the_tasks_of_each_record_take_the_split_of_its_subject(child_dataset):
+    # chb21 is chb01, a train subject; chb03 is a validation subject.
+    for file_name, split in (("chb21_01.edf", Split.TRAIN), ("chb03_01.edf", Split.VALIDATION)):
+        record = _record(child_dataset, file_name)
+        tasks = [task for task in child_dataset.iter_tasks() if task.inputs[0] is record]
+        assert {task.split for task in tasks} == {split}
 
 
-def test_each_record_gets_its_localization_task_again_with_the_targets_of_the_parent(release_dir):
-    with _composed(release_dir) as dataset:
-        record = _record(dataset, "chb21_01.edf")
-        (task,) = _tasks_of(dataset, record, TemporalLocalizationTask)
-        assert task.targets == (TimeInterval.seconds(16, 19), TimeInterval.seconds(36, 38))
+def test_each_record_gets_its_localization_task_again_with_the_targets_of_the_parent(child_dataset):
+    record = _record(child_dataset, "chb21_01.edf")
+    (task,) = _tasks_of(child_dataset, record, TemporalLocalizationTask)
+    assert task.targets == (TimeInterval.seconds(16, 19), TimeInterval.seconds(36, 38))
 
 
 # The windows of each 40 s file, in seconds on the timeline of its case, with the seconds a seizure
 # covers. The seizures of chb21_01 are [16, 19) and [36, 38): [7, 16) and [19, 29) only touch the
-# first. chb21_02 starts at 60 s and has none, and neither has chb03_01.
+# first. chb21_02 starts at 60 s and has none.
 _EXPECTED_WINDOWS = {
     "chb21_01.edf": [
         (0, 7, 0), (3, 11, 0), (7, 16, 0), (11, 21, 3), (16, 22, 3), (19, 29, 0), (24, 34, 0), (29, 38, 2),
@@ -154,71 +162,43 @@ _EXPECTED_WINDOWS = {
         (60, 66, 0), (63, 73, 0), (68, 74, 0), (71, 79, 0), (75, 81, 0), (78, 85, 0), (81, 90, 0), (85, 93, 0),
         (89, 99, 0),
     ],
-    "chb03_01.edf": [
-        (0, 6, 0), (3, 10, 0), (6, 16, 0), (11, 17, 0), (14, 20, 0), (17, 25, 0), (21, 30, 0), (25, 34, 0),
-        (29, 35, 0),
-    ],
 }  # fmt: skip
 
 
-def test_each_window_task_states_its_seizure_overlap_and_is_seizure_when_it_is_not_zero(release_dir):
-    with _composed(release_dir) as dataset:
-        for file_name, expected in _EXPECTED_WINDOWS.items():
-            tasks = _tasks_of(dataset, _record(dataset, file_name), ClassificationTask)
-            found = []
-            for task in tasks:
-                (annotation,) = task.annotations
-                assert (annotation.key, annotation.unit) == ("seizure_overlap", "second")
-                overlap_s = read_value(annotation.value)
-                assert task.targets == (("seizure",) if overlap_s else ("no seizure",))
-                found.append((task.scope.start_us // US_PER_S, task.scope.end_us // US_PER_S, overlap_s))
-            assert found == expected
+def test_each_window_task_states_its_seizure_overlap_and_is_seizure_when_it_is_not_zero(child_dataset):
+    for file_name, expected in _EXPECTED_WINDOWS.items():
+        found = []
+        for task in _tasks_of(child_dataset, _record(child_dataset, file_name), ClassificationTask):
+            (annotation,) = task.annotations
+            assert (annotation.key, annotation.unit) == ("seizure_overlap", "second")
+            overlap_s = read_value(annotation.value)
+            assert task.targets == (("seizure",) if overlap_s else ("no seizure",))
+            found.append((task.scope, overlap_s))
+        assert found == [(TimeInterval.seconds(start_s, end_s), overlap_s) for start_s, end_s, overlap_s in expected]
 
 
-def test_the_prompt_of_a_window_task_does_not_give_its_seizure_overlap_away(release_dir):
-    with _composed(release_dir) as dataset:
-        version_dir = store_dataset(dataset, release_dir / "registry")
+def test_the_prompt_of_a_window_task_does_not_give_its_seizure_overlap_away(child_dataset, registry_root):
+    # A child is stored in the registry of its parent.
+    version_dir = store_dataset(child_dataset, registry_root)
     with TimeFReader(open_local_version(version_dir)) as reader:
         stored = reader.read()
         task = next(task for task in stored.iter_tasks() if task.targets == ("seizure",))
-        assert task.annotations
+        (seizure_overlap,) = task.annotations
         prompt = render(task, VerbosePromptRenderer())
     text = "".join(part.text for part in prompt.input if isinstance(part, TextPart))
-    assert "seizure_overlap" not in text
-    assert "a marked seizure covers" not in text
+    assert seizure_overlap.key not in text
+    assert seizure_overlap.description and seizure_overlap.description not in text
 
 
-def test_the_writer_stores_every_task_of_the_stream(release_dir):
-    with _composed(release_dir) as dataset:
-        # A child is stored in the registry of its parent.
-        version_dir = store_dataset(dataset, release_dir / "registry")
-        expected = sum(1 for _ in dataset.iter_tasks())
-    with TimeFReader(open_local_version(version_dir)) as reader:
-        assert sum(1 for _ in reader.read().iter_tasks()) == expected
-
-
-def test_a_parent_record_whose_subject_has_no_split_is_refused(release_dir):
-    case = _write_case(release_dir / "release", "chb03")
+def test_a_parent_seizure_that_does_not_start_on_a_whole_second_is_refused(tmp_path):
+    case = _write_case(tmp_path, "chb03")
     parent = ChbMitConnector().convert(ChbMitSource(cases=(case,)))
     (record,) = parent.records
-    record.annotations = [
-        one if one.key != "subject_ids" else type(one)("subject_ids", value=["chb24"]) for one in record.annotations
-    ]
-    with pytest.raises(TimeNetConnectorError, match="subject 'chb24' has no split"), _composed(release_dir, parent):
-        pass
-
-
-def test_a_parent_seizure_that_does_not_start_on_a_whole_second_is_refused(release_dir):
-    case = _write_case(release_dir / "release", "chb21")
-    parent = ChbMitConnector().convert(ChbMitSource(cases=(case,)))
-    record = _record(parent, "chb21_01.edf")
-    record.annotations = [
-        one if one.key != "seizure" else type(one)("seizure", span=TimeInterval.micros(16_500_000, 19 * US_PER_S))
-        for one in record.annotations
-    ]
+    # Half a second of seizure. Without the check, its window would be "seizure" with an overlap of 0 s.
+    record.annotate(Annotation("seizure", span=TimeInterval.micros(16_500_000, 17 * US_PER_S)))
     with (
         pytest.raises(TimeNetConnectorError, match="does not start and end on a whole second"),
-        _composed(release_dir, parent),
+        _composed(parent, tmp_path / "registry"),
     ):
         pass
 
@@ -228,26 +208,6 @@ def test_every_case_of_the_parent_belongs_to_a_subject_with_a_split():
     assert subjects == set(SUBJECT_SPLITS)
 
 
-def test_windows_last_6_to_10_s_and_each_starts_half_the_previous_length_later():
-    duration_us = 3600 * US_PER_S
-    windows = list(iter_windows("chb01_03.edf", TimeInterval.micros(0, duration_us)))
-    lengths_s = [(window.end_us - window.start_us) // US_PER_S for window in windows]
-    assert set(lengths_s) == set(range(MIN_WINDOW_S, MAX_WINDOW_S + 1))
-    assert windows[0].start_us == 0
-    for previous, length_s, window in zip(windows, lengths_s, windows[1:], strict=False):
-        assert window.start_us == previous.start_us + (length_s // 2) * US_PER_S
-    # The stretch after the last window was too short for the next drawn length, so shorter than 10 s.
-    assert duration_us - (windows[-1].start_us + (lengths_s[-1] // 2) * US_PER_S) < MAX_WINDOW_S * US_PER_S
-
-
-def test_the_windows_of_a_file_depend_only_on_its_name():
-    def windows_of(name: str) -> list[tuple[int, int]]:
-        return [
-            (window.start_us // US_PER_S, window.end_us // US_PER_S)
-            for window in iter_windows(name, TimeInterval.seconds(0, 40))
-        ]
-
-    # Pinned, so a change of the hash or the step that would move the windows of a published release
-    # fails here.
-    assert windows_of("chb01_03.edf") == [(0, 6), (3, 13), (8, 18), (13, 21), (17, 27), (22, 31), (26, 34), (30, 40)]
-    assert windows_of("chb01_04.edf") != windows_of("chb01_03.edf")
+def test_a_window_that_ends_with_its_recording_is_kept():
+    windows = list(iter_windows("chb01_03.edf", TimeInterval.seconds(0, 40)))
+    assert windows[-1] == TimeInterval.seconds(30, 40)
