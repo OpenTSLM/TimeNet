@@ -9,14 +9,14 @@ from timenet.connectors import BaseConnector
 from timenet.connectors.context import BuildContext
 from timenet.dataset import Record, Signal, TimeFDataset
 from timenet.errors import TimeFFormatError
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import iter_cases, moment_us
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import iter_cases, local_timestamp_us
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.derived import (
     derived_signal,
     parent_records,
     sample_offsets,
     timestamp_positions,
 )
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.records import Built
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.records import TimedRecord
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import REPO, REVISION
 from timenet_connectors.datasets.yang_ai_lab.hearts_harespod.records import case_records
 from timenet_connectors.datasets.yang_ai_lab.hearts_harespod.release import TASKS
@@ -45,7 +45,7 @@ class HeartsHarespodConnector(BaseConnector[list[Path]]):
         parents = parent_records(context)
         dataset = TimeFDataset(metadata=self.metadata())
         for case in iter_cases(raw_refs[0], TASKS):
-            original = parents[f"harespod-{case.payload['subject_id']}"]
+            original = parents[f"harespod-{case.subject()}"]
             records = case_records(case)
             for built in (*records.inputs, *records.candidates):
                 _derive_record(built, original, reset_clock=case.task.endswith("pairing"))
@@ -54,10 +54,10 @@ class HeartsHarespodConnector(BaseConnector[list[Path]]):
         return dataset
 
 
-def _derive_record(built: Built, original: Record, *, reset_clock: bool) -> None:
+def _derive_record(built: TimedRecord, original: Record, *, reset_clock: bool) -> None:
     """Replace a benchmark record's signals with checked source windows."""
     original_signals = {signal.name: signal for signal in original.signals}
-    parent_origin = moment_us(original.metadata["recording_start_local"])
+    parent_origin = local_timestamp_us(original.metadata["recording_start_local"])
     for source in built.record.sources:
         source.signals = tuple(
             _window(signal, original_signals[signal.name], built.origin_us, parent_origin, reset_clock=reset_clock)
