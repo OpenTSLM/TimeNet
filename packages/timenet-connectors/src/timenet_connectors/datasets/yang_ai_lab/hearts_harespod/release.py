@@ -21,6 +21,13 @@ HEART_RATE_NORM = TimeSeriesSpec(
 _RANKING = TaskDef(AnswerTask, inputs=("segment_dfs",))
 
 COLUMN_SPECS = {"rsp": RESPIRATION_NORM, "spo": SPO2_NORM, "hr": HEART_RATE_NORM}
+# The labels are listed in the order used in the benchmark questions.
+WINDOW_NAMES = {
+    "segment_dfs": {"A": "A", "B": "B", "C": "C"},
+    "respiration_dfs": {"A": "respiration_A", "B": "respiration_B"},
+    "hr_dfs": {"1": "hr_1", "2": "hr_2"},
+    "spo_dfs": {"1": "spo_1", "2": "spo_2"},
+}
 CANDIDATE_KEYS = {"hr_resp_pairing": "hr_dfs", "spo2_resp_pairing": "spo_dfs"}
 
 TASKS: dict[str, TaskDef] = {

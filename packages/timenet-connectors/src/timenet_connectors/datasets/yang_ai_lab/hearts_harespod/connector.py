@@ -47,8 +47,8 @@ class HeartsHarespodConnector(BaseConnector[list[Path]]):
         for case in iter_cases(raw_refs[0], TASKS):
             original = parents[f"harespod-{case.subject()}"]
             records = case_records(case)
-            for built in (*records.inputs, *records.candidates):
-                _derive_record(built, original, reset_clock=case.task.endswith("pairing"))
+            for built in (*records.inputs.values(), *records.candidates.values()):
+                _derive_record(built, original, reset_clock=bool(records.candidates))
                 dataset.add_record(record=built.record)
             dataset.add_tasks(tasks=[convert_case(case, records)])
         return dataset
@@ -112,7 +112,8 @@ def _match_window(expected: Signal, original: Signal, values: pa.Array) -> pa.Ar
         raise TimeFFormatError(f"{expected.name}: expected one original HARESPOD window, found {len(matches)}")
     start = matches[0]
     offsets = sample_offsets(original)[start : start + len(reference)]
-    if not np.array_equal(offsets - offsets[0], sample_offsets(expected) - sample_offsets(expected)[0]):
+    expected_offsets = sample_offsets(expected)
+    if not np.array_equal(offsets - offsets[0], expected_offsets - expected_offsets[0]):
         raise TimeFFormatError(f"{expected.name}: matched HARESPOD window has a different sample clock")
     return values.slice(start, len(reference))
 

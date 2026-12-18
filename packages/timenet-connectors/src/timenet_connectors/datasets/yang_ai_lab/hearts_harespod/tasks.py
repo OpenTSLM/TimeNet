@@ -21,35 +21,28 @@ def convert_case(case: Case, records: CaseRecords) -> Task:
     Raises:
         TimeFFormatError: If a ranking does not order all input records.
     """
-    inputs = tuple(built.record for built in records.inputs)
+    inputs = tuple(built.record for built in records.inputs.values())
     shared = task_fields(case, inputs, PROMPTS[case.directory].substitute())
     if case.definition.task_type is TSCorrespondenceTask:
-        pool = tuple(built.record for built in records.candidates)
-        return TSCorrespondenceTask(candidate_records=pool, targets=_matches(case, inputs, pool), **shared)
+        pool = tuple(built.record for built in records.candidates.values())
+        return TSCorrespondenceTask(candidate_records=pool, targets=_matches(case, records), **shared)
     answer = case.payload[ANSWER_KEY]
-    names = sorted(str(record.metadata["source_record_id"]).rsplit("-", 1)[1] for record in inputs)
-    if sorted(str(label) for label in answer) != names:
-        raise TimeFFormatError(f"HEARTS {case.id} answer {answer!r} does not order the records {names}")
-    return AnswerTask(targets=(json.dumps([str(label) for label in answer]),), **shared)
+    if (
+        not isinstance(answer, list)
+        or not all(isinstance(label, str) for label in answer)
+        or sorted(answer) != sorted(records.inputs)
+    ):
+        raise TimeFFormatError(f"HEARTS {case.id} answer {answer!r} must order {list(records.inputs)}")
+    return AnswerTask(targets=(json.dumps(answer),), **shared)
 
 
-def _matches(case: Case, inputs: tuple[Record, ...], pool: tuple[Record, ...]) -> tuple[Record, ...]:
-    """Resolve a pairing answer, a map of input suffix to candidate suffix, to candidates in input order.
-
-    Returns:
-        The matched candidates.
-
-    Raises:
-        TimeFFormatError: If the answer does not pair every input with a candidate of its own.
-    """
+def _matches(case: Case, records: CaseRecords) -> tuple[Record, ...]:
     answer = case.payload[ANSWER_KEY]
-    candidates = {str(record.metadata["source_record_id"]).rsplit("_", 1)[1]: record for record in pool}
-    try:
-        matched = tuple(
-            candidates[str(answer[str(record.metadata["source_record_id"]).rsplit("_", 1)[1]])] for record in inputs
-        )
-    except KeyError as exc:
-        raise TimeFFormatError(f"HEARTS {case.id} answer {answer!r} names no candidate for every input") from exc
-    if len({record.id for record in matched}) != len(matched):
-        raise TimeFFormatError(f"HEARTS {case.id} answer {answer!r} pairs two inputs with one candidate")
-    return matched
+    if (
+        not isinstance(answer, dict)
+        or answer.keys() != records.inputs.keys()
+        or not all(isinstance(label, str) for label in answer.values())
+        or sorted(answer.values()) != sorted(records.candidates)
+    ):
+        raise TimeFFormatError(f"HEARTS {case.id} answer {answer!r} must pair each input and candidate exactly once")
+    return tuple(records.candidates[answer[label]].record for label in records.inputs)

@@ -11,8 +11,11 @@ from timenet.reader import TimeFReader
 from timenet.registry import LocalRegistry, open_local_version
 from timenet.types import TimeSeriesSpec, read_values
 from timenet_connectors.datasets.oca_john.harespod.connector import HarespodConnector
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case
 from timenet_connectors.datasets.yang_ai_lab.hearts_harespod.connector import HeartsHarespodConnector, _window
+from timenet_connectors.datasets.yang_ai_lab.hearts_harespod.records import case_records
 from timenet_connectors.datasets.yang_ai_lab.hearts_harespod.release import TASKS
+from timenet_connectors.datasets.yang_ai_lab.hearts_harespod.tasks import convert_case
 
 
 def signal(values, name="original", rate=100):
@@ -83,3 +86,24 @@ def _test_window(expected, original, *args, **kwargs):
     parent = TimeFDataset(metadata=HarespodConnector().metadata())
     parent.add_record(Record(sources=[Source(name="Respiration", signals=[original])]))
     return _window(expected, original, *args, **kwargs)
+
+
+def test_pairing_follows_question_labels_even_when_source_order_differs(tmp_path):
+    directory = "harespod/hr_resp_pairing"
+    clock = pd.to_timedelta([0, 1], unit="s")
+    respiration = pd.DataFrame({"timestamp": clock, "rsp": [0.1, 0.3]})
+    heart = pd.DataFrame({"timestamp": clock, "hr": [0.2, 0.4]})
+    payload = {
+        "subject_id": "219a",
+        "respiration_dfs": {"respiration_B": respiration, "respiration_A": respiration},
+        "hr_dfs": {"hr_2": heart, "hr_1": heart},
+        "GT": {"B": "1", "A": "2"},
+    }
+    case = Case(directory, TASKS[directory], 0, tmp_path / "0.pkl", payload)
+    records = case_records(case)
+    task = convert_case(case, records)
+    assert task.inputs[0] is records.inputs["A"].record
+    assert task.targets == (records.candidates["2"].record, records.candidates["1"].record)
+    payload["GT"] = {"A": "1", "B": "2", "C": "3"}
+    with pytest.raises(TimeFFormatError, match="exactly once"):
+        convert_case(case, records)
