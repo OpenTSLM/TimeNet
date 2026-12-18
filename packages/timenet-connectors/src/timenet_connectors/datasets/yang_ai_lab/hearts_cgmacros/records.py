@@ -1,11 +1,14 @@
 """Build the input records selected by CGMacros benchmark cases."""
 
-from typing import Any, cast
+from dataclasses import dataclass
+
+import numpy as np
 
 from timenet.dataset import Source
+from timenet.errors import TimeFFormatError
 from timenet.types import ForecastingTask, TimeInterval
 from timenet_connectors.datasets.yang_ai_lab.hearts_cgmacros.release import COLUMN_SPECS, HELD_OUT_READINGS, PHOTOGRAPHS
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case, local_timestamp_us
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case, frame_times_us, local_timestamp_us
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.records import FrameLayout, TimedRecord, frame_record
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import US_PER_MINUTE
 from timenet_connectors.sources.images import image_signal
@@ -14,33 +17,72 @@ from timenet_connectors.sources.images import image_signal
 _LAYOUT = FrameLayout(COLUMN_SPECS, ("Timestamp", "Time (min)"), ("timestamp_min",))
 
 
+@dataclass(frozen=True)
+class GlucoseMask:
+    """The hidden rows and their times are shared by the input and its answer."""
+
+    rows: np.ndarray
+    offsets_us: np.ndarray
+
+    @classmethod
+    def from_case(cls, case: Case, origin_us: int) -> "GlucoseMask":
+        """The released row labels are mapped to positions in the input window.
+
+        Returns:
+            The 30 consecutive rows between the inclusive mask bounds.
+
+        Raises:
+            TimeFFormatError: If the selected rows and the mask bounds disagree.
+        """
+        payload = case.payload
+        frame = payload["window_df"]
+        times = frame_times_us(frame, "Timestamp").values_us
+        start = local_timestamp_us(payload["mask_start"])
+        end = local_timestamp_us(payload["mask_end"])
+        positions = np.flatnonzero((times >= start) & (times <= end))
+        if (
+            len(positions) != HELD_OUT_READINGS
+            or times[positions[0]] != start
+            or times[positions[-1]] != end
+            or not frame.index.is_unique
+            or not np.array_equal(frame.index.take(positions), payload["mask_indices"])
+        ):
+            raise TimeFFormatError(
+                f"HEARTS {case.id} mask_indices must identify all {HELD_OUT_READINGS} rows in the mask interval in order"
+            )
+        return cls(positions, times[positions] - origin_us)
+
+
 def case_records(case: Case) -> tuple[TimedRecord, ...]:
-    """Build CGMacros windows, combining reference and forecast frames when required.
+    """Comparison windows are kept separate. Forecast frames share one clock.
 
     Returns:
-        Input records with their source origins.
+        The input records and their local time origins.
+
+    Raises:
+        TimeFFormatError: If a frame key is invalid.
     """
-    inputs: list[TimedRecord] = []
-    entries = cast("tuple[str | tuple[str, ...], ...]", case.definition.inputs)
-    for entry in entries:
-        frames: dict[tuple[str, ...], Any] = {}
-        if isinstance(entry, tuple):
-            name = None
-            frames.update(((key,), case.payload[key]) for key in entry)
-        else:
-            name = entry if len(entries) > 1 else None
-            frames[entry,] = case.payload[entry]
-        subject = case.subject(f"{name}_subject" if name is not None else "subject_id")
-        built = frame_record(case, name, frames, _LAYOUT, subject=subject)
-        built.record.metadata["parent_record"] = f"cgmacros-{subject}"
-        if case.task == "meal_img_classification":
-            built.record.sources = (*built.record.sources, _images_source(case))
-        inputs.append(built)
+    keys = tuple(key for key in case.definition.inputs if isinstance(key, str))
+    if not keys or len(keys) != len(case.definition.inputs):
+        raise TimeFFormatError(f"{case.id}: expected CGMacros frame names")
+    if case.task == "meal_react_comparison":
+        return tuple(_window(case, (key,), name=key) for key in keys)
+    built = _window(case, keys)
+    if case.task == "meal_img_classification":
+        built.record.sources = (*built.record.sources, _images_source(case))
     if case.definition.task_type is ForecastingTask:
-        record, origin_us = inputs[0]
+        record, origin_us = built
         meal_us = local_timestamp_us(case.payload["meal_time"]) - origin_us
         record.time_span = TimeInterval.micros(0, meal_us + HELD_OUT_READINGS * US_PER_MINUTE)
-    return tuple(inputs)
+    return (built,)
+
+
+def _window(case: Case, keys: tuple[str, ...], *, name: str | None = None) -> TimedRecord:
+    subject = case.subject(f"{name}_subject" if name is not None else "subject_id")
+    frames: dict[tuple[str, ...], object] = {(key,): case.payload[key] for key in keys}
+    built = frame_record(case, name, frames, _LAYOUT, subject=subject)
+    built.record.metadata["parent_record"] = f"cgmacros-{subject}"
+    return built
 
 
 def _images_source(case: Case) -> Source:

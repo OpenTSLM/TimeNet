@@ -20,6 +20,7 @@ from timenet.types import (
     TimePoint,
     TSEditingTask,
 )
+from timenet_connectors.datasets.yang_ai_lab.hearts_cgmacros.records import GlucoseMask
 from timenet_connectors.datasets.yang_ai_lab.hearts_cgmacros.release import (
     CGM,
     DESCRIPTIONS,
@@ -29,7 +30,7 @@ from timenet_connectors.datasets.yang_ai_lab.hearts_cgmacros.release import (
     UNITS,
     VOCABULARIES,
 )
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case, frame_times_us, local_timestamp_us
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case, local_timestamp_us
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.records import TimedRecord
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import ANSWER_KEY, US_PER_MINUTE
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.tasks import classification_task, scalar_task, task_fields
@@ -41,21 +42,21 @@ _READINGS_ADAPTER = TypeAdapter(
 )
 
 
-def convert_case(case: Case, records: tuple[TimedRecord, ...]) -> Task:
+def create_task(case: Case, records: tuple[TimedRecord, ...], mask: GlucoseMask | None) -> Task:
     """Build a CGMacros task with its held-out answer record, if present.
 
     Returns:
         The task, not yet registered.
     """
     inputs = tuple(built.record for built in records)
-    prompt = _prompt(case)
+    prompt = _meal_prompt(case)
     definition = case.definition
     if definition.task_type is ForecastingTask:
         context, target = _forecast(case, records[0])
         return ForecastingTask(targets=(target,), input_annotations=context, **task_fields(case, inputs, prompt))
-    if definition.task_type is TSEditingTask:
-        mask, target = _imputation(case, records[0])
-        return TSEditingTask(targets=(target,), input_annotations=(mask,), **task_fields(case, inputs, prompt))
+    if mask is not None:
+        marker, target = _imputation(case, records[0], mask)
+        return TSEditingTask(targets=(target,), input_annotations=(marker,), **task_fields(case, inputs, prompt))
     if definition.task_type is ScalarPredictionTask:
         return scalar_task(case, inputs, prompt, unit=UNITS[case.task])
     if definition.task_type is TemporalLocalizationTask:
@@ -66,7 +67,7 @@ def convert_case(case: Case, records: tuple[TimedRecord, ...]) -> Task:
     return _classification(case, records, prompt)
 
 
-def _prompt(case: Case) -> str:
+def _meal_prompt(case: Case) -> str:
     """Fill the meal and mask placeholders.
 
     Returns:
@@ -136,24 +137,9 @@ def _forecast(case: Case, built: TimedRecord) -> tuple[tuple[Annotation, ...], R
     return tuple(context), _answer_record(case, built, offsets, _readings(case))
 
 
-def _imputation(case: Case, built: TimedRecord) -> tuple[Annotation, Record]:
-    """Mark the zeroed stretch of the input and build the record holding its true readings.
-
-    Returns:
-        The mask annotation, and the answer record.
-
-    Raises:
-        TimeFFormatError: If the mask indices and the mask bounds disagree.
-    """
-    payload, (record, origin_us) = case.payload, built
-    frame = payload["window_df"]
-    positions = frame.index.get_indexer(np.asarray(payload["mask_indices"]))
-    times = frame_times_us(frame, "Timestamp").values_us
-    bounds = (local_timestamp_us(payload["mask_start"]), local_timestamp_us(payload["mask_end"]))
-    if bool((positions < 0).any()) or (int(times[positions[0]]), int(times[positions[-1]])) != bounds:
-        raise TimeFFormatError(f"HEARTS {case.id} mask_indices do not name the window rows from mask_start to mask_end")
-    offsets = times[positions] - origin_us
-    mask = record.annotate(
+def _imputation(case: Case, built: TimedRecord, hidden: GlucoseMask) -> tuple[Annotation, Record]:
+    offsets = hidden.offsets_us
+    mask = built.record.annotate(
         Annotation(
             key="cgm_mask",
             span=TimeInterval.micros(int(offsets[0]), int(offsets[-1]) + US_PER_MINUTE),
