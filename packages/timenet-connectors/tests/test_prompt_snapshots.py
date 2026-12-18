@@ -192,3 +192,23 @@ def test_the_plugin_refreshes_and_checks_a_connector_outside_the_repository(
     pytester.runpytest_subprocess().assert_outcomes(failed=1)
     pytester.runpytest_subprocess("--update-prompt-snapshots").assert_outcomes(passed=1)
     pytester.runpytest_subprocess().assert_outcomes(passed=1)
+
+
+def test_record_snapshot_keeps_the_whole_record_without_creating_a_task(tmp_path: Path):
+    directory = _hello_world_connector(tmp_path)
+    registry = _registry_with_a_build(tmp_path)
+    selection = {2: "Inspect the second recording."}
+    assert_connector_prompt_snapshots(directory, selection, update=False, refresh_from=registry, records=True)
+    fixture = next((directory / "tests" / "prompt_fixture").glob("**/manifest.json")).parent
+    with TimeFReader(open_local_version(fixture)) as reader:
+        assert reader.read_task_table().num_rows == 0
+        [record] = reader.read().records
+        original = make_dataset().records[1]
+        assert [s.to_arrow() for s in record.walk_signals()] == [s.to_arrow() for s in original.walk_signals()]
+    folder = directory / "tests" / "prompt_snapshots" / _RENDERER_NAME / "2"
+    prompt = (folder / "prompt.md").read_text()
+    assert prompt.startswith("# Record 2\n")
+    assert "## Target" not in prompt
+    assert any(folder.glob("*.svg"))
+    shutil.rmtree(registry)
+    assert_connector_prompt_snapshots(directory, selection, update=False, refresh_from=None, records=True)
