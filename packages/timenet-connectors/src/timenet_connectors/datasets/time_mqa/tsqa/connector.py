@@ -12,6 +12,8 @@ from timenet.dataset import TimeFDataset
 from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
 from timenet_connectors.datasets.time_mqa.tsqa.anomaly_detection import AnomalyDetectionRow
 from timenet_connectors.datasets.time_mqa.tsqa.classification import ClassificationRow
+from timenet_connectors.datasets.time_mqa.tsqa.forecasting import parse_forecasting_row
+from timenet_connectors.datasets.time_mqa.tsqa.imputation import ImputationRow
 from timenet_connectors.datasets.time_mqa.tsqa.release import (
     SOURCE_FILES,
     ReleaseFile,
@@ -25,6 +27,8 @@ from timenet_connectors.datasets.time_mqa.tsqa.release import (
 _PARSERS: Mapping[TaskFamily, Callable[[ReleaseRow], TaskRow]] = {
     TaskFamily.ANOMALY_DETECTION: AnomalyDetectionRow.from_release_row,
     TaskFamily.CLASSIFICATION: ClassificationRow.from_release_row,
+    TaskFamily.FORECASTING: parse_forecasting_row,
+    TaskFamily.IMPUTATION: ImputationRow.from_release_row,
 }
 """The parser of each task family."""
 
