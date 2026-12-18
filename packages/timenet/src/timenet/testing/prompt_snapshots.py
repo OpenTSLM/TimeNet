@@ -1,4 +1,4 @@
-"""Write and check prompt snapshots: a task rendered into Markdown, with an SVG plot per Signal.
+"""Write and check prompt snapshots: a task or record rendered into Markdown, with an SVG plot per Signal.
 
 A snapshot is a folder with ``prompt.md`` and one SVG per Signal that the Markdown links to. GitHub
 shows both in a pull request, so a reviewer sees the rendered prompt and the plots. A test compares
@@ -25,7 +25,7 @@ from timenet.dataset import Record, Signal
 from timenet.dataset.axis import IrregularAxis, OrdinalAxis, RegularAxis
 from timenet.errors import TimeFValidationError
 from timenet.prompts.formatting import render_seconds
-from timenet.prompts.render import PromptPart, PromptRenderer, RenderContext, RenderedPrompt, TextPart, render
+from timenet.prompts.render import PromptPart, PromptRenderer, RenderContext, TextPart, render
 from timenet.prompts.verbose_renderer import VerbosePromptRenderer
 from timenet.prompts.views import TaskInputView, build_record_view
 from timenet.types import Task
@@ -80,7 +80,7 @@ def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header sett
         task: A task or an input record from a dataset without tasks.
         renderer: The renderer.
         directory: The snapshot folder.
-        title: The custom title of ``prompt.md``, such as ``Task 168118``. By default, ``Task`` and the task's ID.
+        title: The custom title of ``prompt.md``, such as ``Task 168118``. By default, the sample type and ID.
         dataset: The dataset and version to name in the header, such as ``timenet/hello-world@1.0.0``.
         description: What the snapshot shows, for a reviewer, as a paragraph below the title.
     """
@@ -183,20 +183,20 @@ def _snapshot(
         view = TaskInputView(
             scope=None, input_records=(build_record_view(task, None, ()),), dataset_annotations=(), prompt=None
         )
-        prompt = RenderedPrompt(input=renderer.render_input_prompt(view, RenderContext()).build(), target=())
+        sections = (("Input", renderer.render_input_prompt(view, RenderContext()).build()),)
         title = title or f"Record {task.id}"
     else:
         prompt = render(task, renderer)
+        sections = (("Input", prompt.input), ("Target", prompt.target))
+        title = title or f"Task {task.id}"
     header = f"`{renderer!r}`" if dataset is None else f"`{dataset}` · `{renderer!r}`"
-    lines = [f"# {title or f'Task {task.id}'}", ""]
+    lines = [f"# {title}", ""]
     if description is not None:
         lines += [description, ""]
     lines += [header, ""]
     plots: dict[str, Signal] = {}
     numbers = count(1)
-    for section, parts in (("Input", prompt.input), ("Target", prompt.target)):
-        if section == "Target" and isinstance(task, Record):
-            continue
+    for section, parts in sections:
         lines += [f"## {section}", ""]
         for part in parts:
             lines += [*_part_lines(part, numbers, plots), ""]
