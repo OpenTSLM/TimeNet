@@ -133,15 +133,7 @@ class _SummaryEntryBuilder:
         return True
 
     def build(self) -> SummaryEntry:
-        """Check the entry and build it.
-
-        Returns:
-            The entry.
-
-        Raises:
-            TimeNetConnectorError: If the entry states no seizure count, leaves an onset with no end, or
-                states a count that differs from the seizures it lists.
-        """
+        """Check the entry and build it."""
         where = f"{self.path}: the entry of {self.file_name}"
         if self.stated_count is None:
             raise TimeNetConnectorError(f"{where} states no number of seizures")
@@ -164,18 +156,7 @@ class CaseSummary:
 
     @classmethod
     def from_file(cls, path: Path) -> Self:
-        """Parse a summary file.
-
-        Args:
-            path: The ``chbNN-summary.txt`` file.
-
-        Returns:
-            The summary.
-
-        Raises:
-            TimeNetConnectorError: If a line has a form the parser does not know, if a file is listed
-                before any channel list or twice, or if an entry does not hold together.
-        """
+        """Parse a summary file."""
         entries: list[SummaryEntry] = []
         channels: list[str] = []
         reading_channels = False
@@ -213,18 +194,7 @@ class CaseSummary:
         return cls(path=path, entries=tuple(entries))
 
     def entry_for(self, file_name: str) -> SummaryEntry:
-        """Give the entry of one EDF file.
-
-        Args:
-            file_name: The name of the file, such as ``chb01_03.edf``.
-
-        Returns:
-            Its entry.
-
-        Raises:
-            TimeNetConnectorError: If the summary does not list the file. A file the summary leaves out
-                has no statement about its seizures, so it cannot be given an exhaustive answer.
-        """
+        """Give the entry of one EDF file."""
         for entry in self.entries:
             if entry.file_name == file_name:
                 return entry
