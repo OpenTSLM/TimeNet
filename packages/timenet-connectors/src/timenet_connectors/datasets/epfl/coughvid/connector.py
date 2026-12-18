@@ -55,11 +55,9 @@ class CoughvidConnector(BaseConnector[list[Path]]):
             and an explicit status instead of an invented waveform.
 
         Raises:
-            TimeFFormatError: If multiple audio files share a recording ID.
+            TimeFFormatError: If an ID is repeated or a recording has no metadata.
         """
         root = raw_refs[0]
-        with (root / "metadata_compiled.csv").open(newline="", encoding="utf-8-sig") as handle:
-            metadata = [RecordingMetadata.model_validate(row) for row in csv.DictReader(handle)]
         audio_paths: dict[str, Path] = {}
         for path in root.iterdir():
             if path.suffix not in {".webm", ".ogg", ".wav"}:
@@ -68,8 +66,18 @@ class CoughvidConnector(BaseConnector[list[Path]]):
                 raise TimeFFormatError(f"COUGHVID {path.stem} has multiple original audio files")
             audio_paths[path.stem] = path
         dataset = TimeFDataset(metadata=self.metadata())
-        for entry in metadata:
-            dataset.add_record(record=_record(entry, audio_paths.get(str(entry.uuid))))
+        seen: set[UUID] = set()
+        with (root / "metadata_compiled.csv").open(newline="", encoding="utf-8-sig") as handle:
+            for row in csv.DictReader(handle):
+                entry = RecordingMetadata.model_validate(row)
+                if entry.uuid in seen:
+                    raise TimeFFormatError(f"COUGHVID has multiple metadata rows for {entry.uuid}")
+                seen.add(entry.uuid)
+                dataset.add_record(record=_record(entry, audio_paths.pop(str(entry.uuid), None)))
+        if audio_paths:
+            raise TimeFFormatError(f"COUGHVID recording {min(audio_paths)} has no metadata")
+        if not seen:
+            raise TimeFFormatError("COUGHVID contains no recording metadata")
         return dataset
 
 
