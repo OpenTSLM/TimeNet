@@ -21,12 +21,13 @@ import warnings
 import numpy as np
 import pyarrow as pa
 
-from timenet.dataset import Signal
+from timenet.dataset import Record, Signal
 from timenet.dataset.axis import IrregularAxis, OrdinalAxis, RegularAxis
 from timenet.errors import TimeFValidationError
 from timenet.prompts.formatting import render_seconds
-from timenet.prompts.render import PromptPart, PromptRenderer, TextPart, render
+from timenet.prompts.render import PromptPart, PromptRenderer, RenderContext, RenderedPrompt, TextPart, render
 from timenet.prompts.verbose_renderer import VerbosePromptRenderer
+from timenet.prompts.views import TaskInputView, build_record_view
 from timenet.types import Task
 
 
@@ -62,7 +63,7 @@ file the same everywhere.
 
 
 def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header settings are keywords
-    task: Task,
+    task: Task | Record,
     renderer: PromptRenderer,
     directory: Path,
     *,
@@ -76,7 +77,7 @@ def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header sett
     link.
 
     Args:
-        task: A classification task or an answer task in a dataset.
+        task: A task or an input record from a dataset without tasks.
         renderer: The renderer.
         directory: The snapshot folder.
         title: The custom title of ``prompt.md``, such as ``Task 168118``. By default, ``Task`` and the task's ID.
@@ -94,7 +95,7 @@ def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header sett
 
 
 def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header settings are keywords
-    task: Task,
+    task: Task | Record,
     renderer: PromptRenderer,
     directory: Path,
     *,
@@ -110,7 +111,7 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
     all differences.
 
     Args:
-        task: A classification task or an answer task in a dataset.
+        task: A task or an input record from a dataset without tasks.
         renderer: The renderer.
         directory: The snapshot folder.
         update: Write the snapshot instead of checking it, as ``--update-prompt-snapshots`` asks.
@@ -175,10 +176,17 @@ class _Snapshot:
 
 
 def _snapshot(
-    task: Task, renderer: PromptRenderer, title: str | None, dataset: str | None, description: str | None
+    task: Task | Record, renderer: PromptRenderer, title: str | None, dataset: str | None, description: str | None
 ) -> _Snapshot:
     """Return the Markdown of the snapshot, and the Signal to plot for each SVG file name."""
-    prompt = render(task, renderer)
+    if isinstance(task, Record):
+        view = TaskInputView(
+            scope=None, input_records=(build_record_view(task, None, ()),), dataset_annotations=(), prompt=None
+        )
+        prompt = RenderedPrompt(input=renderer.render_input_prompt(view, RenderContext()).build(), target=())
+        title = title or f"Record {task.id}"
+    else:
+        prompt = render(task, renderer)
     header = f"`{renderer!r}`" if dataset is None else f"`{dataset}` · `{renderer!r}`"
     lines = [f"# {title or f'Task {task.id}'}", ""]
     if description is not None:
@@ -187,6 +195,8 @@ def _snapshot(
     plots: dict[str, Signal] = {}
     numbers = count(1)
     for section, parts in (("Input", prompt.input), ("Target", prompt.target)):
+        if section == "Target" and isinstance(task, Record):
+            continue
         lines += [f"## {section}", ""]
         for part in parts:
             lines += [*_part_lines(part, numbers, plots), ""]
