@@ -29,6 +29,30 @@ Record 2:
 ```
 
 ```text
+Candidate 1:
+  Source: spo_dfs.spo_1
+```
+
+<!-- signal: spo, 0-300 s, 30000 values -->
+![spo](signal-3-spo.svg)
+
+```text
+    Channel spo: Oxygen saturation (min-max scaled), 100 Hz, 0-300 s.
+```
+
+```text
+Candidate 2:
+  Source: spo_dfs.spo_2
+```
+
+<!-- signal: spo, 0-300 s, 30000 values -->
+![spo](signal-4-spo.svg)
+
+```text
+    Channel spo: Oxygen saturation (min-max scaled), 100 Hz, 0-300 s.
+```
+
+```text
 You are given 5-minute segments of respiration and SpO2 (oxygen saturation) signals from the same subject at different altitude phases.
 
 The respiration signals are the records respiration_A and respiration_B, each holding the signal 'rsp' with its timestamps.
@@ -41,33 +65,11 @@ Output your pairing as a dictionary in JSON format without any other text, for e
 {
     "pairing": {"A": "1", "B": "2"} # or {"A": "2", "B": "1"}
 }
-Candidates
-Record 1:
-  Source: spo_dfs.spo_1
-```
-
-<!-- signal: spo, 0-300 s, 30000 values -->
-![spo](signal-3-spo.svg)
-
-```text
-    Channel spo: Oxygen saturation (min-max scaled), 100 Hz, 0-300 s.
-```
-
-```text
-Record 2:
-  Source: spo_dfs.spo_2
-```
-
-<!-- signal: spo, 0-300 s, 30000 values -->
-![spo](signal-4-spo.svg)
-
-```text
-    Channel spo: Oxygen saturation (min-max scaled), 100 Hz, 0-300 s.
 ```
 
 ## Target
 
 ```text
-Record 1 matches candidate 2
-Record 2 matches candidate 1
+Candidate 2
+Candidate 1
 ```

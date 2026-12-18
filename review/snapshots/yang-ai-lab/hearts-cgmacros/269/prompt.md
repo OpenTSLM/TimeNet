@@ -26,5 +26,5 @@ The continuous glucose monitors (CGM) data for this subject is provided as the s
 ## Target
 
 ```text
-3240000000 µs
+3240 s
 ```

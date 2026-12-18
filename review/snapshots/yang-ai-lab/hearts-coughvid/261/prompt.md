@@ -17,6 +17,7 @@ Record 1:
 ```
 
 ```text
+Predict mfcc_mean_std.
 One audio recording is provided as the signal 'audio'. It is a cough audio sampled at 48 kHz. Calculate the Mel Frequency Cepstral Coefficients (MFCCs) with 13 coefficients, then compute the mean and standard deviation of each MFCC over time. Please output your final answer in the following JSON format without any other text:
 {
     "mfcc_mean": [list of 13 floats],
@@ -27,7 +28,6 @@ One audio recording is provided as the signal 'audio'. It is a cough audio sampl
 ## Target
 
 ```text
-mfcc_mean_std
 -394.64678955078125
 19.16792869567871
 -8.979031562805176

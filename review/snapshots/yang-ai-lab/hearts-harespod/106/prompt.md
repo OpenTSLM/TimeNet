@@ -29,6 +29,30 @@ Record 2:
 ```
 
 ```text
+Candidate 1:
+  Source: hr_dfs.hr_1
+```
+
+<!-- signal: hr, 0-300 s, 300 values -->
+![hr](signal-3-hr.svg)
+
+```text
+    Channel hr: Heart rate (min-max scaled), 1 Hz, 0-300 s.
+```
+
+```text
+Candidate 2:
+  Source: hr_dfs.hr_2
+```
+
+<!-- signal: hr, 0-300 s, 300 values -->
+![hr](../125/signal-4-hr.svg)
+
+```text
+    Channel hr: Heart rate (min-max scaled), 1 Hz, 0-300 s.
+```
+
+```text
 You are given 5-minute segments of respiration and heart rate signals from the same subject at different altitude phases.
 
 The respiration signals are the records respiration_A and respiration_B, each holding the signal 'rsp' with its timestamps.
@@ -41,33 +65,11 @@ Output your pairing as a dictionary in JSON format without any other text, for e
 {
     "pairing": {"A": "1", "B": "2"} # or {"A": "2", "B": "1"}
 }
-Candidates
-Record 1:
-  Source: hr_dfs.hr_1
-```
-
-<!-- signal: hr, 0-300 s, 300 values -->
-![hr](signal-3-hr.svg)
-
-```text
-    Channel hr: Heart rate (min-max scaled), 1 Hz, 0-300 s.
-```
-
-```text
-Record 2:
-  Source: hr_dfs.hr_2
-```
-
-<!-- signal: hr, 0-300 s, 300 values -->
-![hr](../125/signal-4-hr.svg)
-
-```text
-    Channel hr: Heart rate (min-max scaled), 1 Hz, 0-300 s.
 ```
 
 ## Target
 
 ```text
-Record 1 matches candidate 2
-Record 2 matches candidate 1
+Candidate 2
+Candidate 1
 ```

@@ -17,11 +17,16 @@ OpenSQA keeps the caption fix above [#621](https://linear.review/OpenTSLM/TimeNe
 
 ## HEARTS
 
+All examples below use the built-in verbose renderer. A task shows its original question and the
+typed TimeNet reply. For example, a question can request JSON with a time in minutes while the
+reply displays the stored location in seconds. A match gives the candidate number for each input
+in order. These samples show the data available to a model and the values used to check its reply.
+
 Open the [top PR, #617](https://linear.review/OpenTSLM/TimeNet/pull/617) for the full stack. Review from the first row down. Each PR targets the preceding branch. Each source is followed by its HEARTS conversion.
 
 | Order | Change or sample index | PR | PR base | Samples |
 | ---: | --- | --- | --- | ---: |
-| 1 | Render time series in task replies | [#953](https://linear.review/OpenTSLM/TimeNet/pull/953) | `main` | — |
+| 1 | Render typed replies for all eight task classes | [#953](https://linear.review/OpenTSLM/TimeNet/pull/953) | `main` | — |
 | 2 | Add prompt snapshots for recordings without tasks | [#954](https://linear.review/OpenTSLM/TimeNet/pull/954) | [#953](https://linear.review/OpenTSLM/TimeNet/pull/953) | — |
 | 3 | Share HEARTS case parsing and signal checks | [#434](https://linear.review/OpenTSLM/TimeNet/pull/434) | [#954](https://linear.review/OpenTSLM/TimeNet/pull/954) | — |
 | 4 | [physionet/cgmacros@1.0.0](physionet/cgmacros/README.md) | [#433](https://linear.review/OpenTSLM/TimeNet/pull/433) | [#434](https://linear.review/OpenTSLM/TimeNet/pull/434) | 32 |

@@ -17,6 +17,7 @@ Record 1:
 ```
 
 ```text
+Predict postprandial_iauc (mg·min/dl).
 The CGM (continuous glucose monitoring) data for 2 hours after a meal is provided as the signal 'CGM (mg/dL)', whose time axis counts the minutes since the meal started.
 Please calculate the incremental Area Under the Curve (iAUC) for the postprandial glucose response. Use first CGM value as baseline. Please output your calculated iAUC value as a JSON object without any other text in the following format:
 {
@@ -27,6 +28,5 @@ Please calculate the incremental Area Under the Curve (iAUC) for the postprandia
 ## Target
 
 ```text
-postprandial_iauc (mg*min/dL)
 1948.070833333332
 ```

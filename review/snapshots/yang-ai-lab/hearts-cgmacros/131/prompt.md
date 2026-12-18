@@ -17,6 +17,7 @@ Record 1:
 ```
 
 ```text
+Predict fasting_glucose (mg/dl).
 The continuous glucose monitors (CGM) data for this subject is provided as the signal 'Libre GL', which holds the glucose values (mg/dL) with the timestamp of each reading. Your task is to predict the subject's fasting blood glucose value (in mg/dL) based on the entire CGM time series. Please output your final prediction as a JSON object without any other text in the following format:
 {
     "fasting_glu": [float, fasting blood glucose value in mg/dL]
@@ -26,6 +27,5 @@ The continuous glucose monitors (CGM) data for this subject is provided as the s
 ## Target
 
 ```text
-fasting_glucose (mg/dL)
 98.0
 ```

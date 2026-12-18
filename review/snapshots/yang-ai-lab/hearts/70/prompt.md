@@ -17,6 +17,7 @@ Record 1:
 ```
 
 ```text
+Predict time_below_and_above_range (%).
 The continuous glucose monitors (CGM) data for this subject is provided as the signal 'Libre GL', which holds the glucose values (mg/dL) with the time of each reading. Calculate percentage of time CGM is below and above normal range (70 - 180 mg/dL). Please calculate and output your final answer as a JSON object without any other text in the following format:
 {
     "below": [float, percentage of time CGM < 70 mg/dL],
@@ -27,7 +28,6 @@ The continuous glucose monitors (CGM) data for this subject is provided as the s
 ## Target
 
 ```text
-time_below_and_above_range (percent)
 1.7109
 9.5391
 ```
