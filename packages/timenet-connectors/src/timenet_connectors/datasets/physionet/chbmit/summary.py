@@ -82,20 +82,20 @@ class _SummaryEntryBuilder:
     open_onset: int | None = None
     seizures: list[TimeInterval] = field(default_factory=list)
 
-    def read_seizure_line(self, line: str, number: int) -> bool:
-        """Take one line that states the seizures of this entry.
+    def try_read_seizure_line(self, line: str, line_number: int) -> bool:
+        """Read the line if it states the seizures of this entry.
 
         Args:
             line: The line, stripped.
-            number: Its line number, for the error message.
+            line_number: Its line number, for the error message.
 
         Returns:
-            Whether the line was a seizure count, onset or end.
+            True if the line states a seizure count, onset or end, and False for any other line.
 
         Raises:
             TimeFFormatError: If the line contradicts the lines before it.
         """
-        where = f"{self.path}:{number}: the entry of {self.file_name}"
+        where = f"{self.path}:{line_number}: the entry of {self.file_name}"
         if match := _SEIZURE_COUNT.fullmatch(line):
             if self.stated_count is not None:
                 raise TimeFFormatError(f"{where} states its number of seizures twice")
@@ -198,7 +198,7 @@ class CaseSummary:
 
                 reading_channels = False
                 builder = _SummaryEntryBuilder(file_name=match["name"], channels=tuple(channels), path=path)
-            elif builder is not None and builder.read_seizure_line(line, number):
+            elif builder is not None and builder.try_read_seizure_line(line, number):
                 continue
             elif not _IGNORED.fullmatch(line):
                 raise TimeFFormatError(f"{path}:{number}: a line this parser does not know: {line!r}")
