@@ -13,12 +13,12 @@ from timenet.reader import TimeFReader
 from timenet.registry import LocalRegistry, open_local_version
 from timenet.types import AnswerTask, ClassificationTask, MissingReason, Task
 from timenet.types.text import read_value
-from timenet_connectors.datasets.pandalin98.enginemt_qa import EngineMTQAConnector, connector as connector_module
-from timenet_connectors.datasets.pandalin98.enginemt_qa.connector import (
-    _ClosedQuestion,
-    _FileCounts,
-    _QuestionStage,
-    _SourceFile,
+from timenet_connectors.datasets.pandalin98.enginemt_qa import EngineMTQAConnector, questions
+from timenet_connectors.datasets.pandalin98.enginemt_qa.questions import (
+    ClosedQuestion,
+    FileCounts,
+    QuestionStage,
+    SourceFile,
 )
 
 
@@ -39,25 +39,25 @@ fewer than the 60 that a multi-row question takes."""
 
 # See tests/README.md for where each fixture line comes from.
 _COUNTS = {
-    _SourceFile.TRAIN: _FileCounts(
+    SourceFile.TRAIN: FileCounts(
         lines=4,
         pairs={
-            _QuestionStage.UNDERSTANDING: 24,
-            _QuestionStage.PERCEPTION: 21,
-            _QuestionStage.REASONING: 2,
-            _QuestionStage.DECISION_MAKING: 1,
+            QuestionStage.UNDERSTANDING: 24,
+            QuestionStage.PERCEPTION: 21,
+            QuestionStage.REASONING: 2,
+            QuestionStage.DECISION_MAKING: 1,
         },
-        unlabelled={_ClosedQuestion.HEALTH_STATE: 1},
+        unlabelled={ClosedQuestion.HEALTH_STATE: 1},
     ),
-    _SourceFile.TEST: _FileCounts(
+    SourceFile.TEST: FileCounts(
         lines=3,
         pairs={
-            _QuestionStage.UNDERSTANDING: 16,
-            _QuestionStage.PERCEPTION: 14,
-            _QuestionStage.REASONING: 2,
-            _QuestionStage.DECISION_MAKING: 1,
+            QuestionStage.UNDERSTANDING: 16,
+            QuestionStage.PERCEPTION: 14,
+            QuestionStage.REASONING: 2,
+            QuestionStage.DECISION_MAKING: 1,
         },
-        unlabelled={_ClosedQuestion.FAULT_CAUSE: 1},
+        unlabelled={ClosedQuestion.FAULT_CAUSE: 1},
     ),
 }
 
@@ -92,7 +92,7 @@ def _write_qa(path: Path, lines: list[dict[str, Any]]) -> None:
 
 @pytest.fixture(autouse=True)
 def _fixture_counts(monkeypatch):
-    monkeypatch.setattr(connector_module, "_SOURCE_COUNTS", _COUNTS)
+    monkeypatch.setattr(questions, "SOURCE_COUNTS", _COUNTS)
 
 
 @pytest.fixture

@@ -10,7 +10,8 @@ The authors' code is [ITFormer-ICML25](https://github.com/Pandalin98/ITFormer-IC
 The connector builds one task per labelled question-answer pair. It leaves out the train lines that
 copy a test line. A single-row question reads the Record of its row. A multi-row question reads
 one joined Record: the first 60 steps of each of its 10 rows. The authors' code gives its model the
-same input. The connector lives in one file, `connector.py`.
+same input. `connector.py` builds the dataset. It uses `questions.py` to parse the question files
+and `signals.py` to read the signals file.
 
 ## The source data
 
