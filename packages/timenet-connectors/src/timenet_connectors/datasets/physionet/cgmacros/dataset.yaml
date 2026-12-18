@@ -9,7 +9,8 @@ description: >-
   participant tables. Preserve the published one-minute glucose and activity readings, including
   missing values. Dates are shifted, local source timestamps, not asserted UTC times. No HEARTS
   preprocessing or benchmark tasks are included.
-license: CC-BY-NC-SA-4.0
+# CC-BY-NC-SA-4.0 is documented at the source license URL.
+license: OTHER
 license_url: https://physionet.org/content/cgmacros/view-license/1.0.0/
 domains: [health, cardiology]
 tags: [glucose, nutrition, cgm, base-dataset]
