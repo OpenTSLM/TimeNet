@@ -7,8 +7,8 @@ Decision-Making. The dataset comes with the ITFormer paper (Wang et al., ICML 20
 The paper is [arXiv 2506.20093](https://arxiv.org/abs/2506.20093).
 The authors' code is [ITFormer-ICML25](https://github.com/Pandalin98/ITFormer-ICML25).
 
-The connector builds one task per labelled question-answer pair. It leaves out the train pairs that
-repeat a test pair. A single-row question reads the Record of its row. A multi-row question reads
+The connector builds one task per labelled question-answer pair. It leaves out the train lines that
+copy a test line. A single-row question reads the Record of its row. A multi-row question reads
 one joined Record: the first 60 steps of each of its 10 rows. The authors' code gives its model the
 same input. The connector lives in one file, `connector.py`.
 
@@ -180,8 +180,8 @@ authors' array back, fill the nulls with zeros.
 
 ### Tasks
 
-Each published QA pair with a label becomes one task of its stage, with one input Record. A train pair
-that repeats a test pair is the exception. It gets no task, see
+Each published QA pair with a label becomes one task of its stage, with one input Record. A train line
+that copies a test line is the exception. Its pairs get no task, see
 [Train and test overlap](#train-and-test-overlap). The split of a task is the split of its file:
 `train_qa.jsonl` is train and `test_qa.jsonl` is test. The tasks come in file
 order, train file first.
@@ -193,7 +193,7 @@ order, train file first.
 | Reasoning | `ClassificationTask` | joined Record | the option of the published letter |
 | Decision-Making | `AnswerTask` | joined Record | the published answer |
 
-That gives 114,312 tasks: 72,335 train and 41,977 test.
+That gives 114,318 tasks: 72,341 train and 41,977 test.
 
 The prompt of an open question is the published question, unchanged, with its `<ts>` marker. A
 closed question prints its options after its `?`. Its prompt keeps the text up to the `?` and the
@@ -230,13 +230,14 @@ Error messages count lines from 1, as editors do. `source_line` counts from 0, a
 
 ### Dataset annotations
 
-Two annotations list the pairs that get no task. Each one holds a count, and its metadata `pairs`
-lists the place of each pair:
+Two annotations list what gets no task. Each one holds a count. The metadata `pairs` of
+`unlabelled_pairs` lists the place of each pair, and the metadata `source_lines` of
+`test_lines_in_train` lists the zero-based train line numbers:
 
-| Annotation | Pairs | Count |
+| Annotation | Lists | Count |
 | --- | --- | --- |
-| `unlabelled_pairs` | closed pairs with an empty answer. See [Empty answers](#empty-answers) | 1,769 |
-| `test_pairs_in_train` | train pairs that repeat a test pair. See [Train and test overlap](#train-and-test-overlap) | 27,961 |
+| `unlabelled_pairs` | closed pairs with an empty answer, outside the copied lines. See [Empty answers](#empty-answers) | 1,407 |
+| `test_lines_in_train` | train lines that copy a test line. See [Train and test overlap](#train-and-test-overlap) | 4,039 |
 
 ## Train and test overlap
 
@@ -256,23 +257,19 @@ The paper does not mention the copies. With the released train file, a model rea
 test accuracy of 99.3% to 99.8%, as the authors' issue
 [#34](https://github.com/Pandalin98/ITFormer-ICML25/issues/34) reports.
 
-The connector keeps every labelled test pair. It leaves out each labelled train pair that repeats a
-test pair: the same rows, the same question and the same answer. That is 27,961 pairs:
+The connector keeps every labelled test pair. It leaves out the 4,039 copied lines, with their 27,955
+labelled pairs. The train split is then the paper's training set: 72,341 tasks.
 
-- The 27,955 labelled pairs of the 4,039 copied lines.
-- 6 Perception pairs of train line 2,003, about row 40034. Test line 1,765 names the same row and
-  asks the same 6 questions with the same answers. Its Understanding answers have other wording, so
-  the lines are not copies.
-
-The train split keeps 72,335 tasks. The paper's training set has 72,341 labelled pairs, which
-include those 6 pairs.
+One line of the paper's training set still repeats test pairs. Train line 2,003 and test line 1,765
+both name row 40034, and they ask the same 6 Perception questions with the same answers. Their
+Understanding answers have other wording, so the lines are not copies, and the connector keeps both.
 
 The two files still share rows. Row 40034 is the only row that a single-row line of each file names.
 The multi-row lines of both files draw on the same 1,900 rows, in other combinations. No list of 10
 rows is in both files.
 
 These shared rows still give away every Reasoning test answer. We measured this on the pinned files,
-after the connector leaves out the repeated pairs:
+after the connector leaves out the copied lines:
 
 - Every row of the 3,384 test lists also occurs in a train list.
 - In the train lists, each of the 1,900 rows always comes with the same condition grade and the
@@ -293,7 +290,9 @@ Reasoning test score therefore does not show that a model reads the signals.
 1,769 closed answers are empty: the fault cause 1,054 times in train and 422 times in test, the
 health state 215 times in train and 78 times in test. The connector treats an empty answer as a
 missing label, and the pair gets no task. The authors' current metric raises an error on an empty
-reference answer (`utils/metrics.py` at `b80142f`).
+reference answer (`utils/metrics.py` at `b80142f`). Outside the copied train lines, 1,407 empty
+answers remain: the fault cause 747 times in train and 422 times in test, the health state 160 times
+in train and 78 times in test.
 
 An empty fault cause does not mean "no fault". The single-row ids fall into 12 contiguous blocks. In
 each block, every row has the same fault cause, whether its components are answered healthy or not.
@@ -348,12 +347,12 @@ names, the connector checks only those 60 steps.
 | first 60 steps of each of 10 rows, joined | the joined Record of the 10 ids |
 | SFT target: the published answer | the target: the answer, or the options of its letters |
 | `closed_question_metrics`: the set of letters a to f | a `ClassificationTask` over a label set of the options |
-| train on `train_qa.jsonl`, evaluate on `test_qa.jsonl` | `Split.TRAIN` without the repeated test pairs, `Split.TEST` |
+| train on `train_qa.jsonl`, evaluate on `test_qa.jsonl` | `Split.TRAIN` without the copied test lines, `Split.TEST` |
 | `source_line`, `qa_offset` | `source_line`, `qa_offset` in task metadata |
 
 The connector differs from the authors in four ways. It does not store the padding zeros: a Record
 has nulls where the authors' array has zeros.
-It leaves out the train pairs that repeat a test pair. The prompt of a closed question leaves out the
+It leaves out the train lines that copy a test line. The prompt of a closed question leaves out the
 options, and a target is the option text, not its letter.
 
 ## Comparing with the paper and the card

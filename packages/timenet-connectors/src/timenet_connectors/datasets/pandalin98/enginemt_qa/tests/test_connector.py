@@ -249,22 +249,21 @@ def test_empty_closed_answers_get_no_task_and_are_listed(dataset):
     ]
 
 
-def test_train_pairs_that_repeat_a_test_pair_are_listed(dataset):
+def test_train_lines_that_copy_a_test_line_are_listed(dataset):
     # Train line 2 is a byte copy of test line 0.
-    repeats = next(a for a in dataset.annotations if a.key == "test_pairs_in_train")
-    assert repeats.value == 15
-    assert repeats.metadata["pairs"] == [
-        {"source_file": _TRAIN, "source_line": 2, "qa_offset": offset} for offset in range(15)
-    ]
+    copies = next(a for a in dataset.annotations if a.key == "test_lines_in_train")
+    assert copies.value == 1
+    assert copies.metadata == {"source_file": _TRAIN, "source_lines": [2]}
 
 
-def test_a_train_pair_with_another_answer_than_the_test_pair_keeps_its_task(files, tmp_path):
+def test_a_train_line_with_one_other_answer_than_the_test_line_keeps_its_tasks(files, tmp_path):
     train = _lines(_TRAIN)
     conversations = [dict(turn) for turn in train[2]["conversations"]]
     conversations[1]["value"] += " It stays steady."
     _write_qa(tmp_path / _TRAIN, [*train[:2], {**train[2], "conversations": conversations}, train[3]])
     views = _views(EngineMTQAConnector().convert(files))
-    assert [v.metadata["qa_offset"] for v in views if v.split == "train" and v.metadata["source_line"] == 2] == [0]
+    offsets = [v.metadata["qa_offset"] for v in views if v.split == "train" and v.metadata["source_line"] == 2]
+    assert offsets == list(range(15))
 
 
 def test_a_row_record_holds_600_steps_at_1_hz_with_padding_as_null(dataset):

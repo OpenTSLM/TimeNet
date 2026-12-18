@@ -110,10 +110,10 @@ class _MetadataKey(StrEnum):
 
 @unique
 class _AnnotationKey(StrEnum):
-    """Keys of the dataset annotations that list the pairs without a task."""
+    """Keys of the dataset annotations that list the pairs and lines without a task."""
 
     UNLABELLED_PAIRS = "unlabelled_pairs"
-    TEST_PAIRS_IN_TRAIN = "test_pairs_in_train"
+    TEST_LINES_IN_TRAIN = "test_lines_in_train"
 
 
 @unique
@@ -340,14 +340,6 @@ class _SourceLocation(NamedTuple):
         }
 
 
-class _PairKey(NamedTuple):
-    """The row ids, question and answer of a pair, equal for a train pair that repeats a test pair."""
-
-    row_ids: _RowGroupIds
-    question: str
-    answer: str
-
-
 @dataclass(frozen=True)
 class _QuestionAnswerPair:
     """A published question, its answer and its row ids."""
@@ -369,11 +361,6 @@ class _QuestionAnswerPair:
     def unanswered_closed_question(self) -> _ClosedQuestion | None:
         """The closed question if its published answer is empty, or ``None``. Such a pair has no task."""
         return None if self.answer else self.closed
-
-    @property
-    def duplicate_key(self) -> _PairKey:
-        """The row ids, question and answer, equal for a train pair that repeats a test pair."""
-        return _PairKey(self.rows, self.question, self.answer)
 
     def build_task(self, record: Record) -> AnswerTask | ClassificationTask:
         """Build the task of a labelled pair over the Record of its rows: an answer task or a classification task."""
@@ -478,6 +465,18 @@ def _parse_line_pairs(
         except TimeNetConnectorError as exc:
             raise TimeNetConnectorError(f"pair {offset}: {exc}") from exc
     return pairs
+
+
+class _LineKey(NamedTuple):
+    """The row ids and the questions and answers of a line, equal for a train line that copies a test line."""
+
+    row_ids: _RowGroupIds
+    questions_and_answers: tuple[tuple[str, str], ...]
+
+
+def _line_key(pairs: Sequence[_QuestionAnswerPair]) -> _LineKey:
+    """Build the key of a line from its pairs."""
+    return _LineKey(pairs[0].rows, tuple((pair.question, pair.answer) for pair in pairs))
 
 
 def _iter_line_pairs(path: Path, source_file: _SourceFile, n_rows: int) -> Iterator[list[_QuestionAnswerPair]]:
@@ -642,16 +641,15 @@ class _QuestionAnswerSummary:
     row_groups: dict[_RowGroupIds, None] = field(default_factory=dict)
     """The row groups referenced by labelled multi-row pairs, in first-seen order."""
     unlabelled: list[_SourceLocation] = field(default_factory=list)
-    """The locations of closed questions with empty answers."""
-    test_pairs_in_train: list[_SourceLocation] = field(default_factory=list)
-    """The locations of labelled training pairs that repeat test pairs."""
+    """The locations of closed questions with empty answers, outside the copied lines."""
+    test_lines_in_train: list[int] = field(default_factory=list)
+    """The zero-based numbers of the train lines that copy a test line."""
 
 
 def _summarize_question_answer_files(files: Mapping[str, Path], n_rows: int) -> _QuestionAnswerSummary:
-    """Validate question file counts and collect rows, missing labels and duplicates."""
+    """Validate question file counts and collect rows, missing labels and copied lines."""
     summary = _QuestionAnswerSummary()
-    test_keys: set[_PairKey] = set()
-    train_pairs: list[_QuestionAnswerPair] = []
+    test_line_keys = {_line_key(pairs) for pairs in _iter_line_pairs(files[_SourceFile.TEST], _SourceFile.TEST, n_rows)}
     for source_file in _QUESTION_ANSWER_SOURCE_FILES:
         pairs_by_stage: Counter[_QuestionStage] = Counter()
         unlabelled_by_question: Counter[_ClosedQuestion] = Counter()
@@ -660,33 +658,26 @@ def _summarize_question_answer_files(files: Mapping[str, Path], n_rows: int) -> 
             n_lines += 1
             for pair in line_pairs:
                 pairs_by_stage[pair.stage] += 1
-                question = pair.unanswered_closed_question
-                if question is not None:
+                if pair.unanswered_closed_question is not None:
+                    unlabelled_by_question[pair.unanswered_closed_question] += 1
+            if source_file is _SourceFile.TRAIN and _line_key(line_pairs) in test_line_keys:
+                summary.test_lines_in_train.append(line_pairs[0].location.line)
+                continue
+            for pair in line_pairs:
+                if pair.unanswered_closed_question is not None:
                     summary.unlabelled.append(pair.location)
-                    unlabelled_by_question[question] += 1
-                    continue
-                if source_file is _SourceFile.TEST:
-                    test_keys.add(pair.duplicate_key)
-                else:
-                    train_pairs.append(pair)
-                if pair.stage.is_multi_row:
+                elif pair.stage.is_multi_row:
                     summary.row_groups[pair.rows] = None
                 else:
                     summary.single_rows.update(dict.fromkeys(pair.rows))
         found = _FileCounts(n_lines, dict(pairs_by_stage), dict(unlabelled_by_question))
         if found != _SOURCE_COUNTS[source_file]:
             raise TimeNetConnectorError(f"{files[source_file]}: expected {_SOURCE_COUNTS[source_file]}, found {found}")
-    summary.test_pairs_in_train = [pair.location for pair in train_pairs if pair.duplicate_key in test_keys]
     if summary.unlabelled:
         _LOGGER.warning("%d closed pairs have an empty answer and get no task", len(summary.unlabelled))
-    if summary.test_pairs_in_train:
-        _LOGGER.warning("%d train pairs repeat a test pair and get no task", len(summary.test_pairs_in_train))
+    if summary.test_lines_in_train:
+        _LOGGER.warning("%d train lines copy a test line and get no tasks", len(summary.test_lines_in_train))
     return summary
-
-
-def _locations_annotation(key: _AnnotationKey, locations: Sequence[_SourceLocation], description: str) -> Annotation:
-    pairs: list[JsonValue] = [location.metadata for location in locations]
-    return Annotation(key, value=len(locations), description=description, metadata={"pairs": pairs})
 
 
 class EngineMTQAConnector(
@@ -710,29 +701,35 @@ class EngineMTQAConnector(
         }
         records_by_row_ids |= {rows: _build_joined_record(rows, lengths, reader) for rows in summary.row_groups}
 
+        unlabelled_pairs: list[JsonValue] = [location.metadata for location in summary.unlabelled]
+        copied_lines: list[JsonValue] = list(summary.test_lines_in_train)
         annotations = [
-            _locations_annotation(
+            Annotation(
                 _AnnotationKey.UNLABELLED_PAIRS,
-                summary.unlabelled,
-                "How many closed pairs have an empty published answer. They are missing labels and have no task.",
+                value=len(unlabelled_pairs),
+                description="How many closed pairs have an empty published answer. They are missing labels and have no task.",
+                metadata={"pairs": unlabelled_pairs},
             ),
-            _locations_annotation(
-                _AnnotationKey.TEST_PAIRS_IN_TRAIN,
-                summary.test_pairs_in_train,
-                "How many train pairs repeat a test pair with the same rows, question and answer. They have no task.",
+            Annotation(
+                _AnnotationKey.TEST_LINES_IN_TRAIN,
+                value=len(copied_lines),
+                description="How many train lines copy a test line. Their pairs have no task.",
+                metadata={_MetadataKey.SOURCE_FILE: _SourceFile.TRAIN.file_name, "source_lines": copied_lines},
             ),
         ]
         dataset = TimeFDataset(metadata=self.metadata(), annotations=annotations)
         for record in records_by_row_ids.values():
             dataset.add_record(record)
 
-        left_out = set(summary.test_pairs_in_train)
+        copied_line_numbers = set(summary.test_lines_in_train)
 
         def iter_tasks() -> Iterator[Task]:
             for source_file in _QUESTION_ANSWER_SOURCE_FILES:
                 for line_pairs in _iter_line_pairs(files[source_file], source_file, n_rows):
+                    if source_file is _SourceFile.TRAIN and line_pairs[0].location.line in copied_line_numbers:
+                        continue
                     for pair in line_pairs:
-                        if pair.unanswered_closed_question is None and pair.location not in left_out:
+                        if pair.unanswered_closed_question is None:
                             yield pair.build_task(records_by_row_ids[pair.rows])
 
         dataset.set_task_stream((AnswerTask, ClassificationTask), iter_tasks)
