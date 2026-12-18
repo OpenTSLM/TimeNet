@@ -57,3 +57,11 @@ def test_duplicate_audio_is_rejected(originals):
 def test_invalid_id_is_rejected():
     with pytest.raises(ValidationError):
         RecordingMetadata.model_validate({"uuid": "../not-a-recording"})
+
+
+def test_recording_without_metadata_is_not_silently_dropped(originals):
+    path = originals / "metadata_compiled.csv"
+    rows = path.read_text().splitlines()
+    path.write_text("\n".join([rows[0], *rows[2:]]))
+    with pytest.raises(TimeFFormatError, match=f"{IDS[0]} has no metadata"):
+        CoughvidConnector().convert([originals])
