@@ -28,7 +28,7 @@ from pathlib import Path
 import re
 from typing import Self
 
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.types import US_PER_S, TimeInterval
 
 
@@ -61,10 +61,10 @@ class SummaryEntry:
             path: The EDF file, for the error message.
 
         Raises:
-            TimeFFormatError: If the two lists differ.
+            TimeNetConnectorError: If the two lists differ.
         """
         if header_labels != self.channels:
-            raise TimeFFormatError(
+            raise TimeNetConnectorError(
                 f"{path}: the EDF header names the channels {list(header_labels)}, and the case summary lists "
                 f"{list(self.channels)}"
             )
@@ -93,35 +93,35 @@ class _SummaryEntryBuilder:
             True if the line states a seizure count, onset or end, and False for any other line.
 
         Raises:
-            TimeFFormatError: If the line contradicts the lines before it.
+            TimeNetConnectorError: If the line contradicts the lines before it.
         """
         where = f"{self.path}:{line_number}: the entry of {self.file_name}"
         if match := _SEIZURE_COUNT.fullmatch(line):
             if self.stated_count is not None:
-                raise TimeFFormatError(f"{where} states its number of seizures twice")
+                raise TimeNetConnectorError(f"{where} states its number of seizures twice")
 
             self.stated_count = int(match["count"])
         elif match := _SEIZURE_START.fullmatch(line):
             if self.open_onset is not None:
-                raise TimeFFormatError(f"{where} states an onset before the end of the seizure before it")
+                raise TimeNetConnectorError(f"{where} states an onset before the end of the seizure before it")
 
             expected = len(self.seizures) + 1
             if match["number"] is not None and int(match["number"]) != expected:
-                raise TimeFFormatError(f"{where} numbers seizure {expected} as {match['number']}")
+                raise TimeNetConnectorError(f"{where} numbers seizure {expected} as {match['number']}")
 
             onset_s = int(match["seconds"])
             if self.seizures and onset_s * US_PER_S < self.seizures[-1].end_us:
-                raise TimeFFormatError(f"{where} starts a seizure at {onset_s} s, before the one before it ends")
+                raise TimeNetConnectorError(f"{where} starts a seizure at {onset_s} s, before the one before it ends")
 
             self.open_onset = onset_s
         elif match := _SEIZURE_END.fullmatch(line):
             if self.open_onset is None:
-                raise TimeFFormatError(f"{where} states an end with no onset before it")
+                raise TimeNetConnectorError(f"{where} states an end with no onset before it")
 
             # The number of an end line is not read; see the module docstring for chb09_08.
             end_s = int(match["seconds"])
             if end_s <= self.open_onset:
-                raise TimeFFormatError(
+                raise TimeNetConnectorError(
                     f"{where} ends a seizure at {end_s} s, not after its onset at {self.open_onset} s"
                 )
 
@@ -139,18 +139,18 @@ class _SummaryEntryBuilder:
             The entry.
 
         Raises:
-            TimeFFormatError: If the entry states no seizure count, leaves an onset with no end, or
+            TimeNetConnectorError: If the entry states no seizure count, leaves an onset with no end, or
                 states a count that differs from the seizures it lists.
         """
         where = f"{self.path}: the entry of {self.file_name}"
         if self.stated_count is None:
-            raise TimeFFormatError(f"{where} states no number of seizures")
+            raise TimeNetConnectorError(f"{where} states no number of seizures")
 
         if self.open_onset is not None:
-            raise TimeFFormatError(f"{where} states an onset with no end")
+            raise TimeNetConnectorError(f"{where} states an onset with no end")
 
         if self.stated_count != len(self.seizures):
-            raise TimeFFormatError(f"{where} states {self.stated_count} seizures and lists {len(self.seizures)}")
+            raise TimeNetConnectorError(f"{where} states {self.stated_count} seizures and lists {len(self.seizures)}")
 
         return SummaryEntry(file_name=self.file_name, channels=self.channels, seizures=tuple(self.seizures))
 
@@ -173,7 +173,7 @@ class CaseSummary:
             The summary.
 
         Raises:
-            TimeFFormatError: If a line has a form the parser does not know, if a file is listed
+            TimeNetConnectorError: If a line has a form the parser does not know, if a file is listed
                 before any channel list or twice, or if an entry does not hold together.
         """
         entries: list[SummaryEntry] = []
@@ -186,7 +186,7 @@ class CaseSummary:
                 channels, reading_channels = [], True
             elif match := _CHANNEL.fullmatch(line):
                 if not reading_channels:
-                    raise TimeFFormatError(f"{path}:{number}: a channel line outside a channel list: {line!r}")
+                    raise TimeNetConnectorError(f"{path}:{number}: a channel line outside a channel list: {line!r}")
 
                 channels.append(match["label"].strip())
             elif match := _FILE_NAME.fullmatch(line):
@@ -194,21 +194,21 @@ class CaseSummary:
                     entries.append(builder.build())
 
                 if not channels:
-                    raise TimeFFormatError(f"{path}:{number}: {match['name']} is listed before any channel list")
+                    raise TimeNetConnectorError(f"{path}:{number}: {match['name']} is listed before any channel list")
 
                 reading_channels = False
                 builder = _SummaryEntryBuilder(file_name=match["name"], channels=tuple(channels), path=path)
             elif builder is not None and builder.try_read_seizure_line(line, number):
                 continue
             elif not _IGNORED.fullmatch(line):
-                raise TimeFFormatError(f"{path}:{number}: a line this parser does not know: {line!r}")
+                raise TimeNetConnectorError(f"{path}:{number}: a line this parser does not know: {line!r}")
 
         if builder is not None:
             entries.append(builder.build())
 
         names = [one.file_name for one in entries]
         if len(set(names)) != len(names):
-            raise TimeFFormatError(f"{path}: lists a file more than once")
+            raise TimeNetConnectorError(f"{path}: lists a file more than once")
 
         return cls(path=path, entries=tuple(entries))
 
@@ -222,11 +222,11 @@ class CaseSummary:
             Its entry.
 
         Raises:
-            TimeFFormatError: If the summary does not list the file. A file the summary leaves out
+            TimeNetConnectorError: If the summary does not list the file. A file the summary leaves out
                 has no statement about its seizures, so it cannot be given an exhaustive answer.
         """
         for entry in self.entries:
             if entry.file_name == file_name:
                 return entry
 
-        raise TimeFFormatError(f"{self.path}: does not list {file_name}, so it states nothing about its seizures")
+        raise TimeNetConnectorError(f"{self.path}: does not list {file_name}, so it states nothing about its seizures")

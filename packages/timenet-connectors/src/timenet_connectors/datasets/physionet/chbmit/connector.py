@@ -15,7 +15,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from timenet.dataset import Record, Source, TimeFDataset
-from timenet.errors import TimeFFormatError, TimeNetDownloadError
+from timenet.errors import TimeNetConnectorError, TimeNetDownloadError
 from timenet.types import (
     US_PER_S,
     Annotation,
@@ -118,7 +118,7 @@ def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None
         case: The fetched files of the case.
 
     Raises:
-        TimeFFormatError: If the summary ends a seizure after the end of its file.
+        TimeNetConnectorError: If the summary ends a seizure after the end of its file.
     """
     summary = CaseSummary.from_file(case.summary_path)
     # The files of one case stay open only while this function runs. The loaders reopen each file
@@ -138,7 +138,7 @@ def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None
 
         duration_us = reader.compute_signal_end_microseconds(file.header)
         if entry.seizures and entry.seizures[-1].end_us > duration_us:
-            raise TimeFFormatError(
+            raise TimeNetConnectorError(
                 f"{file.path}: the summary ends a seizure at {entry.seizures[-1].end_us // US_PER_S} s, after the "
                 f"file ends at {duration_us / US_PER_S} s"
             )
