@@ -51,7 +51,7 @@ class HeartsVctkConnector(BaseConnector[list[Path]]):
         root = raw_refs[0]
         selected = {}
         for case in iter_cases(root, TASKS):
-            utterance = str(case.payload["recording_id"]).removeprefix(str(case.payload["speaker_id"]) + "_")
+            utterance = str(case.payload["recording_id"]).removeprefix(case.subject("speaker_id") + "_")
             selected[case.id] = f"vctk-{utterance}_{MICROPHONES[case.index]}"
         parents = parent_records(context, set(selected.values()))
         dataset = TimeFDataset(metadata=self.metadata())
@@ -60,7 +60,7 @@ class HeartsVctkConnector(BaseConnector[list[Path]]):
             direction = _DIRECTION.validate_python(case.payload["GT"])
             record = _derive_record(case, original, reverse=direction == 1)
             dataset.add_record(record=record)
-            prompt = PROMPTS[case.directory].substitute(speaker=str(case.payload["speaker_id"]))
+            prompt = PROMPTS[case.directory].substitute(speaker=case.subject("speaker_id"))
             task = classification_task(
                 case, (record,), prompt, VOCABULARIES[case.directory], label=case.definition.options[direction]
             )
@@ -80,7 +80,7 @@ def _derive_record(case: Case, original: Record, *, reverse: bool) -> Record:
     if not original.signals:
         raise TimeFFormatError(f"{case.id}: original VCTK recording has no audio")
     waveform = cast("Waveform", case.definition.inputs[0])
-    record = waveform_record(case, waveform, subject=case.payload.get("speaker_id"))
+    record = waveform_record(case, waveform, subject=case.subject("speaker_id"))
     record.sources[0].signals = (_audio(record.signals[0], original.signals[0], reverse=reverse),)
     record.metadata.update(
         {
