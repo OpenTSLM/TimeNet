@@ -1,7 +1,7 @@
 """Keep the complete continuous HARESPOD release, before benchmark window selection."""
 
 import asyncio
-from functools import lru_cache, partial
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -69,9 +69,13 @@ def _read_timestamps(path: Path) -> np.ndarray:
     """
     import pandas as pd  # ruff: ignore[import-outside-top-level] - connector dependency
 
-    times = pd.to_datetime(pd.read_csv(path, header=None, usecols=[0])[0]).to_numpy(dtype="datetime64[us]")
+    try:
+        column = pd.read_csv(path, header=None, usecols=[0], skip_blank_lines=False)[0]
+        times = pd.to_datetime(column).to_numpy(dtype="datetime64[us]")
+    except ValueError as error:
+        raise TimeFFormatError(f"Invalid HARESPOD timestamps in {path}") from error
     if len(times) == 0 or np.isnat(times).any() or np.any(np.diff(times.astype(np.int64)) <= 0):
-        raise TimeFFormatError(f"HARESPOD {path.parent.name} has empty, missing, or unordered timestamps")
+        raise TimeFFormatError(f"HARESPOD {path} has empty, missing, or unordered timestamps")
     return times
 
 
@@ -122,12 +126,10 @@ def _channel_signal(channel: str, path: Path, offsets: np.ndarray) -> Signal:
     )
 
 
-# Repeated benchmark windows share channel values; keep the cache bounded.
-@lru_cache(maxsize=4)
 def _values(path: Path) -> pa.Array:
     import pandas as pd  # ruff: ignore[import-outside-top-level] - connector dependency
 
-    values = pd.read_csv(path, header=None, usecols=[1])[1].to_numpy(dtype=np.float64)
+    values = pd.read_csv(path, header=None, usecols=[1], skip_blank_lines=False)[1].to_numpy(dtype=np.float64)
     if not np.isfinite(values).all():
         raise TimeFFormatError(f"HARESPOD {path} contains non-finite values")
     return pa.array(values)
