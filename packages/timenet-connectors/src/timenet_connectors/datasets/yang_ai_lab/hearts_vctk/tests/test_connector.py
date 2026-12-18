@@ -91,3 +91,17 @@ def test_missing_parent_audio_is_rejected(tmp_path):
     original = Record(metadata={"source_record_id": "vctk-empty"}, sources=(Source(name="mic1"),))
     with pytest.raises(TimeFFormatError, match="no audio"):
         _derive_record(case, original, reverse=False)
+
+
+def test_inconsistent_speaker_cannot_select_a_valid_recording(parent_and_cases):
+    registry, cases, expected = parent_and_cases
+    path = cases / "vctk/waveform_temporal_direction_detection/0.pkl"
+    path.write_bytes(
+        pickle.dumps({"speaker_id": "p226", "recording_id": "p226_p225_001", "GT": 0, "waveform": expected})
+    )
+    connector = HeartsVctkConnector()
+    with (
+        open_parents(connector.metadata(), LocalRegistry(registry)) as context,
+        pytest.raises(TimeFFormatError, match="does not match speaker"),
+    ):
+        connector.compose([cases], context)
