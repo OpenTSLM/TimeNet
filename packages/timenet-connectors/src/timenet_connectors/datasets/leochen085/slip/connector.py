@@ -9,10 +9,21 @@ from itertools import chain, groupby
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pyarrow.parquet as pq
+
 from timenet.connectors import BaseConnector
 from timenet.dataset import OrdinalAxis, Record, RegularAxis, Source, TimeAxis, TimeFDataset
-from timenet.errors import TimeNetDownloadError
-from timenet.types import Annotation, AnswerTask, ClassificationTask, InputModality, Split, TimeSeriesSpec, read_value
+from timenet.errors import TimeNetConnectorError, TimeNetDownloadError
+from timenet.types import (
+    Annotation,
+    AnswerTask,
+    ClassificationTask,
+    InputModality,
+    LabelSet,
+    Split,
+    TimeSeriesSpec,
+    read_value,
+)
 from timenet_connectors.datasets.leochen085.slip.shards import SlipRow, iter_rows
 from timenet_connectors.sources.huggingface_hub import hub_snapshot
 
@@ -78,10 +89,10 @@ class SlipSource:
     meta_csv: Path  # the table describing the corpora the corpus rows were drawn from
 
 
-class SlipConnector(BaseConnector[SlipSource]):
+class SlipConnector(BaseConnector[list[SlipSource]]):
     """Connector for the SLIP release (Hub repo ``LeoChen085/SlipDataset``)."""
 
-    def download(self, cache_dir: Path) -> list[SlipSource]:  # noqa: PLR6301 - BaseConnector override
+    async def download_async(self, cache_dir: Path) -> list[SlipSource]:  # ruff: ignore[no-self-use] - BaseConnector override
         """Fetch the corpus shards, ``meta.csv``, and the shards of every evaluation folder.
 
         Args:
@@ -91,7 +102,7 @@ class SlipConnector(BaseConnector[SlipSource]):
             One handle naming every shard and the table beside them.
         """
         patterns = (_META, *(f"{folder}/*.parquet" for folder in (CORPUS, *COLLECTIONS)))
-        root = hub_snapshot(REPO, REVISION, cache_dir, patterns)
+        root = await hub_snapshot(REPO, REVISION, cache_dir, patterns)
         return [_discover_source(root)]
 
     def convert(self, raw_refs: list[SlipSource]) -> TimeFDataset:
@@ -137,10 +148,15 @@ def _add_corpus_records(dataset: TimeFDataset, source: SlipSource) -> list[tuple
 
     Returns:
         The added records paired with the split of their caption tasks.
+
+    Raises:
+        TimeNetConnectorError: If no non-empty caption is supplied for a row.
     """
     corpus_metadata = _read_corpus_metadata(source.meta_csv)
     captioned_records: list[tuple[Record, Split]] = []
     for _, split, record_id, row in _walk(source.corpus, _SERIES):
+        if not any(isinstance(row.scalars[key], str) and row.scalars[key].strip() for key in _CAPTION_COLUMNS):
+            raise TimeNetConnectorError(f"{record_id} has no non-empty caption")
         corpus_name = row.scalars["dataset"]
         # The pinned table names every corpus a shard row can hold.
         metadata = corpus_metadata[corpus_name]
@@ -180,6 +196,15 @@ def _add_evaluation_records(dataset: TimeFDataset, source: SlipSource) -> list[C
     Returns:
         One classification task per added evaluation record.
     """
+    # Each collection is evaluated against its own labels across all splits.
+    label_sets = {}
+    for folder, shards in groupby(source.collections, key=lambda path: path.parent.name):
+        labels = dict.fromkeys(
+            label
+            for shard in shards
+            for label in pq.ParquetFile(shard).read(columns=["text_label"]).column(0).unique().to_pylist()
+        )
+        label_sets[folder] = LabelSet(list(labels), annotations=[Annotation("name", value=folder)])
     classification_tasks: list[ClassificationTask] = []
     for folder, split, record_id, row in _walk(source.collections, _WINDOW):
         record = _record(record_id, folder, row, WINDOW, RegularAxis.from_rate_hz(_EVALUATION_RATES_HZ[folder]))
@@ -190,6 +215,7 @@ def _add_evaluation_records(dataset: TimeFDataset, source: SlipSource) -> list[C
             ClassificationTask(
                 inputs=(record,),
                 targets=(row.scalars["text_label"],),
+                label_set=label_sets[folder],
                 input_modalities=frozenset({InputModality.TIME_SERIES}),
                 split=split,
             )
@@ -258,7 +284,12 @@ def _record(record_id: str, dataset_name: str, row: SlipRow, spec: TimeSeriesSpe
 
     Returns:
         The record, with its signals and no annotations yet.
+
+    Raises:
+        TimeNetConnectorError: If the row has no channels or a channel has no samples.
     """
+    if not row.lengths or not all(row.lengths):
+        raise TimeNetConnectorError(f"{record_id} has an empty time series")
     return Record(
         metadata={"source_record_id": record_id},
         sources=(
@@ -304,7 +335,9 @@ def _caption_tasks(captioned: Sequence[tuple[Record, Split]]) -> Iterator[Answer
         distinct: dict[object, Annotation] = {}
         for annotation in record.annotations:
             if annotation.key in _CAPTION_COLUMNS:
-                distinct.setdefault(read_value(annotation.value), annotation)
+                text = read_value(annotation.value)
+                if isinstance(text, str) and text.strip():
+                    distinct.setdefault(text, annotation)
         for caption in distinct.values():
             yield AnswerTask(
                 inputs=(record,),

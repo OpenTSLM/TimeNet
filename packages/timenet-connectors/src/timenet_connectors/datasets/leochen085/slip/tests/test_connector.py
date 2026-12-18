@@ -164,6 +164,13 @@ def test_windows_become_records_of_their_subset_and_the_release_derives_one_sche
     # A train subset joins the corpus captions in the train split; a test subset is the test split.
 
     assert len(classified) == len(windows)
+    sleep = [
+        task for task in classified if str(task.inputs[0].metadata["source_record_id"]).startswith("slip-sleepEDF-")
+    ]
+    assert [[label.name for label in task.label_set.labels] for task in sleep] == [
+        ["deep slow wave sleep", "wakefulness with full awareness"],
+        ["deep slow wave sleep", "wakefulness with full awareness"],
+    ]
     assert {read_values(task.targets) for task in classified} == {
         ("deep slow wave sleep",),
         ("wakefulness with full awareness",),
