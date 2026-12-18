@@ -34,14 +34,6 @@ AUDIO = TimeSeriesSpec(
     modality=InputModality.AUDIO,
 )
 
-DESCRIPTIONS: dict[str, str] = {
-    "answer_options": "The closed set of answers the reference harness accepts for this task.",
-    "subject_id": "The subject identifier, qualified by the HEARTS corpus directory.",
-    "recording_start_local": (
-        "The local date and time of the first sample, exactly as the source states it. The source names no time zone."
-    ),
-}
-
 
 @dataclass(frozen=True)
 class Waveform:
