@@ -1,4 +1,4 @@
-"""The basic prompt renderer for tasks with text or record targets."""
+"""The basic prompt renderer for TimeNet tasks."""
 
 from collections.abc import Iterable
 import dataclasses
@@ -10,6 +10,7 @@ from typing_extensions import override
 from timenet.prompts.formatting import (
     as_separate_lines,
     render_annotation_line,
+    scalar_question,
     shuffle_label_set,
     target_prompt,
     validate_label_set,
@@ -18,6 +19,7 @@ from timenet.prompts.render import PromptBuilder, PromptRenderer, RenderContext
 from timenet.prompts.views import (
     AnnotationView,
     ClassificationInputView,
+    CorrespondenceInputView,
     RecordView,
     TaskInputView,
     TaskTargetView,
@@ -50,21 +52,25 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
         if self.shuffle_options and isinstance(task, ClassificationInputView):
             task = dataclasses.replace(task, label_set=shuffle_label_set(task.label_set, ctx.rng("options")))
         prompt = PromptBuilder()
-        for record in task.input_records:
+        for number, record in enumerate(task.input_records, start=1):
+            if isinstance(task, CorrespondenceInputView):
+                prompt.add_text(f"Record {number}:")
             prompt += signals_prompt(record)
             prompt += annotations_prompt(record.annotations)
             prompt += annotations_prompt(source_annotations(record))
         prompt += annotations_prompt(task.dataset_annotations)
+        if isinstance(task, CorrespondenceInputView):
+            for number, candidate in enumerate(task.candidates, start=1):
+                prompt.add_text(f"Candidate {number}:")
+                prompt += signals_prompt(candidate)
+        prompt += scalar_question(task)
         prompt += question_prompt(task, show_options=self.show_options)
         return prompt
 
     @override
     def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
-        """Build the expected reply: the rationale and an empty line, then one label or answer per line."""
-        prompt = target_prompt(task)
-        for record in task.target_records:
-            prompt += signals_prompt(record)
-        return prompt
+        """The expected values and signals are given in task order."""
+        return target_prompt(task)
 
 
 def signals_prompt(record: RecordView) -> PromptBuilder:

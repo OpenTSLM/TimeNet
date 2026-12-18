@@ -123,11 +123,11 @@ def test_label_set_name_and_description_follow_the_convention(capture: Capture, 
         build_view(capture.replace(label_set=label_set))
 
 
-def test_view_needs_a_classification_or_answer_task(capture: Capture):
+def test_text_only_renderer_cannot_silently_drop_a_numeric_reply(capture: Capture):
     task = capture.add(ScalarPredictionTask(inputs=[capture.record], targets=[1.5]))
 
-    with pytest.raises(TimeFValidationError, match="ScalarPredictionTask"):
-        build_view(task)
+    with pytest.raises(TimeFValidationError, match="text renderer"):
+        _ = build_view(task).target_view.targets
 
 
 def test_view_needs_a_task_in_a_dataset(capture: Capture):
