@@ -1,4 +1,4 @@
-"""A verbose prompt renderer for classification and answer tasks."""
+"""A verbose prompt renderer for tasks with text or record targets."""
 
 from collections.abc import Iterable, Sequence
 import dataclasses
@@ -105,7 +105,10 @@ class VerbosePromptRenderer(TimeFModel, PromptRenderer):
     def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
         """Render the expected reply, including rationale."""
         if not isinstance(task.input_view, ClassificationInputView):
-            return target_prompt(task)
+            prompt = target_prompt(task)
+            for number, record in enumerate(task.target_records, start=1):
+                prompt += render_record(number, record)
+            return prompt
         view = self._resolve_task(task.input_view, ctx)
         settings = self._resolve_option_settings(task.input_view, ctx)
         if settings.reply_format is OptionReplyFormat.NAME:
