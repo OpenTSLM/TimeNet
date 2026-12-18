@@ -16,7 +16,9 @@ description: >-
   as nulls, and a closed target is the option text, not its letter.
 
   Warning: the train and test lists share rows, and each row always has the same Reasoning answers,
-  so a lookup in the train split answers every Reasoning test question.
+  so a lookup in the train split answers every Reasoning test question. Channel 32 holds one value
+  per row, and a lookup of that value in the train split answers 95.4% of the fault-cause test
+  questions.
 license: MIT
 source_url: https://huggingface.co/datasets/pandalin98/EngineMT-QA
 source_revision: ea2051a15512212976c22c1a075ec549c7d48eef

@@ -282,8 +282,18 @@ after the connector leaves out the copied lines:
 
 The Decision-Making advice follows the condition grade (see
 [The multi-row questions](#the-multi-row-questions)), so the same lookup also predicts its content.
+Channel 32 gives away most fault-cause test answers. It holds one value per row, which we read as a
+property of the engine unit (see [Signals](#signals)). We measured a lookup of that value in the
+train split, which returns the most common train answer for the value:
+
+- It answers 1,653 of the 1,733 labelled fault-cause test questions (95.4%). The most common answer
+  alone is right for 495 (28.6%).
+- For the five component health questions, it is right 16 to 22 points more often than the most
+  common answer.
+- For the health state, it does no better than the most common answer.
+
 The connector keeps the authors' split, so that test results stay comparable with the paper. A high
-Reasoning test score therefore does not show that a model reads the signals.
+Reasoning or fault-cause test score therefore does not show that a model reads the signals.
 
 ## Empty answers
 
@@ -360,8 +370,8 @@ options, and a target is the option text, not its letter.
 
 ## Comparing with the paper and the card
 
-- Channels: the paper says 32 channels. The release has 33. The authors' audit cannot tell which
-  column is extra, so a dropped column is a guess. The connector keeps all 33.
+- Channels: the arXiv preprint says 32 channels. The ICML version (Section 5.2 and Appendix D) and
+  the release have 33. The connector keeps all 33.
 - Pairs: the paper gives both 11k and 110k pairs, and the Hub card gives 87k train and 25k test
   pairs. The files hold 101,565 train and 42,477 test pairs. See
   [Train and test overlap](#train-and-test-overlap) for how they relate to Fig. 8.
@@ -381,6 +391,8 @@ options, and a target is the option text, not its letter.
   multi-row lines of both splits still draw on the same rows, and each row always carries the same
   Reasoning answers. A lookup in the train split answers every Reasoning test question. See
   [Train and test overlap](#train-and-test-overlap).
+- Channel 32 holds one value per row. A lookup of that value in the train split answers 95.4% of
+  the fault-cause test questions. See [Train and test overlap](#train-and-test-overlap).
 - 651 multi-row lists mix two runs of channel 32, which can be two engine units. The connector keeps
   them.
 - The signals come from a simulator, are scaled, and have no channel names. The questions name

@@ -47,7 +47,10 @@ _RowGroupIds: TypeAlias = tuple[int, ...]
 
 _N_STEPS = 600
 _N_CHANNELS = 33
-"""The number of channels in the published signals file. The paper says 32."""
+"""The number of channels in the published signals file.
+
+The arXiv preprint says 32. The ICML version and the HDF5 file say 33.
+"""
 _ROW_SHAPE = (_N_STEPS, _N_CHANNELS)
 _SEQ_DATA = "seq_data"
 """The HDF5 dataset name for values shaped ``(rows, steps, channels)``."""
