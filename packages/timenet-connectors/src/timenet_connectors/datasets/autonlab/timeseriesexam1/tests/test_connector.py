@@ -7,10 +7,14 @@ import pytest
 
 from timenet.dataset import TimeFDataset
 from timenet.errors import TimeNetConnectorError
+from timenet.prompts import BasicPromptRenderer, SignalPart, TextPart, render
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet.types import ClassificationTask, Split, read_value
-from timenet_connectors.datasets.autonlab.timeseriesexam1 import TimeSeriesExam1Connector
+from timenet_connectors.datasets.autonlab.timeseriesexam1 import (
+    TimeSeriesExam1Connector,
+    TimeSeriesExamSimplePromptRenderer,
+)
 
 
 # Eight real rows of the published test split, in this order. The fixture keeps the published schema.
@@ -124,3 +128,24 @@ def test_rejects_row_without_ts_or_ts1_and_ts2(tmp_path, row_id, changes, found)
     message = f"row id {row_id}: expected ts, or ts1 and ts2, found {found}"
     with pytest.raises(TimeNetConnectorError, match=re.escape(message)):
         _convert(tmp_path, rows)
+
+
+def test_simple_prompt_preserves_input_and_option_order(tmp_path: Path) -> None:
+    dataset = _convert(tmp_path)
+    renderer = TimeSeriesExamSimplePromptRenderer(signal_renderer=BasicPromptRenderer())
+    for row in _source_rows():
+        task = _task_for(dataset, row["id"])
+        result = render(task, renderer)
+        *signals, query = result.input
+        assert len(signals) == len(task.inputs)
+        for part, record in zip(signals, task.inputs, strict=True):
+            assert isinstance(part, SignalPart)
+            assert part.signal.to_numpy().tolist() == record.signals[0].to_numpy().tolist()
+        assert isinstance(query, TextPart)
+        assert query.text.splitlines() == [
+            *row["question"].strip().splitlines(),
+            "Options:",
+            *[f"- {option}" for option in row["options"]],
+            "Answer with the matching option.",
+        ]
+        assert not result.target
