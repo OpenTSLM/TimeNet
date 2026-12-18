@@ -300,6 +300,9 @@ your package. Set `DATASETS_DIR` to the directory of its datasets package. See
 
 ## Prompt snapshots
 
+For a dataset without tasks, use `check_prompt_snapshots({1: "A source recording."}, records=True)`.
+The keys are record IDs. Only the verbose input and its plots are saved.
+
 Prompt snapshots show how TimeNet renders a few representative tasks of your dataset into prompts. A
 reviewer sees them in the pull request: `prompt.md` with the rendered text, and a plot of each
 Signal. They are also used as tests: A test fails when the rendered text, the order of the parts, or
