@@ -243,7 +243,7 @@ def render(
     """Render the input and the expected reply. For inference, use only the ``input`` parts.
 
     Args:
-        task: A task with a text or record target.
+        task: A task in a dataset.
         renderer: The renderer.
         random_seed: The seed of a renderer that varies its text, such as one that shuffles the options. The
             seed and the task's ID fix every draw, so one seed for a whole run or epoch gives each task its own
