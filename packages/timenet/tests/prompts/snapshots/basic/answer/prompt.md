@@ -2,7 +2,7 @@
 
 The basic renderer on an answer task: the task's prompt as the question, and a reply with the rationale and two targets.
 
-`BasicPromptRenderer(shuffle_options=False)`
+`BasicPromptRenderer(shuffle_options=False, show_options=True)`
 
 ## Input
 

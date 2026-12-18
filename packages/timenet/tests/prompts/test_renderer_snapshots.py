@@ -166,6 +166,14 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             "options on one line."
         ),
     ),
+    "basic/prompted": SnapshotCase(
+        BasicPromptRenderer(),
+        _prompted_task,
+        description=(
+            "The basic renderer on a classification task with its own prompt: the prompt as it is, then the options "
+            "on one line."
+        ),
+    ),
     "basic/annotated": SnapshotCase(
         BasicPromptRenderer(),
         _annotated_task,
@@ -180,6 +188,14 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
         description=(
             "The basic renderer on an answer task: the task's prompt as the question, and a reply with the rationale "
             "and two targets."
+        ),
+    ),
+    "basic-prompt-only/prompted": SnapshotCase(
+        BasicPromptRenderer(show_options=False),
+        _task_with_options_in_prompt,
+        description=(
+            "The basic renderer without the options line, on a task whose own prompt lists the options and says how "
+            "to answer, as TSAQA prompts do."
         ),
     ),
     "verbose/classification": SnapshotCase(

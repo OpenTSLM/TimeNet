@@ -2,7 +2,7 @@
 
 The basic renderer with every kind of annotation: a Signal's annotations go into its caption, and a text list becomes a numbered list.
 
-`BasicPromptRenderer(shuffle_options=False)`
+`BasicPromptRenderer(shuffle_options=False, show_options=True)`
 
 ## Input
 
@@ -25,7 +25,13 @@ events:
 2. turn
 placement: left wrist
 range: 8 g
-Which label matches the input? Options: light, moderate-vigorous, sedentary, sleep. Answer with one label.
+Which label matches the input?
+Options:
+- light
+- moderate-vigorous
+- sedentary
+- sleep
+Answer with one label.
 ```
 
 ## Target

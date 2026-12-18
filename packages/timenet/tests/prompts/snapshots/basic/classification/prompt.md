@@ -2,7 +2,7 @@
 
 The basic renderer on a classification task without its own prompt: the default question, with the options on one line.
 
-`BasicPromptRenderer(shuffle_options=False)`
+`BasicPromptRenderer(shuffle_options=False, show_options=True)`
 
 ## Input
 
@@ -23,7 +23,13 @@ axis_note: x points along the forearm
 age_band: 38-52
 placement: dominant wrist
 instructions: Use only the acceleration.
-Which label matches the input? Options: light, moderate-vigorous, sedentary, sleep. Answer with one label.
+Which label matches the input?
+Options:
+- light
+- moderate-vigorous
+- sedentary
+- sleep
+Answer with one label.
 ```
 
 ## Target
