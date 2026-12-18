@@ -15,8 +15,10 @@ from openpyxl import Workbook  # ty: ignore[unresolved-import] - connector depen
 import pytest
 
 from timenet.errors import TimeFFormatError
+from timenet.prompts.verbose_renderer import VerbosePromptRenderer
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
+from timenet.testing.prompt_snapshots import assert_prompt_snapshot
 from timenet.types import Split, TimeInterval, read_value, read_values
 from timenet.writer import TimeFWriter
 from timenet_connectors.datasets.microsoft.openrca import connector as connector_module
@@ -291,7 +293,7 @@ def test_download_fetches_metadata_then_only_task_bearing_days(tmp_path, monkeyp
     fixture = _fixture_source(tmp_path / "source")
     calls = []
 
-    def fake_snapshot(repo, revision, cache_dir, patterns):
+    async def fake_snapshot(repo, revision, cache_dir, patterns):
         assert repo == "tracer-cloud/opensre"
         assert revision == "07714872ea2cec77c13f9dec17a688e9df9621d1"
         assert cache_dir == tmp_path / "cache"
@@ -407,3 +409,14 @@ def test_fixture_round_trips_records_tasks_and_shared_axes(converted, tmp_path):
 def test_missing_required_source_file_fails_clearly(tmp_path):
     with pytest.raises(TimeFFormatError, match=r"trace/trace_span.csv"):
         OpenRcaConnector().convert([_fixture_source(tmp_path, omit_market_trace=True)])
+
+
+def test_verbose_prompt_snapshot(converted, update_prompt_snapshots):
+    assert_prompt_snapshot(
+        converted.tasks[0],
+        VerbosePromptRenderer(),
+        Path(__file__).parent / "prompt_snapshots" / "verbose" / "bank",
+        update=update_prompt_snapshots,
+        title="Bank incident with two root causes",
+        description="Check the incident window and shared telemetry. Scoring points must stay out of the input.",
+    )

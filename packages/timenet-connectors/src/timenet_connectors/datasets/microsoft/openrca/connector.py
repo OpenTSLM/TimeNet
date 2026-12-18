@@ -23,6 +23,8 @@ from timenet.types import (
     Annotation,
     AnswerTask,
     InputModality,
+    MissingReason,
+    MissingValues,
     Split,
     TimeInterval,
     TimeOrigin,
@@ -42,10 +44,10 @@ _KIND_ORDER = {"metrics": 0, "traces": 1, "logs": 2}
 _MISSING_PREVIEW = 3
 
 
-class OpenRcaConnector(BaseConnector[OpenRcaSource]):
+class OpenRcaConnector(BaseConnector[list[OpenRcaSource]]):
     """Connector for Microsoft's OpenRCA root-cause-analysis benchmark."""
 
-    def download(self, cache_dir: Path) -> list[OpenRcaSource]:  # noqa: PLR6301 - BaseConnector override
+    async def download_async(self, cache_dir: Path) -> list[OpenRcaSource]:  # ruff: ignore[no-self-use] - BaseConnector override
         """Fetch metadata, then only the full days referenced by benchmark tasks.
 
         Args:
@@ -58,10 +60,10 @@ class OpenRcaConnector(BaseConnector[OpenRcaSource]):
             TimeNetDownloadError: If the pinned snapshot lacks a required source file.
         """
         metadata = _metadata_paths()
-        root = hub_snapshot(RELEASE.repository, RELEASE.revision, cache_dir, metadata)
+        root = await hub_snapshot(RELEASE.repository, RELEASE.revision, cache_dir, metadata)
         telemetry = _telemetry_paths(root)
         required = (*metadata, *telemetry)
-        root = hub_snapshot(RELEASE.repository, RELEASE.revision, cache_dir, required)
+        root = await hub_snapshot(RELEASE.repository, RELEASE.revision, cache_dir, required)
         missing = [relative for relative in required if not (root / relative).is_file()]
         if missing:
             preview = ", ".join(repr(path) for path in missing[:_MISSING_PREVIEW])
@@ -291,7 +293,7 @@ def _table_source(
     )
 
 
-def _part_source(  # noqa: PLR0913, PLR0917 - all fields identify one bounded table part
+def _part_source(  # ruff: ignore[too-many-arguments, too-many-positional-arguments] - all fields identify one bounded table part
     part_index: int,
     part: Mapping[str, Any],
     signal_configs: list[dict[str, str]],
@@ -346,7 +348,9 @@ def _signal_spec(raw_path: str, config: Mapping[str, str]) -> TimeSeriesSpec:
         name=f"OpenRCA {Path(raw_path).stem} {column}",
         unit_value=None,
         dtype=cast("ValueDtype", dtype),
-        nullable=True,
+        missing=MissingValues(
+            reason=MissingReason.NOT_RECORDED, description="The source reports no value for this sample."
+        ),
         modality=InputModality.TEXT if config["modality"] == "text" else InputModality.TIME_SERIES,
     )
 
