@@ -25,7 +25,7 @@ def convert_case(case: Case, inputs: tuple[Record, ...]) -> Task:
         return scalar_task(case, inputs, prompt)
     answer = case.payload[ANSWER_KEY]
     if case.task == "diagnosis_classification":
-        label = str(answer)
+        label = answer
     else:
         label = "true" if _BOOLEAN_ADAPTER.validate_python(answer) else "false"
     return classification_task(case, inputs, prompt, VOCABULARIES[case.directory], label=label)
