@@ -1,6 +1,6 @@
 # Task 70192
 
-Ten phone readings per axis at 20 Hz. The six activity labels follow the question order.
+Activity recognition from three accelerometer axes.
 
 `time-mqa/tsqa@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
@@ -42,7 +42,7 @@ Options:
   - Downstairs: Walking down stairs.
   - Sitting
   - Standing
-Answer with one label (Walking, Downstairs, ...).
+Answer with one label (Jogging, Upstairs, ...).
 ```
 
 ## Target
