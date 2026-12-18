@@ -1,21 +1,9 @@
 """Which EDF channels of CHB-MIT become signals, and what each one measures.
 
-The montage is not fixed. Most files hold 23 bipolar EEG derivations of the 10-20 system, but some
-cases change it between files: chb12 switches to referential leads, chb15 adds ``-Ref`` leads, and
-a few files carry an ECG, EOG or vagus nerve stimulator channel. The connector therefore reads the
-channels of each file from that file's own header and maps each label through this module.
-
-The placeholders ``-`` and ``.`` become no signal. They name no electrode, and all 1791 of them in
-chb01 to chb23 hold only zeros.
-
-633 of the 664 files write ``T8-P8`` twice: once in the right temporal chain of the double banana,
-and once to close the chain through FT9 and FT10. Both become signals. In 583 of those 633 files
-the second is a byte-identical copy of the first, but in chb12_32 to chb12_42 and in every chb15
-file with the pair, it differs in gain and above about 13 Hz (chb12) or 60 Hz (chb15), as if a
-separate amplifier input recorded it. The first keeps the label, and a repeat is named ``T8-P8 (2)``, the same in every
-montage. 28 files write ``T8-P8`` once, and 3 chb12 files with referential leads not at all.
-
-A label this module does not know stops the build, rather than becoming a signal of a guessed kind.
+The montage changes between files, so the connector reads the channels of each file from its own
+header and maps each label here. The placeholders ``-`` and ``.`` become no signal. When a file
+writes ``T8-P8`` twice, both become signals: the first keeps the label, and the second is named
+``T8-P8 (2)``. ``README.md`` says why. A label this module does not know stops the build.
 """
 
 from collections import Counter

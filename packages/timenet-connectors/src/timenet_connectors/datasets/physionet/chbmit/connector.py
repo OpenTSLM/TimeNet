@@ -1,34 +1,12 @@
-"""The CHB-MIT connector: scalp EEG of children with epilepsy, with every seizure marked.
+"""The CHB-MIT connector. ``dataset.yaml`` states what it builds, and ``README.md`` why.
 
-The release holds one directory for each case. A case is days of EEG from one child, recorded as a
-sequence of EDF files with gaps between them. ``chbNN-summary.txt`` beside the files lists, for
-each file, its channels and the onset and end of each seizure in seconds from the file start.
+The release holds one directory for each case. ``chbNN-summary.txt`` beside its EDF files lists,
+for each file, its channels and its seizures in seconds from the file start.
 
-One record is one EDF file, and not one case. An EDF file is continuous, and the gaps between the
-files of a case range from 2 s to four days. TimeNet has no axis yet that holds one signal with
-gaps in it (TNET-167). A record for each case would therefore need one source for each file, and
-its exhaustive seizure task would state that no seizure happened in time that nobody recorded.
-Instead, the records of one case share one origin, the start of the earliest file of the case,
-and each file starts at its offset from it. A consumer thus sees the files of a case on one
-timeline, with each gap.
-
-The EDF headers state surrogate dates: the release replaced each real date, and kept the time
-between the files of a case. The shared origin therefore has no timestamp. The connector reads
-the header clock to place each file, and keeps it as the ``recording_start_local`` annotation,
-whose description says that the date is a surrogate.
-
-The connector adds only what the release states. Each record gets one task: where are its
-seizures? The task is exhaustive. The dataset page says that the start and end of each seizure is
-annotated, and the paper that ships with the release describes the marks of its own, closely
-related data set as "events that were judged to be clinical seizures by experts".
-Each summary states the number of seizures of each file, zero included, and the parser checks the
-seizures it lists against that number. The release defines no split, so no task has one. Each
-record names its subject, so a derived dataset can split by subject.
-
-chb24 is left out. Its summary leaves out 10 of its 22 files, so for those files the release
-states no seizure count, and the one file where a ``.seizures`` file and a summary disagree is in
-chb24. ``SUBJECT-INFO`` has no row for it either. The cases chb01 to chb23 hold the 182 seizures
-that the dataset page states for the original 23 cases.
+Each EDF file becomes one record. The records of a case share one ``TimeOrigin``, at the start of
+the earliest file of the case, and each file starts at its offset from it, which the EDF header
+clocks give. Each record gets one exhaustive localization task with its seizures. chb24 is left
+out.
 """
 
 from collections.abc import Iterator
@@ -251,7 +229,7 @@ def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None
             metadata={"case_id": case.case_id, "file_name": file.path.name},
         )
         dataset.add_record(record)
-        # Exhaustive: the release marks every seizure (see the module docstring), so a file with no
+        # Exhaustive: the release marks every seizure (see README.md), so a file with no
         # seizure gets an empty target. The release defines no split.
         dataset.add_task(TemporalLocalizationTask(inputs=[record], targets=seizures, mode=LocalizationMode.EXHAUSTIVE))
 
