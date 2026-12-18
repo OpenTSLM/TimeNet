@@ -71,8 +71,8 @@ class SummaryEntry:
 
 
 @dataclass
-class _OpenEntry:
-    """An entry while the parser still reads its lines."""
+class _SummaryEntryBuilder:
+    """Collects the lines of one summary entry while the parser reads them, and builds the entry."""
 
     file_name: str
     channels: tuple[str, ...]
@@ -132,8 +132,8 @@ class _OpenEntry:
 
         return True
 
-    def close(self) -> SummaryEntry:
-        """Check the entry and give its final form.
+    def build(self) -> SummaryEntry:
+        """Check the entry and build it.
 
         Returns:
             The entry.
@@ -179,7 +179,7 @@ class CaseSummary:
         entries: list[SummaryEntry] = []
         channels: list[str] = []
         reading_channels = False
-        entry: _OpenEntry | None = None
+        builder: _SummaryEntryBuilder | None = None
         for number, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             line = raw_line.strip()
             if line in _CHANNEL_LIST_HEADINGS:
@@ -190,21 +190,21 @@ class CaseSummary:
 
                 channels.append(match["label"].strip())
             elif match := _FILE_NAME.fullmatch(line):
-                if entry is not None:
-                    entries.append(entry.close())
+                if builder is not None:
+                    entries.append(builder.build())
 
                 if not channels:
                     raise TimeFFormatError(f"{path}:{number}: {match['name']} is listed before any channel list")
 
                 reading_channels = False
-                entry = _OpenEntry(file_name=match["name"], channels=tuple(channels), path=path)
-            elif entry is not None and entry.read_seizure_line(line, number):
+                builder = _SummaryEntryBuilder(file_name=match["name"], channels=tuple(channels), path=path)
+            elif builder is not None and builder.read_seizure_line(line, number):
                 continue
             elif not _IGNORED.fullmatch(line):
                 raise TimeFFormatError(f"{path}:{number}: a line this parser does not know: {line!r}")
 
-        if entry is not None:
-            entries.append(entry.close())
+        if builder is not None:
+            entries.append(builder.build())
 
         names = [one.file_name for one in entries]
         if len(set(names)) != len(names):
