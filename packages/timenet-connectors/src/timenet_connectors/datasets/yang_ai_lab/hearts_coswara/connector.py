@@ -43,14 +43,14 @@ class HeartsCoswaraConnector(BaseConnector[list[Path]]):
         root = raw_refs[0]
         requested = set()
         for case in iter_cases(root, TASKS):
-            participant = f"coswara-{case.payload['subject_id']}"
+            participant = f"coswara-{case.subject()}"
             requested.add(participant)
             if "data" in case.payload:
                 requested.add(f"{participant}-{case.payload['audio_type']}")
         parents = parent_records(context, requested)
         dataset = TimeFDataset(metadata=self.metadata())
         for case in iter_cases(root, TASKS):
-            participant = parents[f"coswara-{case.payload['subject_id']}"]
+            participant = parents[f"coswara-{case.subject()}"]
             _check_symptoms(case, participant)
             inputs = ()
             if case.definition.inputs:
@@ -93,7 +93,7 @@ def _audio_record(case: Case, original: Record) -> Record:
     if not original.signals:
         raise TimeFFormatError(f"{case.id}: original Coswara recording has no audio")
     waveform = cast("Waveform", case.definition.inputs[0])
-    record = waveform_record(case, waveform, subject=case.payload.get("subject_id"))
+    record = waveform_record(case, waveform, subject=case.subject())
     record.annotate(
         Annotation(
             key="audio_quality",
