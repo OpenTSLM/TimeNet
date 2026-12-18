@@ -1,4 +1,4 @@
-"""The basic prompt renderer for classification and answer tasks."""
+"""The basic prompt renderer for tasks with text or record targets."""
 
 from collections.abc import Iterable
 import dataclasses
@@ -61,7 +61,10 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
     @override
     def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
         """Build the expected reply: the rationale and an empty line, then one label or answer per line."""
-        return target_prompt(task)
+        prompt = target_prompt(task)
+        for record in task.target_records:
+            prompt += signals_prompt(record)
+        return prompt
 
 
 def signals_prompt(record: RecordView) -> PromptBuilder:

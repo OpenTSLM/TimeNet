@@ -12,7 +12,8 @@ Prompt rendering turns a [Task](data-model/tasks.md) into ordered text and Signa
 model's input and expected reply. Each model then turns the parts into its own format, for example
 with its chat template.
 
-Prompt renderers currently support `ClassificationTask` and `AnswerTask`. Other task types fail with
+Prompt renderers support `ClassificationTask`, `AnswerTask`, `TSGenerationTask`, `ForecastingTask`
+and `TSEditingTask`. Other task types fail with
 a `TimeFValidationError`. The task must also be in a dataset: a task that you load, or one that you
 add with `add_task()`. The view relies on the checks that the dataset runs when it adds a task.
 
@@ -88,7 +89,7 @@ the installed TimeNet has (hence, an upgrade that adds a value can change the dr
 
 ## Default renderers
 
-TimeNet has default renderers for classification and answer tasks. Your code chooses the renderer.
+TimeNet has default renderers for text and time series replies. Your code chooses the renderer.
 
 | Renderer | Question |
 | --- | --- |
@@ -133,7 +134,8 @@ The view holds raw values only, so the renderer decides what to write and how, f
 The input view of a classification task is a `ClassificationInputView`, which adds `label_set`. The
 input view of an answer task is an `AnswerInputView`. Both extend `TaskInputView`, which holds the
 fields above. The target view, a `TaskTargetView`, holds the `input_view`, the `targets`, the labels
-or the answers, and the `rationale`.
+or the answers, and the `rationale`. For generation, forecasting and editing, the reply holds
+`target_records` in task order. These records are excluded from the input view.
 
 The view leaves out what a model must not see:
 
