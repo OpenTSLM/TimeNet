@@ -72,10 +72,12 @@ def _values(row_id: int) -> np.ndarray:
 
 
 def _write_signals(path: Path) -> None:
-    """Write the signals file. Only the named rows hold values, so the chunked file stays small."""
+    """Write the signals file. Only the named rows hold values, so the file of one chunk per row stays small."""
     with h5py.File(path, "w") as file:
         file["data_ID"] = np.arange(1, _N_ROWS + 1, dtype=np.int64)
-        values = file.create_dataset("seq_data", shape=(_N_ROWS, _STEPS, _CHANNELS), dtype=np.float64, chunks=True)
+        values = file.create_dataset(
+            "seq_data", shape=(_N_ROWS, _STEPS, _CHANNELS), dtype=np.float64, chunks=(1, _STEPS, _CHANNELS)
+        )
         for row_id in _NAMED_ROWS:
             values[row_id - 1] = _values(row_id)
 
