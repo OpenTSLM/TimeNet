@@ -97,6 +97,13 @@ dataset. Sources, axes, and annotations have no id. Put upstream identifiers in 
 not by an id. A span takes Signal objects, for example
 `TimeInterval.seconds(0.0, 1.0, time_series=(signal,))`.
 
+Raise `TimeNetConnectorError` from `timenet.errors` when the source breaks an assumption of the
+connector: an unknown code or label, two files that disagree, a value out of range, or a file the
+release lacks. Name the file and the row or line in the message. A failed fetch or a wrong checksum
+raises `TimeNetDownloadError`, its subclass. Do not raise `TimeFFormatError` or
+`TimeFValidationError` for source data: they mean a corrupt TimeF artifact and a broken TimeF
+invariant, which TimeNet's own checks report.
+
 ### 7. Verify
 - Add a fixture-based test in `<org>/<name>/tests/`, mirroring the one at
   `datasets/chengsenwang/tsqa/tests/test_connector.py`: check in a tiny sample of the raw shape and call
