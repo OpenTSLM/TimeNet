@@ -5,8 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from timenet.dataset import RegularAxis, TimeFDataset
+from timenet.dataset import RegularAxis
 from timenet.errors import TimeFFormatError
+from timenet.reader import TimeFReader
+from timenet.registry import open_local_version
 from timenet.types import InputModality, Split, read_value, read_values
 from timenet_connectors.datasets.bash_lab.opensqa import connector as connector_module
 from timenet_connectors.datasets.bash_lab.opensqa.connector import OpenSqaConnector
@@ -146,7 +148,9 @@ def test_fixture_round_trips_shared_record_values_and_tasks(tmp_path):
     source_dir.mkdir()
     dataset = OpenSqaConnector().convert([_source(source_dir)])
     version_dir = dataset.write(path=tmp_path / "timef")
-    loaded = TimeFDataset.open(path=version_dir)
+    with TimeFReader(open_local_version(version_dir)) as reader:
+        reader.verify()
+        loaded = reader.read()
 
     assert len(loaded.records) == 1
     assert len(loaded.get_train()) == 6
@@ -191,7 +195,7 @@ def test_download_uses_pinned_revision_and_all_release_paths(monkeypatch, tmp_pa
     snapshot = tmp_path / "snapshot"
     seen: dict[str, object] = {}
 
-    def fake_snapshot(repo: str, revision: str, cache_dir: Path, patterns: tuple[str, ...]) -> Path:
+    async def fake_snapshot(repo: str, revision: str, cache_dir: Path, patterns: tuple[str, ...]) -> Path:
         seen.update(repo=repo, revision=revision, cache_dir=cache_dir, patterns=patterns)
         for relative in patterns:
             path = snapshot / relative
