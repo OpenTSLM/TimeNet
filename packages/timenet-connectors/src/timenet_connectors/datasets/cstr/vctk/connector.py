@@ -68,6 +68,9 @@ def _read_speakers(path: Path) -> dict[str, JsonMapping]:
 
     Returns:
         Validated metadata keyed by speaker ID.
+
+    Raises:
+        TimeFFormatError: If a speaker ID is repeated.
     """
     speakers = {}
     for line in path.read_text(encoding="utf-8").splitlines()[1:]:
@@ -75,6 +78,8 @@ def _read_speakers(path: Path) -> dict[str, JsonMapping]:
             continue
         fields = dict(zip(("id", "age", "gender", "accent", "notes"), line.split(maxsplit=4), strict=False))
         speaker = Speaker.model_validate(fields)
+        if speaker.id in speakers:
+            raise TimeFFormatError(f"VCTK has multiple entries for speaker {speaker.id}")
         speakers[speaker.id] = speaker.model_dump(mode="json")
     return speakers
 
@@ -86,12 +91,14 @@ def _record(root: Path, path: Path, speakers: dict[str, JsonMapping]) -> Record:
         The original audio record.
 
     Raises:
-        TimeFFormatError: If the recording names an unknown speaker.
+        TimeFFormatError: If the speaker or microphone cannot be identified.
     """
     speaker_id = path.parent.name
     if speaker_id not in speakers:
         raise TimeFFormatError(f"VCTK recording {path.name} names an unknown speaker")
-    utterance, microphone = path.stem.rsplit("_", 1)
+    utterance, _, microphone = path.stem.rpartition("_")
+    if not utterance.startswith(f"{speaker_id}_") or microphone not in {"mic1", "mic2"}:
+        raise TimeFFormatError(f"Invalid VCTK recording {path.name} for speaker {speaker_id}")
     record_id = f"vctk-{path.stem}"
     signal = audio_signal(path)
     transcript = root / "txt" / speaker_id / f"{utterance}.txt"
