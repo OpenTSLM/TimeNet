@@ -45,20 +45,19 @@ class HeartsCoswaraConnector(BaseConnector[list[Path]]):
         for case in iter_cases(root, TASKS):
             participant = f"coswara-{case.subject()}"
             requested.add(participant)
-            if "data" in case.payload:
+            if case.definition.inputs:
                 requested.add(f"{participant}-{case.payload['audio_type']}")
         parents = parent_records(context, requested)
         dataset = TimeFDataset(metadata=self.metadata())
         for case in iter_cases(root, TASKS):
             participant = parents[f"coswara-{case.subject()}"]
-            _check_symptoms(case, participant)
             inputs = ()
             if case.definition.inputs:
                 original = parents[f"{participant.metadata['source_record_id']}-{case.payload['audio_type']}"]
                 record = _audio_record(case, original)
                 dataset.add_record(record=record)
                 inputs = (record,)
-            task = convert_case(case, inputs)
+            task = convert_case(case, inputs, participant)
             task.metadata.update(
                 {
                     "parent_dataset": "iiscleap/coswara@1.0.0",
@@ -67,18 +66,6 @@ class HeartsCoswaraConnector(BaseConnector[list[Path]]):
             )
             dataset.add_tasks(tasks=[task])
         return dataset
-
-
-def _check_symptoms(case: Case, participant: Record) -> None:
-    """Check benchmark symptoms against the original participant metadata.
-
-    Raises:
-        TimeFFormatError: If a symptom differs from the source metadata.
-    """
-    for key, expected in case.payload.get("symptoms", {}).items():
-        present = str(participant.metadata[key]).lower() in {"true", "y", "1"}
-        if present != bool(expected):
-            raise TimeFFormatError(f"{case.id}: symptom {key} differs from the original participant metadata")
 
 
 def _audio_record(case: Case, original: Record) -> Record:
