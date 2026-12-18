@@ -47,10 +47,10 @@ _SENSORS = (
 _AXES = ("x", "y", "z")
 
 
-class OpenSqaConnector(BaseConnector[OpenSqaSource]):
+class OpenSqaConnector(BaseConnector[list[OpenSqaSource]]):
     """Connector for the pinned BASH Lab OpenSQA release."""
 
-    def download(self, cache_dir: Path) -> list[OpenSqaSource]:  # noqa: PLR6301 - BaseConnector override
+    async def download_async(self, cache_dir: Path) -> list[OpenSqaSource]:  # ruff: ignore[no-self-use] - BaseConnector override
         """Fetch the nine training JSONL files at the pinned revision.
 
         Args:
@@ -63,7 +63,7 @@ class OpenSqaConnector(BaseConnector[OpenSqaSource]):
             TimeNetDownloadError: If the snapshot lacks an expected file.
         """
         patterns = tuple(source.path for source in FILES)
-        root = hub_snapshot(REPOSITORY, REVISION, cache_dir, patterns)
+        root = await hub_snapshot(REPOSITORY, REVISION, cache_dir, patterns)
         files = tuple(OpenSqaFile(source, root / source.path) for source in FILES)
         missing = [source.release.path for source in files if not source.path.is_file()]
         if missing:

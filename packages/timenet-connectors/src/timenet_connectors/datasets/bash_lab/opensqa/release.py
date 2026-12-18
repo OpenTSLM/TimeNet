@@ -22,7 +22,7 @@ class ReleaseFile:
 
     @property
     def max_qa_pairs(self) -> int:
-        """Return the number of QA pairs requested for each source row.
+        """The number of QA pairs requested for each source row.
 
         Returns:
             Ten pairs for v1 and five pairs for v2.
