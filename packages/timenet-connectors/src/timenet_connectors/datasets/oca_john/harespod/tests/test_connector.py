@@ -49,3 +49,10 @@ def test_unordered_time_is_rejected(subject):
     (subject / "219a/rsp_5cut.csv").write_text("2023-02-19 08:56:34,0\n2023-02-19 08:56:34,1\n")
     with pytest.raises(TimeFFormatError, match="unordered"):
         HarespodConnector().convert([subject])
+
+
+def test_blank_sample_cannot_disappear_from_both_clock_and_channel(subject):
+    path = subject / "219a/rsp_5cut.csv"
+    path.write_text("2023-02-19 08:56:34,0\n\n2023-02-19 08:56:36,1\n")
+    with pytest.raises(TimeFFormatError, match="missing"):
+        HarespodConnector().convert([subject])
