@@ -28,7 +28,8 @@ def source(tmp_path):
 def test_original_values_missingness_events_and_supplementary_columns(source):
     dataset = CGMacrosConnector().convert([source])
     assert dataset.metadata.dataset_id == "physionet/cgmacros"
-    assert dataset.metadata.license == License.CC_BY_NC_SA_4_0
+    assert dataset.metadata.license == License.OTHER
+    assert dataset.metadata.license_url == "https://physionet.org/content/cgmacros/view-license/1.0.0/"
     assert not dataset.tasks
     (record,) = dataset.records
     signals = {signal.name: signal for signal in record.signals}
