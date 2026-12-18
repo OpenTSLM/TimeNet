@@ -9,7 +9,7 @@ writes ``T8-P8`` twice, both become signals: the first keeps the label, and the 
 from collections import Counter
 import re
 
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.types import TimeSeriesSpec, ureg
 from timenet_connectors.bases.edf.timeseries import EdfChannel
 
@@ -69,7 +69,7 @@ def select_channels(labels: tuple[str, ...], units: tuple[str, ...], file_name: 
         named ``<label> (2)``, the third ``<label> (3)``.
 
     Raises:
-        TimeFFormatError: If a label names no known channel, or a channel states another unit.
+        TimeNetConnectorError: If a label names no known channel, or a channel states another unit.
     """
     selected: list[EdfChannel] = []
     occurrences: Counter[str] = Counter()
@@ -78,7 +78,7 @@ def select_channels(labels: tuple[str, ...], units: tuple[str, ...], file_name: 
             continue
 
         if unit != _UNIT:
-            raise TimeFFormatError(f"{file_name}: channel {label!r} states the unit {unit!r}, not {_UNIT!r}")
+            raise TimeNetConnectorError(f"{file_name}: channel {label!r} states the unit {unit!r}, not {_UNIT!r}")
 
         occurrences[label] += 1
         count = occurrences[label]
@@ -100,7 +100,7 @@ def spec_for_label(label: str, file_name: str) -> TimeSeriesSpec:
         The spec of what the channel measures.
 
     Raises:
-        TimeFFormatError: If the label is neither a known non-EEG channel nor an EEG derivation of
+        TimeNetConnectorError: If the label is neither a known non-EEG channel nor an EEG derivation of
             known electrodes.
     """
     if label in _NON_EEG_SPECS:
@@ -112,4 +112,4 @@ def spec_for_label(label: str, file_name: str) -> TimeSeriesSpec:
         if second is None or second in _ELECTRODES or second in _REFERENCES:
             return _EEG
 
-    raise TimeFFormatError(f"{file_name}: the channel label {label!r} names no channel this release records")
+    raise TimeNetConnectorError(f"{file_name}: the channel label {label!r} names no channel this release records")

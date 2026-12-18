@@ -1,6 +1,6 @@
 import pytest
 
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet_connectors.datasets.physionet.chbmit.channels import select_channels, spec_for_label
 
 
@@ -31,10 +31,10 @@ def test_each_label_form_of_the_release_maps_to_a_spec(label, spec_type):
 
 @pytest.mark.parametrize("label", ["EEG FP1-F7", "FP1-XX"])
 def test_an_unknown_label_is_refused(label):
-    with pytest.raises(TimeFFormatError, match="names no channel this release records"):
+    with pytest.raises(TimeNetConnectorError, match="names no channel this release records"):
         spec_for_label(label, "chb90_01.edf")
 
 
 def test_a_channel_in_another_unit_is_refused():
-    with pytest.raises(TimeFFormatError, match="states the unit 'mV'"):
+    with pytest.raises(TimeNetConnectorError, match="states the unit 'mV'"):
         select_channels(("FP1-F7",), ("mV",), "chb90_01.edf")

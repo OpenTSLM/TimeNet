@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.types import TimeInterval
 from timenet_connectors.datasets.physionet.chbmit.summary import CaseSummary
 
@@ -31,7 +31,7 @@ def test_a_seizure_count_that_disagrees_with_the_listed_seizures_is_refused(tmp_
         "File Name: chb90_01.edf\nNumber of Seizures in File: 2\n"
         "Seizure Start Time: 3 seconds\nSeizure End Time: 6 seconds\n",
     )
-    with pytest.raises(TimeFFormatError, match="states 2 seizures and lists 1"):
+    with pytest.raises(TimeNetConnectorError, match="states 2 seizures and lists 1"):
         CaseSummary.from_file(path)
 
 
@@ -41,7 +41,7 @@ def test_an_unknown_line_is_refused(tmp_path):
         "Channels in EDF Files:\nChannel 1: FP1-F7\n\nFile Name: chb90_01.edf\nNumber of Seizures in File: 0\n"
         "Seizure Onset: 3 s\n",
     )
-    with pytest.raises(TimeFFormatError, match="a line this parser does not know"):
+    with pytest.raises(TimeNetConnectorError, match="a line this parser does not know"):
         CaseSummary.from_file(path)
 
 
@@ -84,7 +84,7 @@ _ENTRY_HEAD = "Channels in EDF Files:\nChannel 1: FP1-F7\n\nFile Name: chb90_01.
     ],
 )
 def test_an_entry_that_contradicts_itself_is_refused(tmp_path, lines, message):
-    with pytest.raises(TimeFFormatError, match=message):
+    with pytest.raises(TimeNetConnectorError, match=message):
         CaseSummary.from_file(_summary(tmp_path, _ENTRY_HEAD + lines))
 
 
