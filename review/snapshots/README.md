@@ -8,6 +8,7 @@ Input signals appear with their captions. Expected answers and target series fol
 | --- | ---: | ---: |
 | [bash-lab/opensqa@1.1.0](bash-lab/opensqa/README.md) | 32 | 192 |
 | [chattsrepo/chatts-training-dataset@1.0.0](chattsrepo/chatts-training-dataset/README.md) | 32 | 164 |
+| [cstr/vctk@1.0.0](cstr/vctk/README.md) | 32 | 32 |
 | [epfl/coughvid@1.0.0](epfl/coughvid/README.md) | 32 | 32 |
 | [iiscleap/coswara@1.0.0](iiscleap/coswara/README.md) | 32 | 32 |
 | [leochen085/slip@1.0.0](leochen085/slip/README.md) | 32 | 64 |
@@ -21,3 +22,4 @@ Input signals appear with their captions. Expected answers and target series fol
 | [yang-ai-lab/hearts-coswara@1.0.0](yang-ai-lab/hearts-coswara/README.md) | 32 | 29 |
 | [yang-ai-lab/hearts-coughvid@1.0.0](yang-ai-lab/hearts-coughvid/README.md) | 32 | 32 |
 | [yang-ai-lab/hearts-harespod@1.0.0](yang-ai-lab/hearts-harespod/README.md) | 32 | 110 |
+| [yang-ai-lab/hearts-vctk@1.0.0](yang-ai-lab/hearts-vctk/README.md) | 32 | 32 |
