@@ -1,204 +1,150 @@
-"""Build records from HEARTS frames and waveforms."""
+"""Records are built from HEARTS frames and audio samples."""
 
-from collections.abc import Callable, Mapping
-import functools
-import operator
+from collections.abc import Mapping
+from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
 import pyarrow as pa
-from pydantic.dataclasses import dataclass
 
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import IrregularAxis, RegularAxis
 from timenet.errors import TimeFFormatError
-from timenet.json import JsonMapping
 from timenet.types import Annotation, TimeSeriesSpec
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case, frame_times_us
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case, FrameTimes, frame_times_us, nested_value
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.pickles import load_payload
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import AUDIO, DESCRIPTIONS, Waveform
-from timenet_connectors.time_axes import axis_for_offsets
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import AUDIO, Waveform
+from timenet_connectors.time_axes import axis_for_offsets, offsets_from_origin
 
 
-@dataclass(frozen=True)
-class FrameLayout:
-    """The time columns, value specifications, and ignored columns of a frame."""
-
-    column_specs: Mapping[str, TimeSeriesSpec]
-    time_columns: tuple[str, ...]
-    ignored_columns: tuple[str, ...] = ()
-
-
-class Built(NamedTuple):
-    """A Record and the source time its relative zero stands for."""
+class TimedRecord(NamedTuple):
+    """The source time at the start of a record is kept for alignment with its parent."""
 
     record: Record
     origin_us: int
 
 
-def frame_record(
-    case: Case, name: str | None, frames: Mapping[tuple[str, ...], Any], layout: FrameLayout, *, subject: Any
-) -> Built:
-    """Build one record from frames that share a clock, one Source per frame.
+def _load_values(path: Path, keys: tuple[str, ...], dtype: str) -> pa.Array:
+    """Only a file path and keys are retained between reads of a frame column or waveform."""
+    values = nested_value(load_payload(str(path)), keys)
+    return pa.array(np.ascontiguousarray(values, dtype=np.dtype(dtype)))
 
-    The record's zero is the earliest time any frame states. A record whose frames carry wall-clock
-    time keeps that start as a local, timezone-less annotation rather than inventing a UTC anchor.
+
+@dataclass(frozen=True)
+class _Frame:
+    keys: tuple[str, ...]
+    times: FrameTimes
+    columns: Mapping[str, TimeSeriesSpec]
+
+    def source(self, path: Path, origin_us: int) -> Source:
+        """The same clock is used for every channel in a frame."""
+        offsets = offsets_from_origin(self.times.values_us, origin_us)
+        axis = axis_for_offsets(offsets)
+        signals = tuple(
+            Signal.from_loader(
+                spec=spec,
+                name=column,
+                time_axis=axis,
+                loader=partial(_load_values, path, (*self.keys, column), spec.dtype),
+                time_offsets_loader=partial(pa.array, offsets) if isinstance(axis, IrregularAxis) else None,
+                n_values=len(offsets),
+            )
+            for column, spec in self.columns.items()
+        )
+        return Source(name=".".join(self.keys), signals=signals)
+
+
+@dataclass(frozen=True)
+class FrameLayout:
+    """The columns that can be read from a benchmark frame."""
+
+    column_specs: Mapping[str, TimeSeriesSpec]
+    time_columns: tuple[str, ...]
+    ignored_columns: tuple[str, ...] = ()
+
+    def read(self, keys: tuple[str, ...], frame: Any) -> _Frame:
+        """A clock and its channels are selected in source order.
+
+        Returns:
+            The clock and channel specifications for one source.
+
+        Raises:
+            TimeFFormatError: If a frame has an ambiguous clock or an unknown column.
+        """
+        clocks = [name for name in frame.columns if name in self.time_columns]
+        if len(clocks) != 1:
+            raise TimeFFormatError(f"HEARTS frame {keys} needs one time column, found {clocks}")
+        clock = clocks[0]
+        columns = {}
+        for name in frame.columns:
+            if name == clock or name in self.ignored_columns:
+                continue
+            if name not in self.column_specs or name in columns:
+                raise TimeFFormatError(f"HEARTS frame {keys} has an unknown or repeated channel {name!r}")
+            columns[name] = self.column_specs[name]
+        if not columns:
+            raise TimeFFormatError(f"HEARTS frame {keys} has no channels")
+        return _Frame(keys, frame_times_us(frame, clock), columns)
+
+
+def _record(case: Case, record_id: str, subject: str, sources: tuple[Source, ...]) -> Record:
+    record = Record(sources=sources, metadata={"source_record_id": record_id, "corpus": case.corpus})
+    record.annotate(
+        Annotation(
+            key="subject_id",
+            value=f"{case.corpus}:{subject}",
+            description="The subject identifier, qualified by the HEARTS corpus directory.",
+        )
+    )
+    return record
+
+
+def frame_record(
+    case: Case, name: str | None, frames: Mapping[tuple[str, ...], Any], layout: FrameLayout, *, subject: str
+) -> TimedRecord:
+    """Frames are aligned to their earliest sample without changing their order.
 
     Returns:
-        The record and its source origin.
+        The record and its source time origin.
 
     Raises:
-        TimeFFormatError: If the frames use incompatible clocks.
+        TimeFFormatError: If the frames are absent or their clocks cannot be aligned.
     """
     record_id = case.id if name is None else f"{case.id}-{name}"
-    columns = {keys: _columns(frame, layout) for keys, frame in frames.items()}
-    timed = {keys: frame_times_us(frame, columns[keys][0]) for keys, frame in frames.items()}
-    if len({wall_clock for _, wall_clock in timed.values()}) > 1:
+    parts = [layout.read(keys, frame) for keys, frame in frames.items()]
+    if not parts:
+        raise TimeFFormatError(f"HEARTS {record_id} has no frames")
+    wall_clock = parts[0].times.wall_clock
+    if any(part.times.wall_clock != wall_clock for part in parts):
         raise TimeFFormatError(f"HEARTS {record_id} mixes wall-clock and relative time columns")
-    origin_us = min(int(times[0]) for times, _ in timed.values())
-    sources = [
-        _frame_source(
-            case,
-            keys,
-            timed[keys][0] - origin_us,
-            {column: layout.column_specs[column] for column in columns[keys][1]},
-        )
-        for keys in frames
-    ]
-    subject, metadata = _identity(case, subject)
-    record = Record(sources=tuple(sources), metadata={**metadata, "source_record_id": record_id})
-    if subject is not None:
-        record.annotate(subject)
-    if all(wall_clock for _, wall_clock in timed.values()):
+    origin_us = min(int(part.times.values_us[0]) for part in parts)
+    sources = tuple(part.source(case.path, origin_us) for part in parts)
+    record = _record(case, record_id, subject, sources)
+    if wall_clock:
         record.annotate(
             Annotation(
                 key="recording_start_local",
-                value=str(np.datetime_as_string(np.datetime64(origin_us, "us"), unit="us")),
-                description=DESCRIPTIONS["recording_start_local"],
+                value=str(np.datetime64(origin_us, "us")),
+                description=(
+                    "The local date and time of the first sample, exactly as the source states it. "
+                    "The source names no time zone."
+                ),
             )
         )
-    return Built(record, origin_us)
+    return TimedRecord(record, origin_us)
 
 
-def _columns(frame: Any, layout: FrameLayout) -> tuple[str, list[str]]:
-    """Split a frame's columns into its one time column and its value columns.
-
-    Returns:
-        The time column, and the value columns in the frame's order.
-
-    Raises:
-        TimeFFormatError: If the frame has no single time column, or a column with no spec.
-    """
-    time = [column for column in frame.columns if column in layout.time_columns]
-    values = [
-        column for column in frame.columns if column not in layout.time_columns and column not in layout.ignored_columns
-    ]
-    if len(time) != 1 or any(column not in layout.column_specs for column in values):
-        raise TimeFFormatError(
-            f"HEARTS frame with columns {list(frame.columns)} needs one time column and only known value columns"
-        )
-    return time[0], values
-
-
-def _frame_source(
-    case: Case, keys: tuple[str, ...], offsets: np.ndarray, specs: Mapping[str, TimeSeriesSpec]
-) -> Source:
-    """Build one Source with a lazy Signal for each value column of a frame.
-
-    Returns:
-        The frame's source, named after its key path in the case.
-    """
-    name = ".".join(keys)
-    axis = axis_for_offsets(offsets)
-
-    def _frame_signal(column: str, spec: TimeSeriesSpec) -> Signal:
-        """Build a lazy signal on this frame's clock.
-
-        Returns:
-            The column signal.
-        """
-        return Signal.from_loader(
-            spec=spec,
-            name=column,
-            time_axis=axis,
-            loader=_column_loader(case.path, keys, column, spec.dtype),
-            time_offsets_loader=(lambda: pa.array(offsets)) if isinstance(axis, IrregularAxis) else None,
-            n_values=len(offsets),
-        )
-
-    signals = tuple(_frame_signal(column, spec) for column, spec in specs.items())
-    return Source(name=name, signals=signals)
-
-
-def _column_loader(path: Path, keys: tuple[str, ...], column: str, dtype: str) -> Callable[[], pa.Array]:
-    """Build a lazy Arrow loader for one frame column.
-
-    Returns:
-        The column loader.
-    """
-    location = str(path)
-
-    def load() -> pa.Array:
-        frame = functools.reduce(operator.getitem, keys, load_payload(location))
-        return pa.array(np.ascontiguousarray(frame[column].to_numpy(), dtype=np.dtype(dtype)))
-
-    return load
-
-
-def waveform_record(case: Case, waveform: Waveform, *, subject: Any) -> Record:
-    """Build the record of a case's waveform: one audio Signal at the stated rate.
-
-    Returns:
-        The audio record.
-    """
-    array = case.at(waveform.keys)
+def waveform_record(case: Case, waveform: Waveform, *, subject: str) -> Record:
+    """Audio samples are read on demand at the rate specified by the release."""
     rate = waveform.rate if isinstance(waveform.rate, int) else int(case.at(waveform.rate))
-    name = ".".join(waveform.keys)
     signal = Signal.from_loader(
         spec=AUDIO,
         name="audio",
         time_axis=RegularAxis.from_rate_hz(rate),
-        loader=_array_loader(case.path, waveform.keys),
-        n_values=len(array),
+        loader=partial(_load_values, case.path, waveform.keys, AUDIO.dtype),
+        n_values=len(case.at(waveform.keys)),
     )
-    subject, metadata = _identity(case, subject)
-    record = Record(
-        sources=(Source(name=name, signals=(signal,)),),
-        metadata={"source_record_id": case.id, **metadata},
-    )
-    if subject is not None:
-        record.annotate(subject)
-    return record
-
-
-def _array_loader(path: Path, keys: tuple[str, ...]) -> Callable[[], pa.Array]:
-    """Build a lazy Arrow float32 loader for a waveform.
-
-    Returns:
-        The waveform loader.
-    """
-    location = str(path)
-
-    def load() -> pa.Array:
-        array = functools.reduce(operator.getitem, keys, load_payload(location))
-        return pa.array(np.ascontiguousarray(array, dtype=np.float32))
-
-    return load
-
-
-def _identity(case: Case, subject: Any) -> tuple[Annotation | None, JsonMapping]:
-    """Build a corpus-qualified subject annotation and record metadata.
-
-    Returns:
-        The subject annotation and metadata.
-    """
-    if subject is None:
-        return None, {"corpus": case.corpus}
-    subject_id = f"{case.corpus}:{subject}"
-    annotation = Annotation(
-        key="subject_id",
-        value=subject_id,
-        description=DESCRIPTIONS["subject_id"],
-    )
-    return annotation, {"corpus": case.corpus}
+    source = Source(name=".".join(waveform.keys), signals=(signal,))
+    return _record(case, case.id, subject, (source,))

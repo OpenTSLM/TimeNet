@@ -1,13 +1,11 @@
 """Read HEARTS cases and describe their reusable record identities."""
 
 from collections.abc import Iterator, Mapping
-import functools
-import operator
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
-from pydantic.dataclasses import dataclass
 
 from timenet.errors import TimeFFormatError
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.pickles import load_payload
@@ -42,9 +40,31 @@ class Case:
         """The stable prefix used by this case's records and task."""
         return f"hearts-{self.corpus}-{self.task}-{self.index:02d}"
 
+    def subject(self, key: str = "subject_id") -> str:
+        """The subject is read from the specified field of the source case.
+
+        Returns:
+            The original identifier.
+
+        Raises:
+            TimeFFormatError: If the identifier is missing or blank.
+        """
+        value = self.payload.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise TimeFFormatError(f"HEARTS {self.id} needs a subject identifier in {key!r}")
+        return value
+
     def at(self, keys: tuple[str, ...]) -> Any:
         """Return the payload value at a nested key path."""
-        return functools.reduce(operator.getitem, keys, self.payload)
+        return nested_value(self.payload, keys)
+
+
+def nested_value(payload: dict[str, Any], keys: tuple[str, ...]) -> Any:
+    """The path is followed from the root of a case payload."""
+    value: Any = payload
+    for key in keys:
+        value = value[key]
+    return value
 
 
 def iter_cases(root: Path, tasks: Mapping[str, TaskDef]) -> Iterator[Case]:
@@ -71,7 +91,14 @@ def iter_cases(root: Path, tasks: Mapping[str, TaskDef]) -> Iterator[Case]:
             yield Case(directory, definition, int(path.stem), path, load_payload(str(path)))
 
 
-def frame_times_us(frame: Any, column: str) -> tuple[np.ndarray, bool]:
+class FrameTimes(NamedTuple):
+    """The time origin is local for wall clocks and relative for elapsed times."""
+
+    values_us: np.ndarray
+    wall_clock: bool
+
+
+def frame_times_us(frame: Any, column: str) -> FrameTimes:
     """Read a frame's time column as whole microseconds.
 
     Returns:
@@ -81,22 +108,37 @@ def frame_times_us(frame: Any, column: str) -> tuple[np.ndarray, bool]:
         TimeFFormatError: If the time column is empty or contains a missing time.
     """
     values = frame[column].to_numpy()
-    if len(values) == 0:
+    if not len(values):
         raise TimeFFormatError(f"HEARTS frame time column {column!r} has no values")
     if values.dtype.kind == "O":
-        values = values.astype("datetime64[us]")
+        try:
+            values = values.astype("datetime64[us]")
+        except (TypeError, ValueError) as error:
+            raise TimeFFormatError(f"Invalid local timestamp in {column!r}") from error
     if values.dtype.kind in "Mm":
-        if bool(np.isnat(values).any()):
+        if np.isnat(values).any():
             raise TimeFFormatError(f"HEARTS frame time column {column!r} has missing values")
-        unit = "datetime64[us]" if values.dtype.kind == "M" else "timedelta64[us]"
-        return values.astype(unit).astype(np.int64), values.dtype.kind == "M"
-    return np.rint(values * US_PER_MINUTE).astype(np.int64), False
+        wall_clock = values.dtype.kind == "M"
+        unit = "datetime64[us]" if wall_clock else "timedelta64[us]"
+        return FrameTimes(values.astype(unit).astype(np.int64), wall_clock)
+    if values.dtype.kind not in "iuf" or not np.isfinite(values).all():
+        raise TimeFFormatError(f"HEARTS column {column!r} must contain finite minutes")
+    return FrameTimes(np.rint(values * US_PER_MINUTE).astype(np.int64), False)
 
 
-def moment_us(value: Any) -> int:
-    """Read a naive source timestamp as whole microseconds on its source calendar.
+def local_timestamp_us(value: Any) -> int:
+    """A local date and time is read in microseconds without assigning a time zone.
 
     Returns:
-        The timestamp in microseconds.
+        Microseconds on the local calendar.
+
+    Raises:
+        TimeFFormatError: If the timestamp is missing or invalid.
     """
-    return int(np.datetime64(str(value), "us").astype(np.int64))
+    try:
+        timestamp = np.datetime64(str(value), "us")
+    except ValueError as error:
+        raise TimeFFormatError(f"Invalid HEARTS local timestamp {value!r}") from error
+    if np.isnat(timestamp):
+        raise TimeFFormatError("Missing HEARTS local timestamp")
+    return int(timestamp.astype(np.int64))
