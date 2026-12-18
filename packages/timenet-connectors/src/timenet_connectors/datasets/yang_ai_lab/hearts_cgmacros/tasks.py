@@ -29,8 +29,8 @@ from timenet_connectors.datasets.yang_ai_lab.hearts_cgmacros.release import (
     UNITS,
     VOCABULARIES,
 )
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case, frame_times_us, moment_us
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.records import Built
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case, frame_times_us, local_timestamp_us
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.records import TimedRecord
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import ANSWER_KEY, US_PER_MINUTE
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.tasks import classification_task, scalar_task, task_fields
 from timenet_connectors.time_axes import axis_for_offsets
@@ -41,7 +41,7 @@ _READINGS_ADAPTER = TypeAdapter(
 )
 
 
-def convert_case(case: Case, records: tuple[Built, ...]) -> Task:
+def convert_case(case: Case, records: tuple[TimedRecord, ...]) -> Task:
     """Build a CGMacros task with its held-out answer record, if present.
 
     Returns:
@@ -79,7 +79,7 @@ def _prompt(case: Case) -> str:
     return PROMPTS[case.directory].substitute(values)
 
 
-def _classification(case: Case, records: tuple[Built, ...], prompt: str) -> ClassificationTask:
+def _classification(case: Case, records: tuple[TimedRecord, ...], prompt: str) -> ClassificationTask:
     """Resolve comparison answers and attach the meal marker for image tasks.
 
     Returns:
@@ -95,7 +95,7 @@ def _classification(case: Case, records: tuple[Built, ...], prompt: str) -> Clas
             raise TimeFFormatError(f"{case.id}: expected one normal window, found {len(normal)}")
         label = str(normal[0])
     else:
-        label = str(answer)
+        label = answer
     inputs = tuple(built.record for built in records)
     task = classification_task(case, inputs, prompt, VOCABULARIES[case.directory], label=label)
     if case.task == "meal_img_classification":
@@ -103,7 +103,7 @@ def _classification(case: Case, records: tuple[Built, ...], prompt: str) -> Clas
         marker = record.annotate(
             Annotation(
                 key="meal_time",
-                span=TimePoint.micros(moment_us(case.payload["meal_time"]) - origin_us),
+                span=TimePoint.micros(local_timestamp_us(case.payload["meal_time"]) - origin_us),
                 description=DESCRIPTIONS["meal_time"],
             )
         )
@@ -111,18 +111,20 @@ def _classification(case: Case, records: tuple[Built, ...], prompt: str) -> Clas
     return task
 
 
-def _forecast(case: Case, built: Built) -> tuple[tuple[Annotation, ...], Record]:
+def _forecast(case: Case, built: TimedRecord) -> tuple[tuple[Annotation, ...], Record]:
     """Place the meals the model may see on the input's clock and build the held-out answer record.
 
     Returns:
         The task's context annotations, and the answer record.
     """
     payload, (record, origin_us) = case.payload, built
-    meal_us = moment_us(payload["meal_time"]) - origin_us
+    meal_us = local_timestamp_us(payload["meal_time"]) - origin_us
     context: list[Annotation] = []
     if "reference_meal_info_df" in payload:
         for meal in payload["reference_meal_info_df"].to_dict("records"):
-            context.extend(record.add_annotations(_meal_annotations(meal, moment_us(meal["Timestamp"]) - origin_us)))
+            context.extend(
+                record.add_annotations(_meal_annotations(meal, local_timestamp_us(meal["Timestamp"]) - origin_us))
+            )
     context.append(
         record.annotate(
             Annotation(key="meal_time", span=TimePoint.micros(meal_us), description=DESCRIPTIONS["meal_time"])
@@ -134,7 +136,7 @@ def _forecast(case: Case, built: Built) -> tuple[tuple[Annotation, ...], Record]
     return tuple(context), _answer_record(case, built, offsets, _readings(case))
 
 
-def _imputation(case: Case, built: Built) -> tuple[Annotation, Record]:
+def _imputation(case: Case, built: TimedRecord) -> tuple[Annotation, Record]:
     """Mark the zeroed stretch of the input and build the record holding its true readings.
 
     Returns:
@@ -146,8 +148,8 @@ def _imputation(case: Case, built: Built) -> tuple[Annotation, Record]:
     payload, (record, origin_us) = case.payload, built
     frame = payload["window_df"]
     positions = frame.index.get_indexer(np.asarray(payload["mask_indices"]))
-    times, _ = frame_times_us(frame, "Timestamp")
-    bounds = (moment_us(payload["mask_start"]), moment_us(payload["mask_end"]))
+    times = frame_times_us(frame, "Timestamp").values_us
+    bounds = (local_timestamp_us(payload["mask_start"]), local_timestamp_us(payload["mask_end"]))
     if bool((positions < 0).any()) or (int(times[positions[0]]), int(times[positions[-1]])) != bounds:
         raise TimeFFormatError(f"HEARTS {case.id} mask_indices do not name the window rows from mask_start to mask_end")
     offsets = times[positions] - origin_us
@@ -171,7 +173,7 @@ def _readings(case: Case) -> np.ndarray:
     return np.asarray(_READINGS_ADAPTER.validate_python(case.payload[ANSWER_KEY]), dtype=np.float64)
 
 
-def _answer_record(case: Case, built: Built, offsets: np.ndarray, values: np.ndarray) -> Record:
+def _answer_record(case: Case, built: TimedRecord, offsets: np.ndarray, values: np.ndarray) -> Record:
     """Build the child-owned answer Record for a forecast or imputation task.
 
     Returns:

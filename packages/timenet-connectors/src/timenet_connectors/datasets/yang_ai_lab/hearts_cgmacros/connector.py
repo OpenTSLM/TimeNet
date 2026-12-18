@@ -15,14 +15,14 @@ from timenet.values_backends import ValuesBackend
 from timenet_connectors.datasets.yang_ai_lab.hearts_cgmacros.records import case_records
 from timenet_connectors.datasets.yang_ai_lab.hearts_cgmacros.release import TASKS
 from timenet_connectors.datasets.yang_ai_lab.hearts_cgmacros.tasks import convert_case
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case, iter_cases, moment_us
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case, iter_cases, local_timestamp_us
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.derived import (
     derived_signal,
     parent_records,
     sample_offsets,
     timestamp_positions,
 )
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.records import Built
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.records import TimedRecord
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import REPO, REVISION
 from timenet_connectors.sources.huggingface_hub import hub_snapshot
 
@@ -62,7 +62,7 @@ class HeartsCgmacrosConnector(BaseConnector[list[Path]]):
 
 
 def _derive_target(
-    case: Case, built: Built, task: ForecastingTask | TSEditingTask, parents: dict[str, Record]
+    case: Case, built: TimedRecord, task: ForecastingTask | TSEditingTask, parents: dict[str, Record]
 ) -> Record:
     """Return the target with values derived from the unmasked parent recording."""
     target = cast("tuple[Record, ...]", task.targets)[0]
@@ -71,7 +71,7 @@ def _derive_target(
     return target
 
 
-def _derive_inputs(case: Case, built: Built, parents: dict[str, Record]) -> None:
+def _derive_inputs(case: Case, built: TimedRecord, parents: dict[str, Record]) -> None:
     key = str(built.record.metadata["parent_record"])
     if key not in parents:
         raise TimeFFormatError(f"{case.id}: missing CGMacros parent {key!r}")
@@ -85,21 +85,21 @@ def _derive_inputs(case: Case, built: Built, parents: dict[str, Record]) -> None
         source.signals = tuple(_signal(case, built, signal, parent, mask=True) for signal in source.signals)
 
 
-def _signal(case: Case, built: Built, expected: Signal, parent: Record, *, mask: bool) -> Signal:
+def _signal(case: Case, built: TimedRecord, expected: Signal, parent: Record, *, mask: bool) -> Signal:
     column = "Libre GL" if expected.name == "CGM (mg/dL)" else expected.name
     matches = [signal for signal in parent.signals if signal.name == column]
     if len(matches) != 1:
         raise TimeFFormatError(f"{case.id}: expected one {column!r} signal, found {len(matches)}")
     original = matches[0]
-    origin = moment_us(parent.metadata["recording_start_local"])
+    origin = local_timestamp_us(parent.metadata["recording_start_local"])
     timestamps = sample_offsets(expected) + built.origin_us
     if case.task == "iauc_calculation":
-        timestamps += moment_us(case.payload["meal_time"])
+        timestamps += local_timestamp_us(case.payload["meal_time"])
     positions = timestamp_positions(original, timestamps, origin_us=origin)
     masked = np.zeros(len(positions), dtype=bool)
     if mask and "mask_start" in case.payload and column == "Libre GL":
-        masked = (timestamps >= moment_us(case.payload["mask_start"])) & (
-            timestamps <= moment_us(case.payload["mask_end"])
+        masked = (timestamps >= local_timestamp_us(case.payload["mask_start"])) & (
+            timestamps <= local_timestamp_us(case.payload["mask_end"])
         )
 
     def load() -> pa.Array:
