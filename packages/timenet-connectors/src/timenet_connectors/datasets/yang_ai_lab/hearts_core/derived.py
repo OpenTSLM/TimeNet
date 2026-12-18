@@ -9,6 +9,7 @@ from timenet.connectors.context import BuildContext
 from timenet.dataset import IrregularAxis, Record, RegularAxis, Signal
 from timenet.errors import TimeFFormatError
 from timenet.types.reference_keys import ParentAlias
+from timenet_connectors.time_axes import offsets_from_origin
 
 
 def derived_signal(
@@ -52,17 +53,27 @@ def timestamp_positions(original: Signal, timestamps: np.ndarray, *, origin_us: 
         Source row positions in the requested order.
 
     Raises:
-        TimeFFormatError: If any requested timestamp is absent.
+        TimeFFormatError: If a requested timestamp is absent or ambiguous.
     """
-    source = sample_offsets(original) + origin_us
-    positions = np.searchsorted(source, timestamps)
-    if np.any(positions >= len(source)) or not np.array_equal(source[positions], timestamps):
-        raise TimeFFormatError(f"{original.id}: HEARTS requests timestamps absent from the original recording")
+    source = sample_offsets(original)
+    requested = offsets_from_origin(timestamps, origin_us)
+    positions = np.searchsorted(source, requested)
+    if np.any(positions == source.size) or not np.array_equal(source[positions], requested):
+        raise TimeFFormatError(f"{original.name}: HEARTS requests timestamps absent from the original recording")
+    if np.any(np.searchsorted(source, requested, side="right") != positions + 1):
+        raise TimeFFormatError(f"{original.name}: multiple source readings have the same requested timestamp")
     return positions
 
 
 def sample_offsets(signal: Signal) -> np.ndarray:
-    """Return integer offsets for either a regular or an explicit-time signal."""
+    """Offsets are read from the signal or calculated from its sampling period.
+
+    Returns:
+        Microseconds relative to the record origin.
+
+    Raises:
+        TimeFFormatError: If the signal has no timestamps.
+    """
     axis = signal.time_axis
     if isinstance(axis, RegularAxis):
         if axis.period_us.denominator == 1:
@@ -70,7 +81,9 @@ def sample_offsets(signal: Signal) -> np.ndarray:
         return np.fromiter(
             (axis.time_offset_us(index) for index in range(signal.n_values)), dtype=np.int64, count=signal.n_values
         )
-    return signal.time_offsets_us()
+    if isinstance(axis, IrregularAxis):
+        return signal.time_offsets_us()
+    raise TimeFFormatError(f"HEARTS signal {signal.name!r} has no time axis")
 
 
 def parent_records(context: BuildContext, requested: set[str] | None = None) -> dict[str, Record]:
