@@ -121,3 +121,17 @@ def test_missing_parent_timestamp_is_rejected(original_and_case):
         pytest.raises(TimeFFormatError, match="absent"),
     ):
         connector.compose([cases], context)
+
+
+def test_mask_cannot_repeat_an_interior_row_and_skip_another(original_and_case):
+    registry, cases, payload = original_and_case
+    indices = list(payload["mask_indices"])
+    indices[10] = indices[9]
+    payload["mask_indices"] = indices
+    (cases / "cgmacros/non_meal_imputation_cgm_only/0.pkl").write_bytes(pickle.dumps(payload))
+    connector = HeartsCgmacrosConnector()
+    with (
+        open_parents(connector.metadata(), LocalRegistry(registry)) as context,
+        pytest.raises(TimeFFormatError, match="mask_indices"),
+    ):
+        connector.compose([cases], context)
