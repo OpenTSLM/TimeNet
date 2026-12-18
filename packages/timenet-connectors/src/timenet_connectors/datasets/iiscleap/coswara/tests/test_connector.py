@@ -78,3 +78,10 @@ def test_empty_recording_keeps_metadata_without_inventing_samples(recordings):
     )
     assert record.metadata["audio_status"] == "empty"
     assert not record.signals
+
+
+def test_conflicting_participant_rows_cannot_relabel_recordings(recordings):
+    with (recordings / "combined_data.csv").open("a") as handle:
+        handle.write("subject1,24,positive_mild,True\n")
+    with pytest.raises(TimeFFormatError, match="multiple rows for participant subject1"):
+        CoswaraConnector().convert([recordings])
