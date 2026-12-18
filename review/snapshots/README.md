@@ -1,0 +1,15 @@
+# Connector prompt review
+
+The links below open verbose Markdown prompts with inline plots. Each sample was drawn without replacement with seed `20261218`. The review uses the task table in release order. For sources without tasks, the sample uses records with non-image signals.
+
+Input signals appear with their captions. Expected answers and target series follow in a separate section. Non-numeric values and image tensors have no line plot.
+
+| Release | Samples | SVG plots |
+| --- | ---: | ---: |
+| [bash-lab/opensqa@1.1.0](bash-lab/opensqa/README.md) | 32 | 192 |
+| [chattsrepo/chatts-training-dataset@1.0.0](chattsrepo/chatts-training-dataset/README.md) | 32 | 164 |
+| [oca-john/harespod@1.0.0](oca-john/harespod/README.md) | 15 | 75 |
+| [seqml/verbalts@1.0.0](seqml/verbalts/README.md) | 32 | 164 |
+| [time-mqa/tsqa@1.0.0](time-mqa/tsqa/README.md) | 32 | 88 |
+| [yang-ai-lab/hearts@1.0.0](yang-ai-lab/hearts/README.md) | 32 | 54 |
+| [yang-ai-lab/hearts-harespod@1.0.0](yang-ai-lab/hearts-harespod/README.md) | 32 | 110 |
