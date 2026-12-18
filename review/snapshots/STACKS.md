@@ -1,6 +1,6 @@
 # Connector review
 
-Each dataset has its own stack. Open a dataset to inspect the sampled Markdown prompts and plots, or open its top PR to review the code. [All 527 samples](README.md) use seed `20261218`.
+Open a dataset for the sampled Markdown prompts and plots. The HEARTS releases share one review stack. [All 527 samples](README.md) use seed `20261218`.
 
 ## Independent conversions
 
@@ -17,23 +17,23 @@ OpenSQA keeps the caption fix above [#621](https://linear.review/OpenTSLM/TimeNe
 
 ## HEARTS
 
-The [combined benchmark](yang-ai-lab/hearts/README.md) in [#617](https://linear.review/OpenTSLM/TimeNet/pull/617) uses the renderer in [#953](https://linear.review/OpenTSLM/TimeNet/pull/953). It imports 1,455 tasks and 2,305 records from the five pinned HEARTS datasets. The stored aggregate references their signal payloads. All five parent releases are required to read it.
+Open the [top PR, #617](https://linear.review/OpenTSLM/TimeNet/pull/617) for the full stack. Review from the first row down. Each PR targets the preceding branch. Each source is followed by its HEARTS conversion.
 
-| Dataset and sample index | Top PR | Stack base | Samples |
-| --- | --- | --- | ---: |
-| [yang-ai-lab/hearts@1.1.0](yang-ai-lab/hearts/README.md) | [#617](https://linear.review/OpenTSLM/TimeNet/pull/617) | [#953](https://linear.review/OpenTSLM/TimeNet/pull/953) | 32 |
+| Order | Change or sample index | PR | PR base | Samples |
+| ---: | --- | --- | --- | ---: |
+| 1 | Render time series in task replies | [#953](https://linear.review/OpenTSLM/TimeNet/pull/953) | `main` | — |
+| 2 | Add prompt snapshots for recordings without tasks | [#954](https://linear.review/OpenTSLM/TimeNet/pull/954) | [#953](https://linear.review/OpenTSLM/TimeNet/pull/953) | — |
+| 3 | Share HEARTS case parsing and signal checks | [#434](https://linear.review/OpenTSLM/TimeNet/pull/434) | [#954](https://linear.review/OpenTSLM/TimeNet/pull/954) | — |
+| 4 | [physionet/cgmacros@1.0.0](physionet/cgmacros/README.md) | [#433](https://linear.review/OpenTSLM/TimeNet/pull/433) | [#434](https://linear.review/OpenTSLM/TimeNet/pull/434) | 32 |
+| 5 | [yang-ai-lab/hearts-cgmacros@1.0.0](yang-ai-lab/hearts-cgmacros/README.md) | [#435](https://linear.review/OpenTSLM/TimeNet/pull/435) | [#433](https://linear.review/OpenTSLM/TimeNet/pull/433) | 32 |
+| 6 | [iiscleap/coswara@1.0.0](iiscleap/coswara/README.md) | [#436](https://linear.review/OpenTSLM/TimeNet/pull/436) | [#435](https://linear.review/OpenTSLM/TimeNet/pull/435) | 32 |
+| 7 | [yang-ai-lab/hearts-coswara@1.0.0](yang-ai-lab/hearts-coswara/README.md) | [#437](https://linear.review/OpenTSLM/TimeNet/pull/437) | [#436](https://linear.review/OpenTSLM/TimeNet/pull/436) | 32 |
+| 8 | [epfl/coughvid@1.0.0](epfl/coughvid/README.md) | [#438](https://linear.review/OpenTSLM/TimeNet/pull/438) | [#437](https://linear.review/OpenTSLM/TimeNet/pull/437) | 32 |
+| 9 | [yang-ai-lab/hearts-coughvid@1.0.0](yang-ai-lab/hearts-coughvid/README.md) | [#439](https://linear.review/OpenTSLM/TimeNet/pull/439) | [#438](https://linear.review/OpenTSLM/TimeNet/pull/438) | 32 |
+| 10 | [oca-john/harespod@1.0.0](oca-john/harespod/README.md) | [#440](https://linear.review/OpenTSLM/TimeNet/pull/440) | [#439](https://linear.review/OpenTSLM/TimeNet/pull/439) | 15 |
+| 11 | [yang-ai-lab/hearts-harespod@1.0.0](yang-ai-lab/hearts-harespod/README.md) | [#441](https://linear.review/OpenTSLM/TimeNet/pull/441) | [#440](https://linear.review/OpenTSLM/TimeNet/pull/440) | 32 |
+| 12 | [cstr/vctk@1.0.0](cstr/vctk/README.md) | [#442](https://linear.review/OpenTSLM/TimeNet/pull/442) | [#441](https://linear.review/OpenTSLM/TimeNet/pull/441) | 32 |
+| 13 | [yang-ai-lab/hearts-vctk@1.0.0](yang-ai-lab/hearts-vctk/README.md) | [#443](https://linear.review/OpenTSLM/TimeNet/pull/443) | [#442](https://linear.review/OpenTSLM/TimeNet/pull/442) | 32 |
+| 14 | [yang-ai-lab/hearts@1.1.0](yang-ai-lab/hearts/README.md) | [#617](https://linear.review/OpenTSLM/TimeNet/pull/617) | [#443](https://linear.review/OpenTSLM/TimeNet/pull/443) | 32 |
 
-The shared helpers in [#434](https://linear.review/OpenTSLM/TimeNet/pull/434) use the source recording snapshots from [#954](https://linear.review/OpenTSLM/TimeNet/pull/954). Each source below has a separate stack. Its HEARTS child is based on that source alone. The five pairs can be reviewed in parallel.
-
-| Dataset and sample index | Top PR | Stack base | Samples |
-| --- | --- | --- | ---: |
-| [physionet/cgmacros@1.0.0](physionet/cgmacros/README.md) | [#433](https://linear.review/OpenTSLM/TimeNet/pull/433) | [#434](https://linear.review/OpenTSLM/TimeNet/pull/434) | 32 |
-| [yang-ai-lab/hearts-cgmacros@1.0.0](yang-ai-lab/hearts-cgmacros/README.md) | [#435](https://linear.review/OpenTSLM/TimeNet/pull/435) | [#433](https://linear.review/OpenTSLM/TimeNet/pull/433) | 32 |
-| [iiscleap/coswara@1.0.0](iiscleap/coswara/README.md) | [#436](https://linear.review/OpenTSLM/TimeNet/pull/436) | [#434](https://linear.review/OpenTSLM/TimeNet/pull/434) | 32 |
-| [yang-ai-lab/hearts-coswara@1.0.0](yang-ai-lab/hearts-coswara/README.md) | [#437](https://linear.review/OpenTSLM/TimeNet/pull/437) | [#436](https://linear.review/OpenTSLM/TimeNet/pull/436) | 32 |
-| [epfl/coughvid@1.0.0](epfl/coughvid/README.md) | [#438](https://linear.review/OpenTSLM/TimeNet/pull/438) | [#434](https://linear.review/OpenTSLM/TimeNet/pull/434) | 32 |
-| [yang-ai-lab/hearts-coughvid@1.0.0](yang-ai-lab/hearts-coughvid/README.md) | [#439](https://linear.review/OpenTSLM/TimeNet/pull/439) | [#438](https://linear.review/OpenTSLM/TimeNet/pull/438) | 32 |
-| [oca-john/harespod@1.0.0](oca-john/harespod/README.md) | [#440](https://linear.review/OpenTSLM/TimeNet/pull/440) | [#434](https://linear.review/OpenTSLM/TimeNet/pull/434) | 15 |
-| [yang-ai-lab/hearts-harespod@1.0.0](yang-ai-lab/hearts-harespod/README.md) | [#441](https://linear.review/OpenTSLM/TimeNet/pull/441) | [#440](https://linear.review/OpenTSLM/TimeNet/pull/440) | 32 |
-| [cstr/vctk@1.0.0](cstr/vctk/README.md) | [#442](https://linear.review/OpenTSLM/TimeNet/pull/442) | [#434](https://linear.review/OpenTSLM/TimeNet/pull/434) | 32 |
-| [yang-ai-lab/hearts-vctk@1.0.0](yang-ai-lab/hearts-vctk/README.md) | [#443](https://linear.review/OpenTSLM/TimeNet/pull/443) | [#442](https://linear.review/OpenTSLM/TimeNet/pull/442) | 32 |
+The combined benchmark imports 1,455 tasks and 2,305 records from the five pinned HEARTS releases. It reads signal values from those releases. The order above controls code review and merging. Each corpus conversion still reads only its own source data.
