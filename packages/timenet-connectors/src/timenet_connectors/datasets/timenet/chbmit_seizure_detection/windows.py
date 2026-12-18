@@ -1,24 +1,10 @@
-"""The window tasks: does this window of EEG hold a seizure?
+"""The window classification tasks asking: "Does this window of EEG hold a seizure?".
 
-The release marks where each seizure starts and ends, and defines no window. Every choice here is
-TimeNet's. The tasks are meant to train a model and to check how well it learned, not to compare
-with published results, so every split uses the same windows:
-
-- Each window lasts 6 to 10 whole seconds, and the length varies from window to window. Shoeb and
-  Guttag (ICML 2010) note that electroencephalographers require an abnormality to persist and evolve for
-  6 to 10 s before they call it a seizure, and their classifier decides on 6 s of EEG. Varying the
-  length within that range shows a model more than one view of the same EEG.
-- The next window starts half the length of the previous one later, rounded down to a whole
-  second, so neighbouring windows share about half their EEG. A seizure onset then falls at
-  different places in different windows. Whole seconds keep each window aligned with the marks,
-  which the release states in whole seconds.
-- The length of the n-th window of a file comes from a hash of the file name and n, not from a
-  random generator, so every build gives the same windows, in any file order and on any Python
-  version.
-- Each task states how many seconds of its window a seizure covers, in its ``seizure_overlap``
-  annotation. A window is ``seizure`` when that is not 0, so a seizure that only touches it does
-  not count. A consumer can apply a stricter rule with the annotation. A prompt shows no annotation of the task itself, so it does not give
-  the label away.
+Each window lasts ``MIN_WINDOW_S`` to ``MAX_WINDOW_S`` whole seconds. A hash of the file name and
+the window's number picks its length, so every build gives the same windows in any file order. The
+next window starts half the length of the previous one later, rounded down to a whole second. A
+window is ``seizure`` when a marked seizure covers any second of it, and its ``seizure_overlap``
+annotation states how many seconds do.
 """
 
 from collections.abc import Iterator, Sequence
@@ -70,13 +56,7 @@ def measure_seizure_overlap_us(seizures: Sequence[TimeInterval], window: TimeInt
 
 @cache
 def _seizure_overlap_annotation(overlap_s: int) -> Annotation:
-    """Give the task annotation that states the seizure overlap of a window.
-
-    The cache gives one object per value, so the tasks with the same overlap share its content.
-
-    Returns:
-        The annotation.
-    """
+    """Give the task annotation that states the seizure overlap of a window."""
     return Annotation(
         SEIZURE_OVERLAP_KEY,
         value=overlap_s,
@@ -89,8 +69,7 @@ def _pick_window_length_s(file_name: str, index: int) -> int:
     """Pick the length of the ``index``-th window of a recording, from a hash of both.
 
     Returns:
-        A whole number of seconds from ``MIN_WINDOW_S`` to ``MAX_WINDOW_S``. The 64 bits of the hash
-        make the bias of the modulo too small to matter.
+        A whole number of seconds from ``MIN_WINDOW_S`` to ``MAX_WINDOW_S``.
     """
     digest = hashlib.blake2b(f"{file_name}/{index}".encode(), digest_size=8).digest()
     return MIN_WINDOW_S + int.from_bytes(digest) % (MAX_WINDOW_S - MIN_WINDOW_S + 1)
