@@ -71,6 +71,9 @@ from timenet.types.wire import ValueDtype
 from timenet.values_backends.types import ChunkDataIndex, StoredChunk
 
 
+_NAMED_LABEL_SET_SCHEMA_VERSION = 2
+
+
 ValueLoaderFactory = Callable[[int, TimeSeriesSpec, int], ArrayHandle]
 
 _OwnerId: TypeAlias = int
@@ -693,11 +696,54 @@ class DuckDBControlReader:  # ruff: ignore[too-many-public-methods] - one public
         except duckdb.Error as exc:
             raise TimeFFormatError(f"could not open control database {self.path}: {exc}") from exc
         try:
-            check_control_schema(connection)
+            self._schema_version = check_control_schema(
+                connection, oldest_readable_version=_NAMED_LABEL_SET_SCHEMA_VERSION
+            )
+            if self._schema_version == _NAMED_LABEL_SET_SCHEMA_VERSION:
+                self._prepare_schema_v2_views(connection)
         except BaseException:
             connection.close()
             raise
         return connection
+
+    @staticmethod
+    def _prepare_schema_v2_views(connection: duckdb.DuckDBPyConnection) -> None:
+        """Adapt named label sets through temporary views without modifying the published file.
+
+        Schema v2 stores labels in a fixed order and refers to sets by name. Temporary
+        ids only connect the views within this read; public task and record ids stay unchanged.
+
+        Raises:
+            TimeFFormatError: If label set names or references are invalid.
+        """
+        database = connection.execute("SELECT current_database()").fetchall()[0][0]
+        catalog = '"' + database.replace('"', '""') + '".main'
+        # These identifiers come from DuckDB and are quoted, not from dataset metadata.
+        labels = f"{catalog}.label_sets"
+        tasks = f"{catalog}.tasks"
+        invalid = connection.execute(
+            # ruff: ignore[hardcoded-sql-expression] - database identifier is quoted above
+            f"SELECT name FROM {labels} GROUP BY name HAVING count(*) > 1 OR name IS NULL OR name = '' LIMIT 1"
+        ).fetchone()
+        if invalid is not None:
+            raise TimeFFormatError(f"schema v2 label set name is missing or duplicated: {invalid[0]!r}")
+        missing = connection.execute(
+            # ruff: ignore[hardcoded-sql-expression] - database identifier is quoted above
+            f"SELECT t.task_id, t.label_set FROM {tasks} t LEFT JOIN {labels} l ON l.name = t.label_set "
+            "WHERE t.label_set IS NOT NULL AND l.name IS NULL LIMIT 1"
+        ).fetchone()
+        if missing is not None:
+            raise TimeFFormatError(f"task {missing[0]!r} refers to missing label set {missing[1]!r}")
+        connection.execute(
+            # ruff: ignore[hardcoded-sql-expression] - database identifier is quoted above
+            f"CREATE TEMP VIEW label_sets AS SELECT rowid AS label_set_id, name, labels, "
+            f"multi_label, true AS ordered FROM {labels}"
+        )
+        connection.execute(
+            # ruff: ignore[hardcoded-sql-expression] - database identifier is quoted above
+            f"CREATE TEMP VIEW tasks AS SELECT t.* EXCLUDE (label_set), l.rowid AS label_set_id "
+            f"FROM {tasks} t LEFT JOIN {labels} l ON t.label_set = l.name"
+        )
 
     def _disconnect(self) -> None:
         """Close the DuckDB connection, keeping what the reader knows about the catalog."""
@@ -1877,7 +1923,18 @@ class DuckDBControlReader:  # ruff: ignore[too-many-public-methods] - one public
             "WHERE label_set_id IN (SELECT unnest(?))",
             [sorted(label_set_ids)],
         )
-        annotations = self._read_annotations({ObjectKind.LABEL_SET: label_set_ids})
+        if self._schema_version == _NAMED_LABEL_SET_SCHEMA_VERSION:
+            # A v2 name becomes a name annotation; it is metadata, not a new label.
+            names = self._query(
+                "SELECT label_set_id, name FROM label_sets WHERE label_set_id IN (SELECT unnest(?))",
+                [sorted(label_set_ids)],
+            )
+            annotations = {
+                (ObjectKind.LABEL_SET, label_set_id): [Annotation(key="name", value=name)]
+                for label_set_id, name in names
+            }
+        else:
+            annotations = self._read_annotations({ObjectKind.LABEL_SET: label_set_ids})
         label_sets: dict[int, LabelSet] = {}
         for label_set_id, labels, multi_label, ordered in rows:
             try:

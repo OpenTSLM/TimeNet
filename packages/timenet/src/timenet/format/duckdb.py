@@ -18,10 +18,11 @@ CONTROL_SCHEMA_VERSION = 3
 """Schema version written into :data:`CONTROL_FILE`, and the newest that this TimeNet reads."""
 
 OLDEST_READABLE_CONTROL_SCHEMA_VERSION = 3
-"""The oldest schema version of :data:`CONTROL_FILE` that this TimeNet reads.
+"""The oldest schema accepted by default when checking :data:`CONTROL_FILE`.
 
-Version 3 stores label sets by id, with their annotations. Version 2 is the schema of TimeNet 0.12. Version 1 names
-layouts used during early development. This TimeNet reads neither of them.
+Writers and audits require version 3, which stores label sets by id with annotations.
+The control reader explicitly accepts version 2 and adapts its named label sets in
+temporary views. Version 1 names unsupported layouts from early development.
 """
 
 _IN_MEMORY_DATABASE = "an in-memory control database"
@@ -75,11 +76,15 @@ def create_control_schema(connection: duckdb.DuckDBPyConnection) -> None:
         )
 
 
-def check_control_schema(connection: duckdb.DuckDBPyConnection) -> int:
+def check_control_schema(
+    connection: duckdb.DuckDBPyConnection, *, oldest_readable_version: int = OLDEST_READABLE_CONTROL_SCHEMA_VERSION
+) -> int:
     """Return the version of a supported control database.
 
     Args:
         connection: An open TimeF control database.
+        oldest_readable_version: Oldest schema supported by the caller. Writers and audits
+            require the current schema; readers can explicitly support older layouts.
 
     Raises:
         TimeFFormatVersionError: If the schema is older or newer than this TimeNet reads.
@@ -94,13 +99,13 @@ def check_control_schema(connection: duckdb.DuckDBPyConnection) -> int:
     if not isinstance(found, str) or re.fullmatch(r"[1-9][0-9]*", found) is None:
         raise TimeFFormatError(f"unsupported control schema version {found!r}; expected {CONTROL_SCHEMA_VERSION}")
     version = int(found)
-    if not OLDEST_READABLE_CONTROL_SCHEMA_VERSION <= version <= CONTROL_SCHEMA_VERSION:
+    if not oldest_readable_version <= version <= CONTROL_SCHEMA_VERSION:
         file = _database_file(connection)
         raise TimeFFormatVersionError(
             FormatVersionSubject.CONTROL_SCHEMA,
             _IN_MEMORY_DATABASE if file is None else file,
             version,
-            OLDEST_READABLE_CONTROL_SCHEMA_VERSION,
+            oldest_readable_version,
             CONTROL_SCHEMA_VERSION,
             None if file is None else Path(file),
         )
