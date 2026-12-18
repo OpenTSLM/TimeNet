@@ -10,8 +10,8 @@ from timenet.engine import store_dataset
 from timenet.errors import TimeFFormatError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
-from timenet.types import License, ureg
-from timenet_connectors.datasets.physionet.cgmacros.connector import CGMacrosConnector, Meal
+from timenet.types import License
+from timenet_connectors.datasets.physionet.cgmacros.connector import CGMacrosConnector, MealEvent
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ def test_original_values_missingness_events_and_supplementary_columns(source):
     assert signals["Dexcom GL"].to_arrow().to_pylist() == [100, None, 104]
     assert signals["HR"].to_arrow().to_pylist() == [70, 72, None]
     assert signals["Intensity"].to_arrow().to_pylist() == [0, None, 3]
-    assert signals["Intensity"].spec.unit_value == ureg.Unit("dimensionless")
+    assert signals["Intensity"].spec.unit_value is None
     assert isinstance(signals["Libre GL"].time_axis, IrregularAxis)
     assert signals["Libre GL"].time_offsets_us().tolist() == [0, 60_000_000, 180_000_000]
     assert record.metadata["source_subject_id"] == "CGMacros-001"
@@ -83,9 +83,23 @@ def test_bad_measurement_is_not_loaded_during_convert(source):
 
 def test_meal_validation_rejects_nonfinite_nutrients():
     with pytest.raises(ValidationError):
-        Meal.model_validate({"Timestamp": "2024-01-25 09:13:00", "Meal Type": "lunch", "Carbs": float("inf")})
+        MealEvent.model_validate({"Timestamp": "2024-01-25 09:13:00", "Meal Type": "lunch", "Carbs": float("inf")})
 
 
 def test_empty_archive_is_rejected(tmp_path):
     with pytest.raises(TimeFFormatError, match="no participant"):
         CGMacrosConnector().convert([tmp_path])
+
+
+def test_missing_first_timestamp_cannot_set_the_record_origin(source):
+    path = source / "CGMacros-001/CGMacros-001.csv"
+    path.write_text(path.read_text().replace("2024-01-25 09:12:00", ""))
+    with pytest.raises(TimeFFormatError, match="Missing CGMacros timestamp"):
+        CGMacrosConnector().convert([source])
+
+
+def test_duplicate_supplementary_rows_cannot_overwrite_the_first(source):
+    with (source / "bio.csv").open("a") as handle:
+        handle.write("1,6.1,11:00,12:00\n")
+    with pytest.raises(TimeFFormatError, match="repeats participant 1"):
+        CGMacrosConnector().convert([source])
