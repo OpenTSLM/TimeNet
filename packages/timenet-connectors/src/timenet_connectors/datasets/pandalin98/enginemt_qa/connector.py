@@ -62,7 +62,16 @@ _ROW_ID_PATTERN = re.compile(r"[1-9][0-9]*")
 _OPTION_PATTERN = re.compile(r"([a-z]):\s+([^\n]+)\n")
 
 # The row Record of a single-row question.
-_ROW_SPEC = TimeSeriesSpec(spec_type="enginemt_qa_channel", name="Engine signal", unit_value=None, dtype="float64")
+_ROW_SPEC = TimeSeriesSpec(
+    spec_type="enginemt_qa_channel",
+    name="Engine signal",
+    unit_value=None,
+    dtype="float64",
+    missing=MissingValues(
+        reason=MissingReason.ALIGNMENT_PADDING,
+        description="The flight ended within the row, and the release filled the rest with zeros.",
+    ),
+)
 _ROW_AXIS = RegularAxis.from_rate_hz(1)
 """Each row holds 600 points over 10 minutes, one point per second."""
 
@@ -91,7 +100,6 @@ class _MetadataKey(StrEnum):
 
     ROW_ID = "row_id"
     ROW_IDS = "row_ids"
-    PADDED_STEPS = "padded_steps"
     STEPS_PER_ROW = "steps_per_row"
     SOURCE_FILE = "source_file"
     SOURCE_LINE = "source_line"
@@ -558,20 +566,21 @@ class _SignalsReader:
         self._cached_joined_values = lru_cache(maxsize=1)(self._read_joined)
 
     def read_row_channel(self, row_id: int, channel: int) -> pa.Array:
-        """Read one channel of a row without trailing zero padding."""
-        return pa.array(self._cached_row_values(row_id)[:, channel], type=pa.float64())
+        """Read one channel of a row: 600 values with nulls at padded steps."""
+        values, missing = self._cached_row_values(row_id)
+        return pa.array(values[:, channel], mask=missing, type=pa.float64())
 
     def read_joined_channel(self, rows: _RowGroupIds, channel: int) -> pa.Array:
         """Read one channel of the joined rows: 600 values with nulls at padded steps."""
         values, missing = self._cached_joined_values(rows)
         return pa.array(values[:, channel], mask=missing, type=pa.float64())
 
-    def _read_row(self, row_id: int) -> Float64[np.ndarray, "steps 33"]:
+    def _read_row(self, row_id: int) -> tuple[Float64[np.ndarray, "600 33"], Bool[np.ndarray, " 600"]]:
         with _open_signals(self._path) as file:
             values = _read_row_steps(file, self._path, row_id, slice(None))
         # Conversion reads only the last step of an unpadded row, so a zero step inside it fails here.
         _count_real_steps(values, f"{self._path}: row id {row_id}")
-        return values[: self._lengths[row_id]]
+        return values, np.arange(_N_STEPS) >= self._lengths[row_id]
 
     def _read_joined(self, rows: _RowGroupIds) -> tuple[Float64[np.ndarray, "600 33"], Bool[np.ndarray, " 600"]]:
         blocks = []
@@ -608,9 +617,10 @@ def _build_engine_source(
 
 def _build_row_record(row_id: int, length: int, reader: _SignalsReader) -> Record:
     """Build the Record of one row: 33 lazy signals at 1 Hz."""
-    source = _build_engine_source(_ROW_SPEC, _ROW_AXIS, length, 0, partial(reader.read_row_channel, row_id))
-    metadata: dict[str, JsonValue] = {_MetadataKey.ROW_ID: row_id, _MetadataKey.PADDED_STEPS: _N_STEPS - length}
-    return Record(sources=[source], metadata=metadata)
+    source = _build_engine_source(
+        _ROW_SPEC, _ROW_AXIS, _N_STEPS, _N_STEPS - length, partial(reader.read_row_channel, row_id)
+    )
+    return Record(sources=[source], metadata={_MetadataKey.ROW_ID: row_id})
 
 
 def _build_joined_record(rows: _RowGroupIds, lengths: Mapping[int, int], reader: _SignalsReader) -> Record:

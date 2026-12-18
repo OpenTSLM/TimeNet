@@ -12,8 +12,8 @@ description: >-
   paper states that LLMs wrote them and experts checked them.
 
   This build differs from the authors' release: it leaves out 27,961 train pairs that repeat a
-  test pair and 1,769 pairs with an empty answer, it drops the zero padding at the end of a flight,
-  and a closed target is the option text, not its letter.
+  test pair and 1,769 pairs with an empty answer, it stores the zero padding at the end of a flight
+  as nulls, and a closed target is the option text, not its letter.
 
   Warning: the train and test lists share rows, and each row always has the same Reasoning answers,
   so a lookup in the train split answers every Reasoning test question.

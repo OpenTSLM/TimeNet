@@ -267,16 +267,18 @@ def test_a_train_pair_with_another_answer_than_the_test_pair_keeps_its_task(file
     assert [v.metadata["qa_offset"] for v in views if v.split == "train" and v.metadata["source_line"] == 2] == [0]
 
 
-def test_a_row_record_holds_the_rows_real_steps_at_1_hz(dataset):
+def test_a_row_record_holds_600_steps_at_1_hz_with_padding_as_null(dataset):
     for row in (20, 278):
         record = _record(dataset, (row,))
         assert [source.name for source in record.sources] == ["N-CMAPSS engine"]
         assert [signal.name for signal in record.signals] == [f"channel_{c:02d}" for c in range(_CHANNELS)]
-        assert record.metadata["padded_steps"] == _PADDED.get(row, 0)
+        n_real = _STEPS - _PADDED.get(row, 0)
         for channel, signal in enumerate(record.signals):
             assert isinstance(signal.time_axis, RegularAxis)
             assert signal.time_axis.period_us == 1_000_000
-            np.testing.assert_array_equal(signal.to_numpy(), _values(row)[: _STEPS - _PADDED.get(row, 0), channel])
+            assert signal.spec.missing is not None and signal.spec.missing.reason is MissingReason.ALIGNMENT_PADDING
+            assert signal.to_arrow().to_pylist() == [*_values(row)[:n_real, channel], *[None] * (_STEPS - n_real)]
+            assert signal.null_count == _STEPS - n_real
 
 
 def test_a_joined_record_holds_the_first_60_steps_of_each_row_with_padding_as_null(dataset):

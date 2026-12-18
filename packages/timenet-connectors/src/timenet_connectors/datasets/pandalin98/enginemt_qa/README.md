@@ -164,10 +164,10 @@ signals, `channel_00` to `channel_32`, in `seq_data` column order. The values ar
 values, unchanged. They have no unit.
 
 - A row Record holds one row that a labelled single-row pair names: 5,945 of the 118,921 rows. Its
-  signals are on a regular 1 Hz axis. If the flight ended inside the row, the signals stop at the last
-  real step. The zeros that the release added are not stored. Its metadata holds `row_id`, the row's
-  `data_ID`, and `padded_steps`, the number of zero steps left out. In the pinned release, 317 row
-  Records end in padding, with fewer than 500 padded steps each.
+  signals hold all 600 steps on a regular 1 Hz axis. If the flight ended inside the row, the steps
+  after the last real step are null, with the missing-value reason `alignment_padding`. In the pinned
+  release, 317 row Records end in padding, with fewer than 500 null steps each. The metadata holds
+  `row_id`, the row's `data_ID`.
 - A joined Record holds the input of one multi-row question: the first 60 steps of each of its 10
   rows, in published order, 600 steps in all. There is one for each distinct list of 10 ids, 8,845
   in all. The 10 blocks are not one continuous recording, so the signals use an ordinal axis: the
@@ -175,8 +175,8 @@ values, unchanged. They have no unit.
   steps are null, with the missing-value reason `alignment_padding`. In the pinned release, no
   joined Record has a null. The metadata holds `row_ids` and `steps_per_row`, which is 60.
 
-A row that both files or several lines name is one Record, and their tasks share it. To pad a row
-Record back to the authors' array, add `padded_steps` zero steps at its end.
+A row that both files or several lines name is one Record, and their tasks share it. To get the
+authors' array back, fill the nulls with zeros.
 
 ### Tasks
 
@@ -351,8 +351,8 @@ names, the connector checks only those 60 steps.
 | train on `train_qa.jsonl`, evaluate on `test_qa.jsonl` | `Split.TRAIN` without the repeated test pairs, `Split.TEST` |
 | `source_line`, `qa_offset` | `source_line`, `qa_offset` in task metadata |
 
-The connector differs from the authors in four ways. It does not store the padding zeros: a row
-Record stops at the last real step, and a joined Record has nulls where the authors' array has zeros.
+The connector differs from the authors in four ways. It does not store the padding zeros: a Record
+has nulls where the authors' array has zeros.
 It leaves out the train pairs that repeat a test pair. The prompt of a closed question leaves out the
 options, and a target is the option text, not its letter.
 
