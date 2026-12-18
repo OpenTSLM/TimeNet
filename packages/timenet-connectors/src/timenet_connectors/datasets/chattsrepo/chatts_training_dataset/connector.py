@@ -8,7 +8,7 @@ ordinal axis and an unknown value unit.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 import json
@@ -17,11 +17,11 @@ from typing import Any, cast
 
 import pyarrow as pa
 
-from timenet.connectors import BaseConnector
-from timenet.dataset import OrdinalAxis, Record, Signal, Source, TimeFDataset
-from timenet.errors import TimeFFormatError, TimeNetDownloadError
+from timenet.dataset import Record, Signal, Source, TimeFDataset
+from timenet.dataset.axis import OrdinalAxis
+from timenet.errors import TimeFFormatError
 from timenet.types import Annotation, AnswerTask, Split, TimeSeriesSpec
-from timenet_connectors.sources.huggingface_hub import hub_snapshot
+from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
 
 
 REPO = "ChatTSRepo/ChatTS-Training-Dataset"
@@ -172,45 +172,32 @@ def _tasks(records: Sequence[Record], files: Sequence[ChatTSFile]) -> Iterator[A
         raise TimeFFormatError(f"ChatTS source has {count} rows, but the converted dataset has {len(records)} records")
 
 
-class ChatTSConnector(BaseConnector[ChatTSFile]):
+class ChatTSConnector(
+    BaseHuggingFaceConnector,
+    hf_repo=REPO,
+    source_revision=REVISION,
+    source_files={config: f"{config}/train.jsonl" for config in CONFIGS},
+):
     """Connector for the five configs of the ChatTS training release."""
 
-    def download(self, cache_dir: Path) -> list[ChatTSFile]:  # noqa: PLR6301 - BaseConnector override
-        """Fetch the five original JSONL files at the pinned source revision.
-
-        Args:
-            cache_dir: Hugging Face cache directory.
-
-        Returns:
-            One file reference per config, in stable order.
-
-        Raises:
-            TimeNetDownloadError: If a source config file is absent.
-        """
-        patterns = tuple(f"{config}/train.jsonl" for config in CONFIGS)
-        root = hub_snapshot(REPO, REVISION, cache_dir, patterns)
-        files = [ChatTSFile(config, root / f"{config}/train.jsonl") for config in CONFIGS]
-        missing = [source.config for source in files if not source.path.is_file()]
-        if missing:
-            raise TimeNetDownloadError(f"{REPO}@{REVISION} is missing ChatTS configs: {', '.join(missing)}")
-        return files
-
-    def convert(self, raw_refs: list[ChatTSFile]) -> TimeFDataset:
+    def convert(self, files: Mapping[str, Path]) -> TimeFDataset:
         """Build lazy ordinal records and a rereadable text-answer task stream.
 
         Args:
-            raw_refs: The five pinned source files from :meth:`download`.
+            files: The local path of the JSONL file of each config.
 
         Returns:
             The populated dataset.
 
         Raises:
-            TimeFFormatError: If the required source configs are absent or out of order.
+            TimeFFormatError: If the file of a config is absent.
         """
-        if tuple(source.config for source in raw_refs) != CONFIGS:
-            raise TimeFFormatError(f"ChatTS requires config files in this order: {CONFIGS!r}")
+        missing = [config for config in CONFIGS if config not in files]
+        if missing:
+            raise TimeFFormatError(f"ChatTS requires the files of these configs: {', '.join(missing)}")
+        sources = [ChatTSFile(config, files[config]) for config in CONFIGS]
         dataset = TimeFDataset(metadata=self.metadata())
-        for source in raw_refs:
+        for source in sources:
             for index, offset, row in _rows(source):
                 record_id = _record_id(source.config, index)
                 signals = tuple(
@@ -225,13 +212,14 @@ class ChatTSConnector(BaseConnector[ChatTSFile]):
                     )
                     for signal_index, values in enumerate(row.series)
                 )
-                record = Record(
-                    metadata={"source_record_id": record_id},
-                    sources=(Source(name="ChatTS synthetic series", signals=signals),),
+                dataset.add_record(
+                    Record(
+                        metadata={"source_record_id": record_id},
+                        sources=[Source("ChatTS synthetic series", signals=signals)],
+                        annotations=[Annotation("source_config", value=source.config)],
+                    )
                 )
-                dataset.add_record(record=record)
-                record.annotate(Annotation(key="source_config", value=source.config))
-        dataset.set_task_stream([AnswerTask], lambda: _tasks(dataset.records, raw_refs))
+        dataset.set_task_stream([AnswerTask], lambda: _tasks(dataset.records, sources))
         return dataset
 
 

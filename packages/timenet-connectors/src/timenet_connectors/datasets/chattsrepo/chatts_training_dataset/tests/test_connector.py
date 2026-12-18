@@ -4,21 +4,22 @@ from pathlib import Path
 
 import pytest
 
-from timenet.dataset import OrdinalAxis, TimeFDataset
+from timenet.dataset.axis import OrdinalAxis
 from timenet.errors import TimeFFormatError
+from timenet.reader import TimeFReader
+from timenet.registry import open_local_version
 from timenet.types import InputModality, read_value, read_values
 from timenet_connectors.datasets.chattsrepo.chatts_training_dataset.connector import (
     CONFIGS,
     ChatTSConnector,
-    ChatTSFile,
 )
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def _files() -> list[ChatTSFile]:
-    return [ChatTSFile(config, FIXTURES / config / "train.jsonl") for config in CONFIGS]
+def _files() -> dict[str, Path]:
+    return {config: FIXTURES / config / "train.jsonl" for config in CONFIGS}
 
 
 def test_convert_keeps_ordered_values_source_text_and_validation_split():
@@ -59,7 +60,9 @@ def test_convert_keeps_ordered_values_source_text_and_validation_split():
 def test_fixture_round_trips_records_values_and_task_splits(tmp_path):
     dataset = ChatTSConnector().convert(_files())
     version_dir = dataset.write(path=tmp_path)
-    loaded = TimeFDataset.open(path=version_dir)
+    with TimeFReader(open_local_version(version_dir)) as reader:
+        reader.verify()
+        loaded = reader.read()
 
     assert len(loaded.records) == 6
     assert [signal.to_arrow().to_pylist() for signal in loaded.records[0].signals] == [
@@ -80,6 +83,6 @@ def test_marker_mismatch_names_the_source_row(tmp_path):
         encoding="utf-8",
     )
     files = _files()
-    files[0] = ChatTSFile("align_256", bad)
+    files["align_256"] = bad
     with pytest.raises(TimeFFormatError, match=r"train.jsonl:1: input has 1 time-series markers for 2 series"):
         ChatTSConnector().convert(files)
