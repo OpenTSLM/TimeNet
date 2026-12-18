@@ -17,7 +17,7 @@ Input signals appear with their captions. Expected answers and target series fol
 | [physionet/cgmacros@1.0.0](physionet/cgmacros/README.md) | 32 | 161 |
 | [seqml/verbalts@1.0.0](seqml/verbalts/README.md) | 32 | 164 |
 | [time-mqa/tsqa@1.0.0](time-mqa/tsqa/README.md) | 32 | 88 |
-| [yang-ai-lab/hearts@1.0.0](yang-ai-lab/hearts/README.md) | 32 | 54 |
+| [yang-ai-lab/hearts@1.1.0](yang-ai-lab/hearts/README.md) | 32 | 54 |
 | [yang-ai-lab/hearts-cgmacros@1.0.0](yang-ai-lab/hearts-cgmacros/README.md) | 32 | 62 |
 | [yang-ai-lab/hearts-coswara@1.0.0](yang-ai-lab/hearts-coswara/README.md) | 32 | 29 |
 | [yang-ai-lab/hearts-coughvid@1.0.0](yang-ai-lab/hearts-coughvid/README.md) | 32 | 32 |

@@ -1,4 +1,4 @@
-# yang-ai-lab/hearts@1.0.0
+# yang-ai-lab/hearts@1.1.0
 
 32 of 1,455 tasks sampled without replacement with seed 20261218.
 
@@ -40,5 +40,7 @@
 [HEARTS frozen test cases](https://huggingface.co/datasets/yang-ai-lab/HEARTS) · [OTHER](https://huggingface.co/datasets/yang-ai-lab/HEARTS)
 
 Li, Xiao, Joshi, Metwally, McDuff, Wang, Yang. HEARTS: Benchmarking LLM Reasoning on Health Time Series. arXiv:2603.06638.
+
+Source releases include `yang-ai-lab/hearts-cgmacros@1.0.0`, `yang-ai-lab/hearts-coswara@1.0.0`, `yang-ai-lab/hearts-coughvid@1.0.0`, `yang-ai-lab/hearts-harespod@1.0.0`, `yang-ai-lab/hearts-vctk@1.0.0`.
 
 The release has no single stated license. The source datasets retain their own terms.

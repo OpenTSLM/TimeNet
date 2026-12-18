@@ -1,4 +1,4 @@
-# yang-ai-lab/hearts@1.0.0 · Task 410 · ForecastingTask
+# yang-ai-lab/hearts@1.1.0 · Task 410 · ForecastingTask
 
 `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
