@@ -41,13 +41,13 @@ class HeartsCoughvidConnector(BaseConnector[list[Path]]):
 
         """
         root = raw_refs[0]
-        requested = {f"coughvid-{case.payload['subject_id']}" for case in iter_cases(root, TASKS)}
+        requested = {f"coughvid-{case.subject()}" for case in iter_cases(root, TASKS)}
         parents = parent_records(context, requested)
         dataset = TimeFDataset(metadata=self.metadata())
         for case in iter_cases(root, TASKS):
-            original = parents[f"coughvid-{case.payload['subject_id']}"]
+            original = parents[f"coughvid-{case.subject()}"]
             waveform = cast("Waveform", case.definition.inputs[0])
-            record = waveform_record(case, waveform, subject=case.payload.get("subject_id"))
+            record = waveform_record(case, waveform, subject=case.subject())
             record.sources[0].signals = (_audio(record.signals[0], original),)
             record.metadata.update(
                 {"parent_dataset": "epfl/coughvid@1.0.0", "parent_record": original.metadata["source_record_id"]}
