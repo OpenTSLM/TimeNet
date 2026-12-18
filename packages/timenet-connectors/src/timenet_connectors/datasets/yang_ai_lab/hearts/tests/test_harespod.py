@@ -5,9 +5,11 @@ import pickle
 import pandas as pd
 import pytest
 
-from timenet.client import TimeNet
 from timenet.dataset import RegularAxis
+from timenet.reader import TimeFReader
+from timenet.registry import open_local_version
 from timenet.types import AnswerTask, InputModality, TSCorrespondenceTask, read_value, read_values
+from timenet.values_backends import ValuesBackend
 from timenet.writer import TimeFWriter
 from timenet_connectors.datasets.yang_ai_lab.hearts.connector import HeartsConnector
 
@@ -138,9 +140,11 @@ def test_heart_rate_candidates_keep_their_one_hertz_cadence(dataset):
 
 
 def test_pairing_round_trips_through_the_writer(dataset, tmp_path):
-    with TimeFWriter(tmp_path / "registry", dataset, values_backend="zarr") as writer:
+    with TimeFWriter(tmp_path / "registry", dataset, values_backend=ValuesBackend.ZARR) as writer:
         writer.write()
-    read = TimeNet(registry=tmp_path / "registry").load("yang-ai-lab/hearts", auto_build=False)
+    with TimeFReader(open_local_version(tmp_path / "registry/yang-ai-lab/hearts/1.0.0")) as reader:
+        reader.verify()
+        read = reader.read()
     task = _task(read, "spo2_resp_pairing")
     assert {
         read_value(_by_key(record.annotations)["subject_id"].value)

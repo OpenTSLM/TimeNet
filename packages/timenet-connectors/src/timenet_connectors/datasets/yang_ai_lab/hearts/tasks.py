@@ -43,7 +43,7 @@ from timenet_connectors.datasets.yang_ai_lab.hearts.release import (
 )
 
 
-def convert_case(dataset: TimeFDataset, case: Case) -> Task:  # noqa: PLR0911 - one return per task type the release holds
+def convert_case(dataset: TimeFDataset, case: Case) -> Task:  # ruff: ignore[too-many-return-statements] - one return per task type the release holds
     """Register a case's input and candidate records and build its task.
 
     Returns:
@@ -123,7 +123,7 @@ def _classification(case: Case, inputs: list[Built], shared: Mapping[str, Any]) 
         context.extend(inputs[0].record.add_annotations(flags))
     task = ClassificationTask(
         targets=(_label(definition, case.payload[ANSWER_KEY]),),
-        target_schema=VOCABULARIES[case.directory].key,
+        label_set=VOCABULARIES[case.directory],
         input_annotations=tuple(context),
         **shared,
     )

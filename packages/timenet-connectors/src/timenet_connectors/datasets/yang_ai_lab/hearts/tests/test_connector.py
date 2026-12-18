@@ -9,10 +9,12 @@ import pandas as pd
 from PIL import Image
 import pytest
 
-from timenet.client import TimeNet
 from timenet.dataset import IrregularAxis, RegularAxis
 from timenet.errors import TimeFFormatError
+from timenet.reader import TimeFReader
+from timenet.registry import open_local_version
 from timenet.types import InputModality, Split, TimeInterval, TimePoint, read_value, read_values
+from timenet.values_backends import ValuesBackend
 from timenet.writer import TimeFWriter
 from timenet_connectors.datasets.yang_ai_lab.hearts.connector import HeartsConnector
 from timenet_connectors.datasets.yang_ai_lab.hearts.records import frame_times_us
@@ -278,9 +280,7 @@ def test_compared_windows_are_records_of_their_own_subject(dataset):
     ]
     assert [source.name for record in task.inputs for source in record.sources] == ["A", "B"]
     assert read_values(task.targets) == ("B",)
-    assert task.target_schema == "answer_options_meal_react_comparison"
-    vocabulary = next(annotation for annotation in dataset.annotations if annotation.key == task.target_schema)
-    assert read_value(vocabulary.value) == ["A", "B"]
+    assert [label.name for label in task.label_set.labels] == ["A", "B"]
 
 
 def test_meal_photographs_are_image_signals_and_the_meal_is_marked(dataset):
@@ -312,9 +312,11 @@ def test_scalar_answers_are_numeric_targets(dataset):
 
 
 def test_values_round_trip_through_the_writer(dataset, tmp_path):
-    with TimeFWriter(tmp_path / "registry", dataset, values_backend="zarr") as writer:
+    with TimeFWriter(tmp_path / "registry", dataset, values_backend=ValuesBackend.ZARR) as writer:
         writer.write()
-    read = TimeNet(registry=tmp_path / "registry").load("yang-ai-lab/hearts", auto_build=False)
+    with TimeFReader(open_local_version(tmp_path / "registry/yang-ai-lab/hearts/1.0.0")) as reader:
+        reader.verify()
+        read = reader.read()
     forecast = _task(read, "meal_forecasting")
     assert forecast.metadata == {"corpus": "cgmacros", "task": "meal_forecasting", "testcase_idx": 0}
     assert forecast.inputs[0].metadata["corpus"] == "cgmacros"

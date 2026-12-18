@@ -14,11 +14,11 @@ from string import Template
 import yaml
 
 from timenet.types import (
-    Annotation,
     AnswerTask,
     ClassificationTask,
     ForecastingTask,
     InputModality,
+    LabelSet,
     ScalarPredictionTask,
     Task,
     TemporalLocalizationTask,
@@ -255,12 +255,8 @@ PROMPTS: dict[str, Template] = {
 }
 """The prompt of each task directory, with a placeholder for each value the harness filled in per case."""
 
-VOCABULARIES: dict[str, Annotation] = {
-    directory: Annotation(
-        key=f"answer_options_{directory.partition('/')[2]}",
-        value=list(definition.options),
-        description=DESCRIPTIONS["answer_options"],
-    )
+VOCABULARIES: dict[str, LabelSet] = {
+    directory: LabelSet(definition.options, ordered=True)
     for directory, definition in TASKS.items()
     if definition.options
 }
