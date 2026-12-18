@@ -110,6 +110,63 @@ def _iter_case_files(checksums: dict[str, str], case_id: str) -> Iterator[str]:
     yield from sorted(path for path in checksums if path.startswith(f"{case_id}/") and path.endswith(".edf"))
 
 
+def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None:
+    """Add one record for each EDF file of a case, each with the task that asks where its seizures are.
+
+    Args:
+        dataset: The dataset to add the records and tasks to.
+        case: The fetched files of the case.
+
+    Raises:
+        TimeFFormatError: If the summary ends a seizure after the end of its file.
+    """
+    summary = CaseSummary.from_file(case.summary_path)
+    # The files of one case stay open only while this function runs. The loaders reopen each file
+    # when the writer reads it, so a build never holds the 664 files of the release open at once.
+    files = [reader.open_edf(path) for path in case.edf_paths]
+    # The first file in name order is not always the first in time: chb03_25 starts before
+    # chb03_24, and chb02_16+ sorts before chb02_16. The earliest header clock starts the case.
+    case_start = min(file.header.start_time for file in files)
+    # No timestamp, because the header dates are surrogates. Sharing the origin keeps the gaps.
+    case_origin = TimeOrigin()
+    for file in files:
+        entry = summary.entry_for(file.path.name)
+        entry.check_channels(file.header.signals, file.path)
+        channels = select_channels(file.header.signals, file.header.units, file.path.name)
+        offset_us = (file.header.start_time - case_start) // timedelta(microseconds=1)
+        series = timeseries.build_channels(file, channels, offset_us=offset_us)
+
+        duration_us = reader.compute_signal_end_microseconds(file.header)
+        if entry.seizures and entry.seizures[-1].end_us > duration_us:
+            raise TimeFFormatError(
+                f"{file.path}: the summary ends a seizure at {entry.seizures[-1].end_us // US_PER_S} s, after the "
+                f"file ends at {duration_us / US_PER_S} s"
+            )
+        # The summary states each seizure from the start of its file.
+        seizures = [
+            TimeInterval.micros(offset_us + seizure.start_us, offset_us + seizure.end_us) for seizure in entry.seizures
+        ]
+        record = Record(
+            sources=[Source(_SOURCE_NAME, signals=series)],
+            start_time=case_origin,
+            time_span=TimeInterval.micros(offset_us, offset_us + duration_us),
+            annotations=[
+                Annotation("subject_ids", value=[case.subject_id]),
+                Annotation(
+                    "recording_start_local",
+                    value=file.header.start_time.isoformat(),
+                    description=_RECORDING_START_DESCRIPTION,
+                ),
+                *(Annotation(SEIZURE_KEY, span=seizure) for seizure in seizures),
+            ],
+            metadata={"case_id": case.case_id, "file_name": file.path.name},
+        )
+        dataset.add_record(record)
+        # Exhaustive: the release marks every seizure (see README.md), so a file with no
+        # seizure gets an empty target. The release defines no split.
+        dataset.add_task(TemporalLocalizationTask(inputs=[record], targets=seizures, mode=LocalizationMode.EXHAUSTIVE))
+
+
 class ChbMitConnector(BasePhysioNetConnector[ChbMitSource]):
     """Connector for the CHB-MIT Scalp EEG Database (PhysioNet ``chbmit`` 1.0.0)."""
 
@@ -175,63 +232,6 @@ class ChbMitConnector(BasePhysioNetConnector[ChbMitSource]):
         for case in source.cases:
             _add_case_records_and_tasks(dataset, case)
         return dataset
-
-
-def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None:
-    """Add one record for each EDF file of a case, each with the task that asks where its seizures are.
-
-    Args:
-        dataset: The dataset to add the records and tasks to.
-        case: The fetched files of the case.
-
-    Raises:
-        TimeFFormatError: If the summary ends a seizure after the end of its file.
-    """
-    summary = CaseSummary.from_file(case.summary_path)
-    # The files of one case stay open only while this function runs. The loaders reopen each file
-    # when the writer reads it, so a build never holds the 664 files of the release open at once.
-    files = [reader.open_edf(path) for path in case.edf_paths]
-    # The first file in name order is not always the first in time: chb03_25 starts before
-    # chb03_24, and chb02_16+ sorts before chb02_16. The earliest header clock starts the case.
-    case_start = min(file.header.start_time for file in files)
-    # No timestamp, because the header dates are surrogates. Sharing the origin keeps the gaps.
-    case_origin = TimeOrigin()
-    for file in files:
-        entry = summary.entry_for(file.path.name)
-        entry.check_channels(file.header.signals, file.path)
-        channels = select_channels(file.header.signals, file.header.units, file.path.name)
-        offset_us = (file.header.start_time - case_start) // timedelta(microseconds=1)
-        series = timeseries.build_channels(file, channels, offset_us=offset_us)
-
-        duration_us = reader.compute_signal_end_microseconds(file.header)
-        if entry.seizures and entry.seizures[-1].end_us > duration_us:
-            raise TimeFFormatError(
-                f"{file.path}: the summary ends a seizure at {entry.seizures[-1].end_us // US_PER_S} s, after the "
-                f"file ends at {duration_us / US_PER_S} s"
-            )
-        # The summary states each seizure from the start of its file.
-        seizures = [
-            TimeInterval.micros(offset_us + seizure.start_us, offset_us + seizure.end_us) for seizure in entry.seizures
-        ]
-        record = Record(
-            sources=[Source(_SOURCE_NAME, signals=series)],
-            start_time=case_origin,
-            time_span=TimeInterval.micros(offset_us, offset_us + duration_us),
-            annotations=[
-                Annotation("subject_ids", value=[case.subject_id]),
-                Annotation(
-                    "recording_start_local",
-                    value=file.header.start_time.isoformat(),
-                    description=_RECORDING_START_DESCRIPTION,
-                ),
-                *(Annotation(SEIZURE_KEY, span=seizure) for seizure in seizures),
-            ],
-            metadata={"case_id": case.case_id, "file_name": file.path.name},
-        )
-        dataset.add_record(record)
-        # Exhaustive: the release marks every seizure (see README.md), so a file with no
-        # seizure gets an empty target. The release defines no split.
-        dataset.add_task(TemporalLocalizationTask(inputs=[record], targets=seizures, mode=LocalizationMode.EXHAUSTIVE))
 
 
 CONNECTOR = ChbMitConnector
