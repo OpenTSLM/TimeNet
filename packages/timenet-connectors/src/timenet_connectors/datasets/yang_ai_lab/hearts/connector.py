@@ -1,68 +1,37 @@
-"""Download the pinned HEARTS release and convert its test cases."""
+"""The five HEARTS task releases are combined into one benchmark."""
 
-from collections.abc import Iterator
 from pathlib import Path
 
 from timenet.connectors import BaseConnector
+from timenet.connectors.context import BuildContext
 from timenet.dataset import TimeFDataset
-from timenet.errors import TimeNetDownloadError
-from timenet.values_backends import ValuesBackend
-from timenet_connectors.datasets.yang_ai_lab.hearts.pickles import load_payload
-from timenet_connectors.datasets.yang_ai_lab.hearts.records import Case
-from timenet_connectors.datasets.yang_ai_lab.hearts.release import REPO, REVISION, TASKS
-from timenet_connectors.datasets.yang_ai_lab.hearts.tasks import convert_case
-from timenet_connectors.sources.huggingface_hub import hub_snapshot
+from timenet.errors import TimeNetConnectorError
 
 
-class HeartsConnector(BaseConnector[list[Path]]):
-    """Connector for the HEARTS released test cases (Hub repo ``yang-ai-lab/HEARTS``)."""
+class HeartsConnector(BaseConnector[None]):
+    """Every published case is imported from its corpus with the original task and signal references."""
 
-    values_backend = ValuesBackend.ZARR  # the meal photographs are image tensors
+    def download(self, cache_dir: Path) -> None:
+        """All inputs are supplied by the pinned parent releases."""
 
-    async def download_async(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use] - BaseConnector override
-        """Fetch every task directory of the pinned release.
-
-        Args:
-            cache_dir: Directory where the connector caches Hub files.
+    def compose(self, _raw_refs: None, context: BuildContext) -> TimeFDataset:
+        """Combine the tasks in the order used by the original benchmark.
 
         Returns:
-            The root of the tree, as its one handle.
+            The benchmark with a reference to each source payload.
 
         Raises:
-            TimeNetDownloadError: If the fetch returned no files for a task directory.
-        """
-        root = await hub_snapshot(REPO, REVISION, cache_dir, tuple(f"{directory}/*.pkl" for directory in TASKS))
-        missing = [directory for directory in TASKS if not (root / directory).is_dir()]
-        if missing:
-            raise TimeNetDownloadError(f"{REPO!r} at {REVISION!r} returned no test cases for {missing} under {root}")
-        return [root]
-
-    def convert(self, raw_refs: list[Path]) -> TimeFDataset:
-        """Build the records and the task of every test case under the tree.
-
-        Args:
-            raw_refs: The single handle :meth:`download` gave back.
-
-        Returns:
-            The populated dataset.
+            TimeNetConnectorError: If a corpus has no test cases.
         """
         dataset = TimeFDataset(metadata=self.metadata())
-        dataset.add_tasks(tasks=[convert_case(dataset, case) for case in _cases(raw_refs[0])])
+        # Corpus and case order determine the task IDs used by existing consumers.
+        for alias in sorted(dataset.metadata.parents):
+            parent = context.parents[alias]
+            task_ids = sorted(parent.read_task_table()["task_id"].to_pylist())
+            if not task_ids:
+                raise TimeNetConnectorError(f"HEARTS parent {alias} has no tasks")
+            dataset.import_from(parent, alias=alias, tasks=task_ids)
         return dataset
-
-
-def _cases(root: Path) -> Iterator[Case]:
-    """Yield the loaded test cases in task-directory and numeric-file order.
-
-    Yields:
-        Each test case of every task directory the tree holds.
-    """
-    for directory, definition in TASKS.items():
-        folder = root / directory
-        if not folder.is_dir():
-            continue
-        for path in sorted(folder.glob("*.pkl"), key=lambda path: int(path.stem)):
-            yield Case(directory, definition, int(path.stem), path, load_payload(str(path)))
 
 
 CONNECTOR = HeartsConnector
