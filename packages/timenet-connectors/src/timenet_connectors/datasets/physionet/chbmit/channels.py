@@ -15,7 +15,7 @@ from timenet_connectors.bases.edf.timeseries import EdfChannel
 
 
 # Labels that name no electrode, written where the recording software leaves a channel empty.
-PLACEHOLDER_LABELS = frozenset({"-", "."})
+_PLACEHOLDER_LABELS = frozenset({"-", "."})
 
 # The unit every channel of the release states.
 _UNIT = "uV"
@@ -74,7 +74,7 @@ def select_channels(labels: tuple[str, ...], units: tuple[str, ...], file_name: 
     selected: list[EdfChannel] = []
     occurrences: Counter[str] = Counter()
     for index, (label, unit) in enumerate(zip(labels, units, strict=True)):
-        if label in PLACEHOLDER_LABELS:
+        if label in _PLACEHOLDER_LABELS:
             continue
 
         if unit != _UNIT:
