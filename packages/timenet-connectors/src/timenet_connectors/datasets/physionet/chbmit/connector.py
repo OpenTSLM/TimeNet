@@ -1,4 +1,4 @@
-"""The CHB-MIT connector. ``dataset.yaml`` states what it builds, and ``README.md`` why.
+"""The CHB-MIT connector.
 
 The release holds one directory for each case. ``chbNN-summary.txt`` beside its EDF files lists,
 for each file, its channels and its seizures in seconds from the file start.
@@ -79,17 +79,7 @@ class ChbMitSource:
 
 
 def _parse_checksums(path: Path) -> dict[str, str]:
-    """Read ``SHA256SUMS.txt``: one ``<digest> <path>`` line for each file of the release.
-
-    Args:
-        path: The checksum file.
-
-    Returns:
-        The digest of each file, keyed by its path inside the release.
-
-    Raises:
-        TimeNetDownloadError: If a line does not have that form.
-    """
+    """Read ``SHA256SUMS.txt`` and return the digest of each file, keyed by its path inside the release."""
     checksums = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         parts = line.split()
@@ -102,27 +92,13 @@ def _parse_checksums(path: Path) -> dict[str, str]:
 
 
 def _iter_case_files(checksums: dict[str, str], case_id: str) -> Iterator[str]:
-    """Give the release path of every EDF file of one case, in name order.
-
-    Yields:
-        Paths such as ``chb01/chb01_03.edf``.
-    """
+    """Give the release path of every EDF file of one case (such as ``chb01/chb01_03.edf``), in name order."""
     yield from sorted(path for path in checksums if path.startswith(f"{case_id}/") and path.endswith(".edf"))
 
 
 def _add_case_records_and_tasks(dataset: TimeFDataset, case: ChbMitCase) -> None:
-    """Add one record for each EDF file of a case, each with the task that asks where its seizures are.
-
-    Args:
-        dataset: The dataset to add the records and tasks to.
-        case: The fetched files of the case.
-
-    Raises:
-        TimeNetConnectorError: If the summary ends a seizure after the end of its file.
-    """
+    """Add one record for each EDF file of a case, each with a localization task that asks where its seizures are."""
     summary = CaseSummary.from_file(case.summary_path)
-    # The files of one case stay open only while this function runs. The loaders reopen each file
-    # when the writer reads it, so a build never holds the 664 files of the release open at once.
     files = [reader.open_edf(path) for path in case.edf_paths]
     # The first file in name order is not always the first in time: chb03_25 starts before
     # chb03_24, and chb02_16+ sorts before chb02_16. The earliest header clock starts the case.
@@ -171,20 +147,7 @@ class ChbMitConnector(BasePhysioNetConnector[ChbMitSource]):
     """Connector for the CHB-MIT Scalp EEG Database (PhysioNet ``chbmit`` 1.0.0)."""
 
     async def download_async(self, cache_dir: Path) -> ChbMitSource:  # ruff: ignore[no-self-use]
-        """Get the summary and the EDF files of each case, each checked against its digest.
-
-        The release is about 42 GB of separate files with no archive. The checksum file is
-        pinned, and it pins every other file. A second run downloads no file it already holds.
-
-        Args:
-            cache_dir: The directory for the release.
-
-        Returns:
-            One :class:`ChbMitSource` handle.
-
-        Raises:
-            TimeNetDownloadError: If the checksum file lists no summary or no EDF file for a case.
-        """
+        """Get the summary and the EDF files of each case (about 42 GB in total)."""
         root = cache_dir / "chbmit-1.0.0"
         (checksums_path,) = await download_files(
             [Artifact(url=SHA256SUMS_URL, dest=root / "SHA256SUMS.txt", sha256=SHA256SUMS_SHA256)]
@@ -218,16 +181,7 @@ class ChbMitConnector(BasePhysioNetConnector[ChbMitSource]):
         return ChbMitSource(cases=tuple(cases))
 
     def convert(self, source: ChbMitSource) -> TimeFDataset:
-        """Turn the fetched release into a dataset with one record for each EDF file.
-
-        The records hold lazy signals, so this reads EDF headers and no sample.
-
-        Args:
-            source: The handle from :meth:`download`.
-
-        Returns:
-            The dataset, with one localization task for each record.
-        """
+        """Turn the fetched release into a TimeNet dataset with one record for each EDF file."""
         dataset = TimeFDataset(metadata=self.metadata())
         for case in source.cases:
             _add_case_records_and_tasks(dataset, case)
