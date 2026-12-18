@@ -3,7 +3,7 @@
 from typing import NamedTuple
 
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.records import Built, FrameLayout, frame_record
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.records import FrameLayout, TimedRecord, frame_record
 from timenet_connectors.datasets.yang_ai_lab.hearts_harespod.release import CANDIDATE_KEYS, COLUMN_SPECS
 
 
@@ -13,8 +13,8 @@ _LAYOUT = FrameLayout(COLUMN_SPECS, ("timestamp",), ("timestamp_min",))
 class CaseRecords(NamedTuple):
     """The input windows and pairing candidates of a HARESPOD case."""
 
-    inputs: tuple[Built, ...]
-    candidates: tuple[Built, ...]
+    inputs: tuple[TimedRecord, ...]
+    candidates: tuple[TimedRecord, ...]
 
 
 def case_records(case: Case) -> CaseRecords:
@@ -28,13 +28,13 @@ def case_records(case: Case) -> CaseRecords:
     return CaseRecords(_records(case, input_key), () if candidate_key is None else _records(case, candidate_key))
 
 
-def _records(case: Case, key: str) -> tuple[Built, ...]:
+def _records(case: Case, key: str) -> tuple[TimedRecord, ...]:
     """Build the named windows in one frame dictionary.
 
     Returns:
         Records with their source origins.
     """
     return tuple(
-        frame_record(case, name, {(key, name): frame}, _LAYOUT, subject=case.payload.get("subject_id"))
+        frame_record(case, name, {(key, name): frame}, _LAYOUT, subject=case.subject())
         for name, frame in sorted(case.payload[key].items())
     )
