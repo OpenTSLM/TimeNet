@@ -1,0 +1,196 @@
+import asyncio
+from datetime import date, time
+from pathlib import Path
+import shutil
+
+import edfio
+import numpy as np
+import pytest
+
+from timenet.dataset import Record, TimeFDataset
+from timenet.types import LocalizationMode, TemporalLocalizationTask, TimeInterval, read_value
+from timenet_connectors.datasets.physionet.chbmit import connector as connector_module
+from timenet_connectors.datasets.physionet.chbmit.connector import (
+    SHA256SUMS_SHA256,
+    SHA256SUMS_URL,
+    ChbMitCase,
+    ChbMitConnector,
+    ChbMitSource,
+)
+
+
+# A synthetic release of two cases. These tests write it, and it holds no byte of the real
+# release. The two summaries in fixtures/ have the shape of the real ones; every time and seizure
+# in them is invented. The cases are named chb01 and chb21 because the connector maps chb21 to the
+# subject of chb01, and that mapping is under test.
+_FIXTURES = Path(__file__).parent / "fixtures"
+_RATE_HZ = 256
+_FILE_SECONDS = 11
+
+# The labels of both chb01 files. Position 1 is a placeholder; positions 2 and 4 are both T8-P8.
+_CHB01_LABELS = ("FP1-F7", "-", "T8-P8", "FZ-CZ", "T8-P8")
+
+# Each file: its case, its name, its EDF channel labels, and the clock its header states.
+_FILES = (
+    ("chb01", "chb01_01.edf", _CHB01_LABELS, date(1990, 1, 1), time(23, 59, 50)),
+    ("chb01", "chb01_02.edf", _CHB01_LABELS, date(1990, 1, 2), time(0, 0, 4)),
+    # Name order can differ from time order, as with chb03_24 and chb03_25 in the release.
+    ("chb21", "chb21_01.edf", ("FP1-F7", "T8-P8", "T8-P8"), date(1991, 7, 1), time(12, 0, 0)),
+    ("chb21", "chb21_02.edf", ("FP1-F7", ".", "T8-P8", "ECG"), date(1991, 7, 1), time(10, 0, 0)),
+)
+
+
+def _write_edf(path: Path, labels: tuple[str, ...], start_date: date, start_time: time) -> None:
+    rng = np.random.default_rng(0)
+    signals = [
+        edfio.EdfSignal(
+            np.zeros(_RATE_HZ * _FILE_SECONDS)
+            if label in {"-", "."}
+            else rng.uniform(-100, 100, _RATE_HZ * _FILE_SECONDS),
+            _RATE_HZ,
+            label=label,
+            physical_dimension="uV",
+            physical_range=(-800.0, 800.0),
+            digital_range=(-2048, 2047),
+        )
+        for label in labels
+    ]
+    edf = edfio.Edf(signals, starttime=start_time, data_record_duration=1)
+    edf.startdate = start_date
+    edf.write(path)
+
+
+@pytest.fixture(scope="module")
+def source(tmp_path_factory) -> ChbMitSource:
+    root = tmp_path_factory.mktemp("chbmit_release")
+    cases = []
+    for case_id in ("chb01", "chb21"):
+        case_dir = root / case_id
+        case_dir.mkdir()
+        summary_path = case_dir / f"{case_id}-summary.txt"
+        shutil.copy(_FIXTURES / summary_path.name, summary_path)
+        edf_paths = []
+        for file_case, name, labels, start_date, start_time in _FILES:
+            if file_case == case_id:
+                _write_edf(case_dir / name, labels, start_date, start_time)
+                edf_paths.append(case_dir / name)
+        cases.append(ChbMitCase(case_id=case_id, summary_path=summary_path, edf_paths=tuple(edf_paths)))
+    return ChbMitSource(cases=tuple(cases))
+
+
+@pytest.fixture(scope="module")
+def dataset(source) -> TimeFDataset:
+    return ChbMitConnector().convert(source)
+
+
+def _record(dataset: TimeFDataset, file_name: str) -> Record:
+    return next(record for record in dataset.records if record.metadata["file_name"] == file_name)
+
+
+def _annotation_value(record: Record, key: str) -> object:
+    return read_value(next(one for one in record.annotations if one.key == key).value)
+
+
+def _tasks_of(dataset: TimeFDataset, record: Record, task_type: type) -> list:
+    return [task for task in dataset.iter_tasks() if isinstance(task, task_type) and task.inputs[0] is record]
+
+
+def test_convert_gives_one_record_for_each_edf_file(dataset):
+    assert [record.metadata for record in dataset.records] == [
+        {"case_id": case_id, "file_name": name} for case_id, name, *_ in _FILES
+    ]
+
+
+def test_a_repeated_label_keeps_the_samples_of_its_own_header_position(dataset, source):
+    record = _record(dataset, "chb01_01.edf")
+    header_signals = edfio.read_edf(source.cases[0].edf_paths[0]).signals
+    by_name = {signal.name: signal.to_numpy() for signal in record.signals}
+    np.testing.assert_allclose(by_name["T8-P8"], header_signals[2].data, atol=1e-3)
+    np.testing.assert_allclose(by_name["T8-P8 (2)"], header_signals[4].data, atol=1e-3)
+
+
+def test_chb21_and_chb01_name_the_same_subject(dataset):
+    for record in dataset.records:
+        assert _annotation_value(record, "subject_ids") == ["chb01"]
+
+
+def test_the_files_of_a_case_share_one_origin_at_the_start_of_its_earliest_file(dataset):
+    offsets_s = {"chb01_01.edf": 0, "chb01_02.edf": 14, "chb21_01.edf": 2 * 60 * 60, "chb21_02.edf": 0}
+    for file_name, offset_s in offsets_s.items():
+        record = _record(dataset, file_name)
+        span = TimeInterval.seconds(offset_s, offset_s + _FILE_SECONDS)
+        assert record.time_span == span
+        assert {signal.span_us for signal in record.signals} == {(span.start_us, span.end_us)}
+
+    chb01_origin, chb01_02_origin, chb21_origin, chb21_02_origin = (
+        _record(dataset, file_name).start_time for file_name in offsets_s
+    )
+    assert chb01_origin is chb01_02_origin
+    assert chb21_origin is chb21_02_origin
+    assert chb01_origin is not chb21_origin
+    # The header dates are surrogates.
+    assert chb01_origin.timestamp is None
+    assert _annotation_value(_record(dataset, "chb01_02.edf"), "recording_start_local") == "1990-01-02T00:00:04"
+
+
+def test_localization_targets_match_the_summary(dataset):
+    expected = {
+        "chb01_01.edf": (),
+        # chb01_02 starts 14 s after chb01_01.
+        "chb01_02.edf": (TimeInterval.seconds(17, 20),),
+        "chb21_01.edf": (),
+        "chb21_02.edf": (TimeInterval.seconds(2, 4), TimeInterval.seconds(8, 10)),
+    }
+    for file_name, targets in expected.items():
+        record = _record(dataset, file_name)
+        (task,) = _tasks_of(dataset, record, TemporalLocalizationTask)
+        assert task.targets == targets
+        assert task.mode is LocalizationMode.EXHAUSTIVE
+        # The release defines no split.
+        assert task.split is None
+        assert tuple(one.span for one in record.annotations if one.key == "seizure") == targets
+
+
+def _checksum_lines(cases: tuple[str, ...]) -> list[str]:
+    lines = ["d0 RECORDS", "d1 chb24/chb24-summary.txt", "d2 chb24/chb24_01.edf"]
+    for case_id in cases:
+        lines += [
+            f"s-{case_id} {case_id}/{case_id}-summary.txt",
+            f"b-{case_id} {case_id}/{case_id}_02.edf",
+            f"a-{case_id} {case_id}/{case_id}_01.edf",
+            f"x-{case_id} {case_id}/{case_id}_01.edf.seizures",
+        ]
+    return lines
+
+
+def _download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: list[str]) -> tuple[ChbMitSource, list]:
+    calls: list[list] = []
+
+    async def fake_download_files(artifacts):
+        calls.append(list(artifacts))
+        if len(calls) == 1:
+            (checksums,) = artifacts
+            checksums.dest.parent.mkdir(parents=True)
+            checksums.dest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return [artifact.dest for artifact in artifacts]
+
+    monkeypatch.setattr(connector_module, "download_files", fake_download_files)
+    return asyncio.run(ChbMitConnector().download_async(tmp_path)), calls
+
+
+def test_download_fetches_each_summary_and_edf_file_with_its_listed_digest(tmp_path, monkeypatch):
+    cases = tuple(f"chb{number:02d}" for number in range(1, 24))
+    source, (checksums_call, files_call) = _download(tmp_path, monkeypatch, _checksum_lines(cases))
+    root = tmp_path / "chbmit-1.0.0"
+
+    assert [(one.url, one.sha256) for one in checksums_call] == [(SHA256SUMS_URL, SHA256SUMS_SHA256)]
+    expected = [
+        (f"{case_id}/{name}", f"{prefix}-{case_id}")
+        for case_id in cases
+        for name, prefix in ((f"{case_id}-summary.txt", "s"), (f"{case_id}_01.edf", "a"), (f"{case_id}_02.edf", "b"))
+    ]
+    assert [(one.url, one.dest, one.sha256) for one in files_call] == [
+        (f"s3://physionet-open/chbmit/1.0.0/{path}", root / path, digest) for path, digest in expected
+    ]
+    assert source.cases[0].edf_paths == (root / "chb01/chb01_01.edf", root / "chb01/chb01_02.edf")
+    assert [case.case_id for case in source.cases] == list(cases)

@@ -1,0 +1,202 @@
+"""Read ``chbNN-summary.txt``, the file in which CHB-MIT states its seizures.
+
+Each case directory holds one summary: the channels of its EDF files, then one entry for each
+file::
+
+    Channels in EDF Files:
+    **********************
+    Channel 1: FP1-F7
+    ...
+
+    File Name: chb01_03.edf
+    File Start Time: 13:43:04
+    File End Time: 14:43:04
+    Number of Seizures in File: 1
+    Seizure Start Time: 2996 seconds
+    Seizure End Time: 3036 seconds
+
+A ``Channels changed:`` block between two entries sets the channels of the entries after it, and
+later cases number their seizures (``Seizure 1 Start Time:``). The parser pairs each onset with
+the end on the next seizure line, and refuses an entry that contradicts itself. It does not check
+the number on an end line, because chb09_08 numbers the end of its second seizure as the first
+(see ``README.md``). The clock times are not used: the connector reads the same clock from the
+EDF header.
+"""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+import re
+from typing import Self
+
+from timenet.errors import TimeNetConnectorError
+from timenet.types import US_PER_S, TimeInterval
+
+
+_FILE_NAME = re.compile(r"File Name: (?P<name>\S+\.edf)")
+_SEIZURE_COUNT = re.compile(r"Number of Seizures in File: (?P<count>\d+)")
+_SEIZURE_START = re.compile(r"Seizure(?: (?P<number>\d+))? Start Time:\s+(?P<seconds>\d+) seconds")
+_SEIZURE_END = re.compile(r"Seizure(?: \d+)? End Time:\s+(?P<seconds>\d+) seconds")
+_CHANNEL = re.compile(r"Channel \d+: (?P<label>.*)")
+_CHANNEL_LIST_HEADINGS = ("Channels in EDF Files:", "Channels changed:")
+
+# Lines that state nothing the connector reads: the sampling rate (each EDF header states its
+# own), the clock times of a file (the EDF header states them too), and the rules under headings.
+_IGNORED = re.compile(r"Data Sampling Rate: .*|File (Start|End) Time: .*|\*+|")
+
+
+@dataclass(frozen=True)
+class SummaryEntry:
+    """What the summary states about one EDF file: its channels and its seizures."""
+
+    file_name: str
+    channels: tuple[str, ...]
+    seizures: tuple[TimeInterval, ...]
+    """Each seizure as an interval from the file start, in onset order. None of them overlap."""
+
+    def check_channels(self, header_labels: tuple[str, ...], path: Path) -> None:
+        """Check that the EDF header names the channels the summary lists for this file.
+
+        Args:
+            header_labels: The signal labels of the EDF header, in header order.
+            path: The EDF file, for the error message.
+
+        Raises:
+            TimeNetConnectorError: If the two lists differ.
+        """
+        if header_labels != self.channels:
+            raise TimeNetConnectorError(
+                f"{path}: the EDF header names the channels {list(header_labels)}, and the case summary lists "
+                f"{list(self.channels)}"
+            )
+
+
+@dataclass
+class _SummaryEntryBuilder:
+    """Collects the lines of one summary entry while the parser reads them, and builds the entry."""
+
+    file_name: str
+    channels: tuple[str, ...]
+    path: Path
+    stated_count: int | None = None
+    # The onset, in seconds, that waits for its end.
+    open_onset: int | None = None
+    seizures: list[TimeInterval] = field(default_factory=list)
+
+    def try_read_seizure_line(self, line: str, line_number: int) -> bool:
+        """Read the line if it states the seizures of this entry.
+
+        Args:
+            line: The line, stripped.
+            line_number: Its line number, for the error message.
+
+        Returns:
+            True if the line states a seizure count, onset or end, and False for any other line.
+
+        Raises:
+            TimeNetConnectorError: If the line contradicts the lines before it.
+        """
+        where = f"{self.path}:{line_number}: the entry of {self.file_name}"
+        if match := _SEIZURE_COUNT.fullmatch(line):
+            if self.stated_count is not None:
+                raise TimeNetConnectorError(f"{where} states its number of seizures twice")
+
+            self.stated_count = int(match["count"])
+        elif match := _SEIZURE_START.fullmatch(line):
+            if self.open_onset is not None:
+                raise TimeNetConnectorError(f"{where} states an onset before the end of the seizure before it")
+
+            expected = len(self.seizures) + 1
+            if match["number"] is not None and int(match["number"]) != expected:
+                raise TimeNetConnectorError(f"{where} numbers seizure {expected} as {match['number']}")
+
+            onset_s = int(match["seconds"])
+            if self.seizures and onset_s * US_PER_S < self.seizures[-1].end_us:
+                raise TimeNetConnectorError(f"{where} starts a seizure at {onset_s} s, before the one before it ends")
+
+            self.open_onset = onset_s
+        elif match := _SEIZURE_END.fullmatch(line):
+            if self.open_onset is None:
+                raise TimeNetConnectorError(f"{where} states an end with no onset before it")
+
+            # The number of an end line is not read; see the module docstring for chb09_08.
+            end_s = int(match["seconds"])
+            if end_s <= self.open_onset:
+                raise TimeNetConnectorError(
+                    f"{where} ends a seizure at {end_s} s, not after its onset at {self.open_onset} s"
+                )
+
+            self.seizures.append(TimeInterval.seconds(self.open_onset, end_s))
+            self.open_onset = None
+        else:
+            return False
+
+        return True
+
+    def build(self) -> SummaryEntry:
+        """Check the entry and build it."""
+        where = f"{self.path}: the entry of {self.file_name}"
+        if self.stated_count is None:
+            raise TimeNetConnectorError(f"{where} states no number of seizures")
+
+        if self.open_onset is not None:
+            raise TimeNetConnectorError(f"{where} states an onset with no end")
+
+        if self.stated_count != len(self.seizures):
+            raise TimeNetConnectorError(f"{where} states {self.stated_count} seizures and lists {len(self.seizures)}")
+
+        return SummaryEntry(file_name=self.file_name, channels=self.channels, seizures=tuple(self.seizures))
+
+
+@dataclass(frozen=True)
+class CaseSummary:
+    """The parsed summary of one case: one entry for each EDF file it lists, in file order."""
+
+    path: Path
+    entries: tuple[SummaryEntry, ...]
+
+    @classmethod
+    def from_file(cls, path: Path) -> Self:
+        """Parse a summary file."""
+        entries: list[SummaryEntry] = []
+        channels: list[str] = []
+        reading_channels = False
+        builder: _SummaryEntryBuilder | None = None
+        for number, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            line = raw_line.strip()
+            if line in _CHANNEL_LIST_HEADINGS:
+                channels, reading_channels = [], True
+            elif match := _CHANNEL.fullmatch(line):
+                if not reading_channels:
+                    raise TimeNetConnectorError(f"{path}:{number}: a channel line outside a channel list: {line!r}")
+
+                channels.append(match["label"].strip())
+            elif match := _FILE_NAME.fullmatch(line):
+                if builder is not None:
+                    entries.append(builder.build())
+
+                if not channels:
+                    raise TimeNetConnectorError(f"{path}:{number}: {match['name']} is listed before any channel list")
+
+                reading_channels = False
+                builder = _SummaryEntryBuilder(file_name=match["name"], channels=tuple(channels), path=path)
+            elif builder is not None and builder.try_read_seizure_line(line, number):
+                continue
+            elif not _IGNORED.fullmatch(line):
+                raise TimeNetConnectorError(f"{path}:{number}: a line this parser does not know: {line!r}")
+
+        if builder is not None:
+            entries.append(builder.build())
+
+        names = [one.file_name for one in entries]
+        if len(set(names)) != len(names):
+            raise TimeNetConnectorError(f"{path}: lists a file more than once")
+
+        return cls(path=path, entries=tuple(entries))
+
+    def entry_for(self, file_name: str) -> SummaryEntry:
+        """Give the entry of one EDF file."""
+        for entry in self.entries:
+            if entry.file_name == file_name:
+                return entry
+
+        raise TimeNetConnectorError(f"{self.path}: does not list {file_name}, so it states nothing about its seizures")
