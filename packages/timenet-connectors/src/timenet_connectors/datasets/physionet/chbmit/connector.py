@@ -78,7 +78,7 @@ class ChbMitSource:
     cases: tuple[ChbMitCase, ...]
 
 
-def parse_checksums(path: Path) -> dict[str, str]:
+def _parse_checksums(path: Path) -> dict[str, str]:
     """Read ``SHA256SUMS.txt``: one ``<digest> <path>`` line for each file of the release.
 
     Args:
@@ -132,7 +132,7 @@ class ChbMitConnector(BasePhysioNetConnector[ChbMitSource]):
         (checksums_path,) = await download_files(
             [Artifact(url=SHA256SUMS_URL, dest=root / "SHA256SUMS.txt", sha256=SHA256SUMS_SHA256)]
         )
-        checksums = parse_checksums(checksums_path)
+        checksums = _parse_checksums(checksums_path)
 
         cases: list[ChbMitCase] = []
         artifacts: list[Artifact] = []
