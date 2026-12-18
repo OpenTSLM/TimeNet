@@ -37,7 +37,7 @@ PHOTOGRAPHS = ("a.jpg", "b.jpg", "c.jpg", "d.jpg")
 
 _FORECAST = TaskDef(ForecastingTask, inputs=("window_df",))
 
-_FORECAST_WITH_REFERENCE = TaskDef(ForecastingTask, inputs=(("reference_cgm_df", "window_df"),))
+_FORECAST_WITH_REFERENCE = TaskDef(ForecastingTask, inputs=("reference_cgm_df", "window_df"))
 
 _IMPUTATION = TaskDef(TSEditingTask, inputs=("window_df",))
 
@@ -65,9 +65,9 @@ TASKS: dict[str, TaskDef] = {
     "cgmacros/meal_react_comparison": TaskDef(ClassificationTask, inputs=("A", "B"), options=("A", "B")),
     "cgmacros/meal_time_localization": TaskDef(TemporalLocalizationTask, inputs=("window_df",)),
     "cgmacros/meal_forecasting": _FORECAST_WITH_REFERENCE,
-    "cgmacros/meal_forecasting_meal_info": TaskDef(ForecastingTask, inputs=_FORECAST_WITH_REFERENCE.inputs),
+    "cgmacros/meal_forecasting_meal_info": _FORECAST_WITH_REFERENCE,
     "cgmacros/meal_forecasting_no_ref": _FORECAST,
-    "cgmacros/meal_forecasting_no_ref_meal_info": TaskDef(ForecastingTask, inputs=_FORECAST.inputs),
+    "cgmacros/meal_forecasting_no_ref_meal_info": _FORECAST,
     "cgmacros/meal_img_classification": TaskDef(ClassificationTask, inputs=("window_df",), options=PHOTOGRAPHS),
     "cgmacros/non_meal_imputation_calories": _IMPUTATION,
     "cgmacros/non_meal_imputation_cgm_only": _IMPUTATION,
