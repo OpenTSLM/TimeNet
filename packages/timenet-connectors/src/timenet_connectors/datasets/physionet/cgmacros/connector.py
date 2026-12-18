@@ -19,7 +19,7 @@ from timenet.types import Annotation, MissingReason, MissingValues, TimePoint, T
 from timenet.values_backends import ValuesBackend
 from timenet_connectors.download import ensure_archive, find_dir_containing
 from timenet_connectors.sources.images import image_signal
-from timenet_connectors.time_axes import axis_for_offsets
+from timenet_connectors.time_axes import axis_for_offsets, offsets_from_origin
 
 
 if TYPE_CHECKING:
@@ -36,13 +36,14 @@ CHANNELS = {
     "Calories (Activity)": ("cgmacros_activity_calories", "kilocalorie"),
     # The published column is METs multiplied by ten; retain its original scale explicitly.
     "METs": ("cgmacros_mets_times_ten", "dimensionless"),
-    "Intensity": ("cgmacros_activity_intensity", "dimensionless"),
+    # No unit is specified for Intensity in the release.
+    "Intensity": ("cgmacros_activity_intensity", None),
     "Steps": ("cgmacros_steps", "dimensionless"),
     "RecordIndex": ("cgmacros_record_index", "dimensionless"),
 }
 
 
-class Meal(BaseModel):
+class MealEvent(BaseModel):
     """A source meal event, with missing nutrition values preserved."""
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
@@ -88,7 +89,8 @@ class CGMacrosConnector(BaseConnector[list[Path]]):
         dataset = TimeFDataset(metadata=self.metadata())
         supplementary = _supplementary(root)
         for path in paths:
-            dataset.add_record(record=_record(path, supplementary.get(int(path.stem.rsplit("-", 1)[1]), {})))
+            participant_id = int(path.stem.rsplit("-", 1)[1])
+            dataset.add_record(record=_record(path, supplementary.get(participant_id, {})))
             for photo in sorted((path.parent / "photos").glob("*.jpg")):
                 dataset.add_record(record=_photo_record(photo, path.stem))
         return dataset
@@ -119,8 +121,17 @@ def _timestamps_us(timestamps: "ArrayLike") -> "NDArray[np.int64]":
 
     Returns:
         Timestamps in microseconds, preserving the source's local time.
+
+    Raises:
+        TimeFFormatError: If a timestamp is missing or invalid.
     """
-    return np.asarray(timestamps, dtype="datetime64[us]").astype(np.int64)
+    try:
+        values = np.asarray(timestamps, dtype="datetime64[us]")
+    except ValueError as error:
+        raise TimeFFormatError("Invalid CGMacros timestamp") from error
+    if not values.size or np.isnat(values).any():
+        raise TimeFFormatError("Missing CGMacros timestamp")
+    return values.astype(np.int64)
 
 
 def _channel_signal(path: Path, column: str, axis: RegularAxis | IrregularAxis, offsets: "NDArray[np.int64]") -> Signal:
@@ -135,7 +146,7 @@ def _channel_signal(path: Path, column: str, axis: RegularAxis | IrregularAxis, 
         spec=TimeSeriesSpec(
             spec_type=spec_type,
             name=column,
-            unit_value=ureg.Unit(unit),
+            unit_value=ureg.Unit(unit) if unit is not None else None,
             dtype="float64",
             missing=MissingValues(
                 reason=MissingReason.NOT_RECORDED, description="The source reports no value for this sample."
@@ -148,7 +159,7 @@ def _channel_signal(path: Path, column: str, axis: RegularAxis | IrregularAxis, 
     )
 
 
-def _read_meals(frame: "DataFrame") -> list[Meal]:
+def _read_meals(frame: "DataFrame") -> list[MealEvent]:
     """Parse meal events, preserving missing nutrition values.
 
     Returns:
@@ -159,7 +170,7 @@ def _read_meals(frame: "DataFrame") -> list[Meal]:
         for key, value in row.items():
             if isinstance(value, str) and not value:
                 row[key] = None
-        meals.append(Meal.model_validate(row))
+        meals.append(MealEvent.model_validate(row))
     return meals
 
 
@@ -175,7 +186,7 @@ def _record(path: Path, supplementary: dict[str, Any]) -> Record:
     frame.columns = frame.columns.str.strip()
     columns = read_csv(path, nrows=0).columns
     times = _timestamps_us(frame["Timestamp"].to_numpy())
-    offsets = times - times[0]
+    offsets = offsets_from_origin(times, int(times[0]))
     axis = axis_for_offsets(offsets, period_us=Fraction(60_000_000))
     record_id = f"cgmacros-{path.stem}"
     signals = tuple(_channel_signal(path, column, axis, offsets) for column in CHANNELS if column in columns)
@@ -198,7 +209,7 @@ def _record(path: Path, supplementary: dict[str, Any]) -> Record:
 
 
 @functools.lru_cache(maxsize=2)
-def _measurements(path: Path) -> Any:
+def _measurements(path: Path) -> "DataFrame":
     from pandas import read_csv  # ruff: ignore[import-outside-top-level] - connector dependency
 
     return read_csv(path, usecols=lambda column: column in CHANNELS, dtype="float64")
@@ -212,7 +223,12 @@ def _supplementary(root: Path) -> dict[int, dict[str, Any]]:
             columns = next(reader)
             # Keep columns and cells separately: bio.csv repeats the header 'Time (t)'.
             for cells in reader:
-                result.setdefault(int(cells[0]), {})[name] = {"columns": columns[1:], "values": cells[1:]}
+                if len(cells) != len(columns):
+                    raise TimeFFormatError(f"CGMacros {name}.csv row {reader.line_num} has the wrong number of fields")
+                tables = result.setdefault(int(cells[0]), {})
+                if name in tables:
+                    raise TimeFFormatError(f"CGMacros {name}.csv repeats participant {cells[0]}")
+                tables[name] = {"columns": columns[1:], "values": cells[1:]}
     return result
 
 
