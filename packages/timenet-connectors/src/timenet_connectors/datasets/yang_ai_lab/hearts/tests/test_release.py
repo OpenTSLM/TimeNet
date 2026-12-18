@@ -1,6 +1,6 @@
 """Check that the task table and the prompts describe every task directory coherently."""
 
-from timenet.types import ClassificationTask, ScalarPredictionTask, TSCorrespondenceTask, read_value
+from timenet.types import ClassificationTask, ScalarPredictionTask, TSCorrespondenceTask
 from timenet_connectors.datasets.yang_ai_lab.hearts.release import (
     COLUMN_SPECS,
     PROMPTS,
@@ -50,10 +50,9 @@ def test_answers_and_inputs_fit_their_task_types():
         assert len(waveforms) <= 1 and (not waveforms or len(definition.inputs) == 1), directory
 
 
-def test_vocabulary_ids_are_distinct():
-    ids = [annotation.key for annotation in VOCABULARIES.values()]
-    assert len(ids) == len(set(ids)) == 14
-    assert read_value(VOCABULARIES["cgmacros/meal_img_classification"].value) == ["a.jpg", "b.jpg", "c.jpg", "d.jpg"]
+def test_meal_image_options_follow_release_order():
+    options = VOCABULARIES["cgmacros/meal_img_classification"]
+    assert [label.name for label in options.labels] == ["a.jpg", "b.jpg", "c.jpg", "d.jpg"]
 
 
 def test_every_value_column_has_a_spec_of_its_own_family():

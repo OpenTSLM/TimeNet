@@ -5,9 +5,11 @@ import pickle
 import numpy as np
 import pytest
 
-from timenet.client import TimeNet
 from timenet.dataset import RegularAxis
+from timenet.reader import TimeFReader
+from timenet.registry import open_local_version
 from timenet.types import InputModality, read_value, read_values
+from timenet.values_backends import ValuesBackend
 from timenet.writer import TimeFWriter
 from timenet_connectors.datasets.yang_ai_lab.hearts.connector import HeartsConnector
 
@@ -139,7 +141,7 @@ def test_answers_are_spelt_as_the_harness_scores_them(dataset):
     assert read_values(_task(dataset, "coughvid", "cough_detection_good_qual").targets) == ("true",)
     diagnosis = _task(dataset, "coughvid", "diagnosis_classification")
     assert read_values(diagnosis.targets) == ("upper_infection",)
-    assert diagnosis.target_schema == "answer_options_diagnosis_classification"
+    assert "upper_infection" in [label.name for label in diagnosis.label_set.labels]
     coefficients = _task(dataset, "coughvid", "mfcc_mean_std")
     assert read_values(coefficients.targets) == (*MFCC_MEAN, *MFCC_STD)
     assert (coefficients.unit, coefficients.target_name) == (None, "mfcc_mean_std")
@@ -147,9 +149,11 @@ def test_answers_are_spelt_as_the_harness_scores_them(dataset):
 
 
 def test_audio_values_round_trip_through_the_writer(dataset, tmp_path):
-    with TimeFWriter(tmp_path / "registry", dataset, values_backend="zarr") as writer:
+    with TimeFWriter(tmp_path / "registry", dataset, values_backend=ValuesBackend.ZARR) as writer:
         writer.write()
-    read = TimeNet(registry=tmp_path / "registry").load("yang-ai-lab/hearts", auto_build=False)
+    with TimeFReader(open_local_version(tmp_path / "registry/yang-ai-lab/hearts/1.0.0")) as reader:
+        reader.verify()
+        read = reader.read()
     task = _task(read, "coswara", "audio_classification")
     (signal,) = task.inputs[0].signals
     assert signal.to_arrow().to_pylist() == pytest.approx(BREATHING)
