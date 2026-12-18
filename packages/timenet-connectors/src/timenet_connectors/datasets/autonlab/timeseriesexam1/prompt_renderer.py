@@ -1,4 +1,4 @@
-"""Render the baseline prompt used by the original TimeSeriesExam authors."""
+"""Render the original TimeSeriesExam prompt and the simple-answer variant."""
 
 # TimeSeriesExam prompt text, Copyright (c) 2024 moment-timeseries-foundation-model (MIT).
 
@@ -107,3 +107,20 @@ class TimeSeriesExamPromptRenderer(PromptRenderer):
     def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
         """Leave the target empty because only the benchmark scorer needs the reference."""
         return PromptBuilder()
+
+
+@dataclass(frozen=True, kw_only=True)
+class TimeSeriesExamSimplePromptRenderer(TimeSeriesExamPromptRenderer):
+    """Render a simplified version of the original TimeSeriesExam prompt.
+
+    This version keeps the question and option order, omits the worked example,
+    and lists the options as bullets. It asks the model to select the matching
+    option without explaining its reasoning.
+    """
+
+    @classmethod
+    @override
+    def render_query(cls, question: str, options: tuple[str, ...]) -> str:
+        """Return the short question with unlettered options in their published order."""
+        bullets = "\n".join(f"- {option}" for option in options)
+        return f"{question.strip()}\nOptions:\n{bullets}\nAnswer with the matching option."
