@@ -1,0 +1,36 @@
+# yang-ai-lab/hearts-coughvid@1.0.0 · Task 104 · ClassificationTask
+
+`VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
+
+## Input
+
+```text
+Record 1:
+  Source: audio
+```
+
+<!-- signal: audio, 0-1.38 s, 66240 values -->
+![audio](signal-1-audio.svg)
+
+```text
+    Channel audio: Audio waveform, 48000 Hz, 0-1.38 s.
+```
+
+```text
+One audio recording is provided as the signal 'audio', which is sampled at 48 kHz. Analyze the audio and determine if the subject has COVID-19.
+
+Output your answer in the following JSON format without any other text:
+{
+    "is_covid": true/false
+}
+Options:
+  - true
+  - false
+Answer with one label (true, false).
+```
+
+## Target
+
+```text
+true
+```
