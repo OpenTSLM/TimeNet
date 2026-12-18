@@ -7,7 +7,8 @@ from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import TaskDef,
 
 
 # The reference harness reads these waveforms at 16 kHz.
-_VCTK = Waveform(("waveform",), rate=16_000)
+TARGET_RATE = 16_000
+_VCTK = Waveform(("waveform",), rate=TARGET_RATE)
 
 TASKS: dict[str, TaskDef] = {
     "vctk/waveform_temporal_direction_detection": TaskDef(
