@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Literal, NamedTuple, TypeAlias, assert_never
+from typing import Literal, NamedTuple, TypeAlias
 
 import pint
 
@@ -14,6 +14,7 @@ from timenet.types import (
     Annotation,
     AnswerTask,
     ClassificationTask,
+    ForecastingTask,
     Label,
     LabelSet,
     Span,
@@ -24,6 +25,8 @@ from timenet.types import (
     TimePoint,
     TimeSeriesSpec,
     TimeSpan,
+    TSEditingTask,
+    TSGenerationTask,
     read_value,
     ureg,
     us_to_seconds,
@@ -355,7 +358,8 @@ class LabelSetView:
     labels: tuple[Label, ...]
 
 
-PromptTask: TypeAlias = ClassificationTask | AnswerTask
+RecordTargetTask: TypeAlias = ForecastingTask | TSEditingTask | TSGenerationTask
+PromptTask: TypeAlias = ClassificationTask | AnswerTask | RecordTargetTask
 """The task types that prompt renderers support."""
 
 
@@ -393,18 +397,20 @@ class TaskTargetView:
     targets: tuple[str, ...]
     """The labels of a classification task, or the answers of an answer task."""
     rationale: str | None
+    target_records: tuple[RecordView, ...] = ()
+    """The expected series, in target order. They are excluded from the input view."""
 
 
 class BuiltView(NamedTuple):
     """The input view and the target view of a task."""
 
     input_view: TaskInputView
-    """The input view of the task: a ``ClassificationInputView`` or an ``AnswerInputView``."""
+    """The input view of the task."""
     target_view: TaskTargetView
 
 
 def build_view(task: Task) -> BuiltView:
-    """Build the input and target views of a classification task or an answer task.
+    """Build separate input and target views for text labels, answers and record targets.
 
     Each input Record is built with :func:`build_record_view`. The selected annotations that no input Record holds
     are the dataset's.
@@ -419,8 +425,8 @@ def build_view(task: Task) -> BuiltView:
         TimeFValidationError: If the task is of another type or not in a dataset, or breaks a rule of the view
             that the dataset does not check.
     """
-    if not isinstance(task, ClassificationTask | AnswerTask):
-        raise TimeFValidationError(f"prompt views support ClassificationTask and AnswerTask, got {type(task).__name__}")
+    if not isinstance(task, PromptTask):
+        raise TimeFValidationError(f"unsupported prompt task type: {type(task).__name__}")
     if task._id is None:
         raise TimeFValidationError(
             "the view takes a task in a dataset, which checked the task when it was added; "
@@ -443,7 +449,7 @@ def build_view(task: Task) -> BuiltView:
     elif isinstance(task, AnswerTask):
         task_view = AnswerInputView(**shared_attributes)
     else:
-        assert_never(task)
+        task_view = TaskInputView(**shared_attributes)
     return BuiltView(input_view=task_view, target_view=_build_target_view(task, task_view))
 
 
@@ -470,6 +476,20 @@ def _build_interval_view(scope: Span | None) -> TimeIntervalView | StepIntervalV
 
 def _build_target_view(task: PromptTask, input_view: TaskInputView) -> TaskTargetView:
     """Add the task's targets and rationale to its input view."""
+    if isinstance(task, RecordTargetTask):
+        if not task.targets:
+            raise TimeFValidationError(f"{type(task).__name__} needs a target record")
+        records = []
+        for target in task.targets:
+            if not isinstance(target, Record):
+                raise TimeFValidationError(f"expected a target record, got {type(target).__name__}")
+            records.append(build_record_view(target, None, ()))
+        return TaskTargetView(
+            input_view=input_view,
+            targets=(),
+            rationale=_read_text(task.rationale, "rationale"),
+            target_records=tuple(records),
+        )
     what = "label" if isinstance(task, ClassificationTask) else "answer"
     return TaskTargetView(
         input_view=input_view, targets=_target_texts(task, what), rationale=_read_text(task.rationale, "rationale")
