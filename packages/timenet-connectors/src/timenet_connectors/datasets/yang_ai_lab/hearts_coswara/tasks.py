@@ -3,6 +3,7 @@
 from pydantic import TypeAdapter
 
 from timenet.dataset import Record
+from timenet.errors import TimeFFormatError
 from timenet.types import Annotation, ClassificationTask
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case
 from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import ANSWER_KEY, BooleanValue
@@ -13,7 +14,7 @@ from timenet_connectors.datasets.yang_ai_lab.hearts_coswara.release import PROMP
 _SYMPTOMS_ADAPTER = TypeAdapter(dict[str, BooleanValue])
 
 
-def convert_case(case: Case, inputs: tuple[Record, ...]) -> ClassificationTask:
+def convert_case(case: Case, inputs: tuple[Record, ...], participant: Record) -> ClassificationTask:
     """Build a Coswara task with symptoms on its input record or on the task itself.
 
     Returns:
@@ -22,10 +23,11 @@ def convert_case(case: Case, inputs: tuple[Record, ...]) -> ClassificationTask:
     flags = []
     values = {}
     if "symptoms" in case.task:
+        symptoms = _symptoms(case, participant)
         values["symptoms"] = ", ".join(
-            f"{SYMPTOM_NAMES[key]}: {'yes' if value else 'no'}" for key, value in case.payload["symptoms"].items()
+            f"{SYMPTOM_NAMES[key]}: {'yes' if value else 'no'}" for key, value in symptoms.items()
         )
-        flags = _symptom_flags(case)
+        flags = [Annotation(key=key, value=value, description=SYMPTOM_NAMES[key]) for key, value in symptoms.items()]
     task = classification_task(
         case,
         inputs,
@@ -41,12 +43,21 @@ def convert_case(case: Case, inputs: tuple[Record, ...]) -> ClassificationTask:
     return task
 
 
-def _symptom_flags(case: Case) -> list[Annotation]:
-    """Build one boolean annotation per symptom, named as the harness spelt it out.
+def _symptoms(case: Case, participant: Record) -> dict[str, bool]:
+    """The benchmark flags are checked against the original Coswara survey.
 
     Returns:
-        The flags in source order.
+        Validated symptoms in source order.
 
+    Raises:
+        TimeFFormatError: If a source field is missing, unknown or inconsistent.
     """
     symptoms = _SYMPTOMS_ADAPTER.validate_python(case.payload["symptoms"])
-    return [Annotation(key=key, value=value, description=SYMPTOM_NAMES[key]) for key, value in symptoms.items()]
+    for key, reported in symptoms.items():
+        # The pinned survey uses "True" for selected symptoms and empty cells for all other symptoms.
+        value = participant.metadata.get(key)
+        if key not in SYMPTOM_NAMES or not isinstance(value, str) or value not in {"True", ""}:
+            raise TimeFFormatError(f"{case.id}: unexpected Coswara symptom {key}={value!r}")
+        if reported != (value == "True"):
+            raise TimeFFormatError(f"{case.id}: symptom {key} differs from the original participant metadata")
+    return symptoms

@@ -94,3 +94,19 @@ def test_empty_parent_audio_is_rejected(parent_and_cases):
         pytest.raises(TimeFFormatError, match="no audio"),
     ):
         connector.compose([cases], context)
+
+
+def test_unknown_survey_value_cannot_confirm_a_negative_symptom(parent_and_cases):
+    _, cases, payload = parent_and_cases
+    original = cases.parent / "original"
+    (original / "combined_data.csv").write_text("id,a,covid_status,cough\nparticipant,24,healthy,unknown\n")
+    registry = cases.parent / "unknown-registry"
+    store_dataset(CoswaraConnector().convert([original]), registry, values_backend=ValuesBackend.ZARR)
+    payload["symptoms"]["cough"] = False
+    (cases / "coswara/cough_covid_status_classification_with_symptoms/0.pkl").write_bytes(pickle.dumps(payload))
+    connector = HeartsCoswaraConnector()
+    with (
+        open_parents(connector.metadata(), LocalRegistry(registry)) as context,
+        pytest.raises(TimeFFormatError, match="unexpected Coswara symptom"),
+    ):
+        connector.compose([cases], context)
