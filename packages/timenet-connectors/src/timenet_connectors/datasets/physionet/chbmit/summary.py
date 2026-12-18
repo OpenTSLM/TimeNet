@@ -1,7 +1,7 @@
 """Read ``chbNN-summary.txt``, the file in which CHB-MIT states its seizures.
 
-Each case directory holds one summary. It lists the channels of the EDF files, and then one entry
-for each file::
+Each case directory holds one summary: the channels of its EDF files, then one entry for each
+file::
 
     Channels in EDF Files:
     **********************
@@ -15,21 +15,12 @@ for each file::
     Seizure Start Time: 2996 seconds
     Seizure End Time: 3036 seconds
 
-A ``Channels changed:`` block can appear between two entries. Its channel list then holds for the
-entries that follow it. Later cases number their seizures (``Seizure 1 Start Time:``) and some
-pad the number with more than one space; the parser reads all of these forms.
-
-The parser pairs each onset with the end on the next seizure line. It refuses an entry that
-states its seizure count twice, states an end with no onset before it or two onsets in a row,
-numbers its onsets other than 1, 2, 3 in order, ends a seizure at or before its onset, or starts a
-seizure before the one before it ends. Such an entry contradicts itself.
-
-The number on an end line is not checked. chb09_08 writes ``Seizure 2 Start Time: 9196 seconds``
-and then ``Seizure 1 End Time: 9267 seconds``, and its ``.seizures`` file places that seizure at
-9196 s to 9267 s. The order of the lines is right there, and the number of the end is not.
-
-The seizure times count whole seconds from the start of the file. The clock times are read and
-not used: the EDF header states the same clock, and the connector times the files from that.
+A ``Channels changed:`` block between two entries sets the channels of the entries after it, and
+later cases number their seizures (``Seizure 1 Start Time:``). The parser pairs each onset with
+the end on the next seizure line, and refuses an entry that contradicts itself. It does not check
+the number on an end line, because chb09_08 numbers the end of its second seizure as the first
+(see ``README.md``). The clock times are not used: the connector reads the same clock from the
+EDF header.
 """
 
 from dataclasses import dataclass, field
