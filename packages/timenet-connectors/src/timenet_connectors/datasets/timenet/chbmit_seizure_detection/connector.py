@@ -1,16 +1,7 @@
-"""The CHB-MIT seizure detection connector: TimeNet's own tasks on the scalp EEG of physionet/chbmit.
+"""The CHB-MIT seizure detection connector, built on the parent release ``physionet/chbmit``.
 
-The parent ``physionet/chbmit`` holds only what the release states: one record per EDF file, the
-marked seizures, and one exhaustive task per record that asks where they are, with no split. This
-dataset imports every record of the parent and adds what the release does not define:
-
-- A split by subject. The release defines none, and the paper that ships with it trains and tests
-  one detector per patient. This split asks a model to detect seizures in children it has not
-  seen. Each subject is in one split, and chb21 is chb01.
-- The localization task of each record again, now with the split of its subject. An import keeps
-  the split of a task as it is, so the connector builds the task again from the imported seizure
-  annotations, with the same targets and mode.
-- One classification task for each whole window, which :mod:`.windows` describes.
+It adds windowed classification tasks, and assigns existing and new tasks to a split,
+making sure subjects stay in one split only.
 """
 
 from collections.abc import Iterator
@@ -36,8 +27,6 @@ from timenet_connectors.datasets.physionet.chbmit.connector import SEIZURE_KEY
 from timenet_connectors.datasets.timenet.chbmit_seizure_detection.windows import iter_window_tasks
 
 
-_PARENT = ParentAlias("chbmit")
-
 # Whole subjects, so no child is in two splits. Chosen by hand, as the README describes: validation
 # and test each hold four subjects, about 15 % of the 182 seizures, one boy and a spread of ages.
 SUBJECT_SPLITS = {
@@ -61,7 +50,7 @@ class _Recording:
     file_name: str
     # Where the file lies on the timeline of its case. The parent places the files of a case on one
     # shared origin, so a later file starts after 0.
-    span: TimeInterval
+    recording_span: TimeInterval
     # The marked seizures, in onset order, as whole-record intervals on the same timeline.
     seizures: tuple[TimeInterval, ...]
     split: Split
@@ -71,24 +60,12 @@ class ChbMitSeizureDetectionConnector(BaseConnector[None]):
     """Connector for ``timenet/chbmit-seizure-detection``, built from ``physionet/chbmit``."""
 
     def download(self, cache_dir: Path) -> None:
-        """Fetch nothing: every input comes from the parent release.
-
-        Args:
-            cache_dir: Not used.
-        """
+        """Fetch nothing: every input comes from the parent release."""
 
     # ruff: ignore[unused-method-argument] (the parent holds every input; nothing is downloaded)
     def compose(self, source: None, context: BuildContext) -> TimeFDataset:
-        """Import every record of the parent and stream the tasks of each, with its split.
-
-        Args:
-            source: Not used.
-            context: The opened ``physionet/chbmit`` parent, under the alias ``chbmit``.
-
-        Returns:
-            The dataset: the imported records and a task stream of about 0.9 million tasks.
-        """
-        parent = context.parents[_PARENT]
+        """Import every record of the parent and stream the tasks of each, with its split."""
+        parent = context.parents[ParentAlias("chbmit")]
         dataset = TimeFDataset(metadata=self.metadata())
         parent_ids = [record.id for record in parent.iter_records(with_annotations=False)]
         imported = dataset.import_from(parent, records=parent_ids)
@@ -101,16 +78,7 @@ class ChbMitSeizureDetectionConnector(BaseConnector[None]):
 
 
 def _read_recording(record: Record) -> _Recording:
-    """Read the seizures and the subject that the parent states on one record.
-
-    Returns:
-        The record with its seizures and the split of its subject.
-
-    Raises:
-        TimeNetConnectorError: If the record names no file, does not start on a whole second, names no single
-            subject, names a subject with no split, or holds a seizure annotation that spans no time
-            interval or does not start and end on a whole second.
-    """
+    """Read the seizures and the subject that the parent states on one record."""
     file_name = record.metadata.get("file_name")
     if not isinstance(file_name, str):
         raise TimeNetConnectorError(f"parent record {record.id} names no file, got {file_name!r}")
@@ -137,20 +105,20 @@ def _read_recording(record: Record) -> _Recording:
         raise TimeNetConnectorError(f"{file_name}: subject {subject!r} has no split")
 
     seizures = []
-    for one in record.annotations:
-        if one.key != SEIZURE_KEY:
+    for annotation in record.annotations:
+        if annotation.key != SEIZURE_KEY:
             continue
 
-        if not isinstance(one.span, TimeInterval):
-            raise TimeNetConnectorError(f"{file_name}: a seizure annotation of the parent spans {one.span!r}")
+        if not isinstance(annotation.span, TimeInterval):
+            raise TimeNetConnectorError(f"{file_name}: a seizure annotation of the parent spans {annotation.span!r}")
         # The windows are whole seconds, and so must the marks be, or a seizure could cover part of a
         # window that its seizure_overlap rounds down to 0 s.
-        if one.span.start_us % US_PER_S or one.span.end_us % US_PER_S:
+        if annotation.span.start_us % US_PER_S or annotation.span.end_us % US_PER_S:
             raise TimeNetConnectorError(
-                f"{file_name}: a seizure of the parent does not start and end on a whole second, got {one.span!r}"
+                f"{file_name}: a seizure of the parent does not start and end on a whole second, got {annotation.span!r}"
             )
-        seizures.append(one.span)
-    return _Recording(record=record, file_name=file_name, span=span, seizures=tuple(seizures), split=split)
+        seizures.append(annotation.span)
+    return _Recording(record=record, file_name=file_name, recording_span=span, seizures=tuple(seizures), split=split)
 
 
 def _iter_tasks(recordings: list[_Recording]) -> Iterator[Task]:
@@ -162,11 +130,20 @@ def _iter_tasks(recordings: list[_Recording]) -> Iterator[Task]:
     Yields:
         The tasks, one record at a time.
     """
-    for one in recordings:
+    for recording in recordings:
         yield TemporalLocalizationTask(
-            inputs=[one.record], targets=one.seizures, mode=LocalizationMode.EXHAUSTIVE, split=one.split
+            inputs=[recording.record],
+            targets=recording.seizures,
+            mode=LocalizationMode.EXHAUSTIVE,
+            split=recording.split,
         )
-        yield from iter_window_tasks(one.record, one.seizures, file_name=one.file_name, span=one.span, split=one.split)
+        yield from iter_window_tasks(
+            recording.record,
+            recording.seizures,
+            file_name=recording.file_name,
+            span=recording.recording_span,
+            split=recording.split,
+        )
 
 
 CONNECTOR = ChbMitSeizureDetectionConnector
