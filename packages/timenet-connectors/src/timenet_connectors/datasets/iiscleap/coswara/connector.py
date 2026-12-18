@@ -80,12 +80,16 @@ class CoswaraConnector(BaseConnector[list[Path]]):
             The taskless original dataset.
 
         Raises:
-            TimeFFormatError: If an audio file names an unknown participant or no audio is found.
+            TimeFFormatError: If a participant is repeated, a recording has no participant or no audio is found.
         """
         root = raw_refs[0]
+        people: dict[str, JsonMapping] = {}
         with (root / "combined_data.csv").open(newline="", encoding="utf-8-sig") as handle:
-            participants = [Participant.model_validate(row) for row in csv.DictReader(handle)]
-        people = {participant.id: participant.model_dump(mode="json") for participant in participants}
+            for row in csv.DictReader(handle):
+                person = Participant.model_validate(row)
+                if person.id in people:
+                    raise TimeFFormatError(f"Coswara has multiple rows for participant {person.id}")
+                people[person.id] = person.model_dump(mode="json")
         quality = _read_quality(root / "annotations")
         dataset = TimeFDataset(metadata=self.metadata())
         for subject, metadata in people.items():
@@ -122,12 +126,18 @@ def _read_quality(directory: Path) -> dict[str, int]:
 
     Returns:
         Ratings keyed by recording name.
+
+    Raises:
+        TimeFFormatError: If more than one rating is given for a recording.
     """
     quality = {}
     for path in sorted(directory.glob("*_labels.csv")):
         with path.open(newline="", encoding="utf-8-sig") as handle:
             for row in csv.DictReader(handle, skipinitialspace=True):
-                quality[row["FILENAME"]] = int(row["QUALITY"])
+                name = row["FILENAME"]
+                if name in quality:
+                    raise TimeFFormatError(f"Coswara has multiple quality ratings for {name}")
+                quality[name] = int(row["QUALITY"])
     return quality
 
 
