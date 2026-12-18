@@ -285,6 +285,17 @@ class _ClosedQuestion(Enum):
 
 _QUESTION_BY_STEM = {question.stem: question for question in _ClosedQuestion}
 
+# The questions of each line in published order: the stage of an open question, or the closed question.
+_SINGLE_ROW_LINE_QUESTIONS = (
+    *[_QuestionStage.UNDERSTANDING] * 8,
+    *(question for question in _ClosedQuestion if question.stage is _QuestionStage.PERCEPTION),
+)
+_MULTI_ROW_LINE_QUESTIONS = (
+    _ClosedQuestion.ENGINE_CONDITION,
+    _ClosedQuestion.FAILURE_PROBABILITY,
+    _QuestionStage.DECISION_MAKING,
+)
+
 
 class _FileCounts(NamedTuple):
     """The expected line and pair counts for a question file."""
@@ -464,6 +475,13 @@ def _parse_line_pairs(
             )
         except TimeNetConnectorError as exc:
             raise TimeNetConnectorError(f"pair {offset}: {exc}") from exc
+    asked = tuple(pair.closed or pair.stage for pair in pairs)
+    expected = _MULTI_ROW_LINE_QUESTIONS if len(row_ids) > 1 else _SINGLE_ROW_LINE_QUESTIONS
+    if asked != expected:
+        raise TimeNetConnectorError(
+            f"asks {[question.name.lower() for question in asked]}, "
+            f"not {[question.name.lower() for question in expected]}"
+        )
     return pairs
 
 

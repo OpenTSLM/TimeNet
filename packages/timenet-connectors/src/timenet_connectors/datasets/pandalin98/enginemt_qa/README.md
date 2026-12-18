@@ -322,6 +322,9 @@ names the file and the line. Conversion fails in these cases:
   hold one `<ts>` marker.
 - A closed question is not one of the nine, or prints other text after its `?` than its `<ts>`
   marker and the options of its label set, in order. Other options change what a letter means.
+- A line does not ask the questions of the release in their order. A single-row line asks 8
+  Understanding questions, then the 7 Perception questions. A multi-row line asks the 2 Reasoning
+  questions, then a Decision-Making question. A repeated question would otherwise hide a missing one.
 - A closed answer holds a letter that has no option, repeats a letter, or holds several letters for a
   single-label question.
 - An open answer is empty.

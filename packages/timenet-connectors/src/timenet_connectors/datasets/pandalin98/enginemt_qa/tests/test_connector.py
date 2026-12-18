@@ -387,6 +387,8 @@ def _health_state(text: str) -> str:
     [
         (_with_pair(14, value=_health_state("Near")), "prints options other than"),
         (_with_pair(14, value=_health_state("Imminent") + " d: Unknown"), "prints options other than"),
+        # Pair 8 asks about the fan and pair 9 about the LPC. A second fan question leaves the LPC unasked.
+        (_with_pair(9, value=_lines(_TRAIN)[0]["conversations"][16]["value"]), "asks .*'fan_health', 'fan_health'"),
         (_with_pair(0, answer=""), "open question has an empty answer"),
         (_with_pair(0, value="Describe the signal."), "one <ts> marker"),
         (_with(name="4.csv"), "doesn't repeat id"),
