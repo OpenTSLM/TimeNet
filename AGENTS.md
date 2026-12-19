@@ -127,6 +127,8 @@ a breaking label also marks the change with `!` in its title (see Conventions).
   `TimeFValidationError` for a violated TimeF invariant or bad caller input, `TimeFFormatError`
   for a corrupt or unsupported on-disk artifact. `TimeFValidationError` subclasses `ValueError`,
   so existing `except ValueError` handlers keep working.
+  Connector code raises `TimeNetConnectorError` when source data breaks an assumption of the
+  connector, and `TimeNetDownloadError` when a fetch fails.
 
 ## Docstrings
 - Write Google-style docstrings; ruff enforces them via `D` (pydocstyle) and `DOC`
