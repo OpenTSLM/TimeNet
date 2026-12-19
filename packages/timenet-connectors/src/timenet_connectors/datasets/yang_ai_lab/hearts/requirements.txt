@@ -1,0 +1,2 @@
+# The glucose tasks reference photographs in the CGMacros parent.
+zarr>=3
