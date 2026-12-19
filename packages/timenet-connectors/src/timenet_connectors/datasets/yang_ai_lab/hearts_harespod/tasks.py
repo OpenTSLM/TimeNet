@@ -1,0 +1,48 @@
+"""Convert HARESPOD ranking and pairing answers into tasks."""
+
+import json
+
+from timenet.dataset import Record
+from timenet.errors import TimeFFormatError
+from timenet.types import AnswerTask, Task, TSCorrespondenceTask
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import ANSWER_KEY
+from timenet_connectors.datasets.yang_ai_lab.hearts_core.tasks import task_fields
+from timenet_connectors.datasets.yang_ai_lab.hearts_harespod.records import CaseRecords
+from timenet_connectors.datasets.yang_ai_lab.hearts_harespod.release import PROMPTS
+
+
+def convert_case(case: Case, records: CaseRecords) -> Task:
+    """Build a HARESPOD task and validate its record references.
+
+    Returns:
+        The task, not yet registered.
+
+    Raises:
+        TimeFFormatError: If a ranking does not order all input records.
+    """
+    inputs = tuple(built.record for built in records.inputs.values())
+    shared = task_fields(case, inputs, PROMPTS[case.directory].substitute())
+    if case.definition.task_type is TSCorrespondenceTask:
+        pool = tuple(built.record for built in records.candidates.values())
+        return TSCorrespondenceTask(candidate_records=pool, targets=_matches(case, records), **shared)
+    answer = case.payload[ANSWER_KEY]
+    if (
+        not isinstance(answer, list)
+        or not all(isinstance(label, str) for label in answer)
+        or sorted(answer) != sorted(records.inputs)
+    ):
+        raise TimeFFormatError(f"HEARTS {case.id} answer {answer!r} must order {list(records.inputs)}")
+    return AnswerTask(targets=(json.dumps(answer),), **shared)
+
+
+def _matches(case: Case, records: CaseRecords) -> tuple[Record, ...]:
+    answer = case.payload[ANSWER_KEY]
+    if (
+        not isinstance(answer, dict)
+        or answer.keys() != records.inputs.keys()
+        or not all(isinstance(label, str) for label in answer.values())
+        or sorted(answer.values()) != sorted(records.candidates)
+    ):
+        raise TimeFFormatError(f"HEARTS {case.id} answer {answer!r} must pair each input and candidate exactly once")
+    return tuple(records.candidates[answer[label]].record for label in records.inputs)
