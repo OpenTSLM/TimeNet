@@ -356,9 +356,11 @@ already parallelizes the transfer of a single object. Both backends skip an exis
 
 Pin every source file outside the Hub. Use a versioned or commit-pinned URL, never a moving branch
 such as `master`, and pass its `sha256`. A mismatch fails the download. A cached file is used again
-only while it matches its pin. `ensure_archive` also takes a `filename` override, for URLs whose
-path has no usable name, for example a trailing slash or a `/download` suffix. Call these helpers
-from `download_async`:
+only while it matches its pin. Google Drive keeps no file revisions, so pin a Drive file by its
+hash: `Artifact.from_google_drive(file_id, dest, sha256=...)` requires one, and
+`google_drive_download_url(file_id)` gives the URL for `ensure_archive`. `ensure_archive` also takes
+a `filename` override, for URLs whose path has no usable name, for example a trailing slash or a
+`/download` suffix. Call these helpers from `download_async`:
 
 ```python
 from timenet_connectors.download import Artifact, ensure_archive, download_files
