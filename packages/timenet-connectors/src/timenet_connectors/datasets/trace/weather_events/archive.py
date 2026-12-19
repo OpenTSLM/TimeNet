@@ -9,14 +9,13 @@ from enum import StrEnum, unique
 from pathlib import Path
 
 from timenet.types import Split
+from timenet_connectors.download import google_drive_download_url
 
 
-# The README's Google Drive link, as a direct download that skips the HTML confirmation page. The
-# archive is 510,759,681 bytes (487 MiB) and unpacks to 1.75 GB. Drive has no immutable revision, so
-# the archive's bytes are pinned by sha256 instead.
-SOURCE_URL = (
-    "https://drive.usercontent.google.com/download?id=1hX4D91QbXa0UQlgf6Jnf-1ii96gfp1aY&export=download&confirm=t"
-)
+# The README's Google Drive link, as a direct download. The archive is 510,759,681 bytes (487 MiB)
+# and unpacks to 1.75 GB. Drive has no immutable revision, so the archive's bytes are pinned by
+# sha256 instead.
+SOURCE_URL = google_drive_download_url("1hX4D91QbXa0UQlgf6Jnf-1ii96gfp1aY")
 SOURCE_SHA256 = "a5d24d75a0b9f0f846a185caa46c4f77e0ef98272c12808df76fac25a181be58"
 ARCHIVE_FILENAME = "trace_dataset.zip"
 """The name the downloaded archive is cached under."""
