@@ -1,0 +1,4 @@
+pandas>=2.2,<3
+pillow>=11
+huggingface_hub>=1.1
+zarr>=3
