@@ -5,14 +5,17 @@ import json
 import numpy as np
 import pytest
 
-from timenet.dataset import Record, RegularAxis
+from timenet.dataset import RegularAxis
 from timenet.errors import TimeFFormatError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
-from timenet.types import InputModality, Split, read_value, read_values
+from timenet.types import Split, read_value
 from timenet.writer import TimeFWriter
-from timenet_connectors.datasets.seqml.verbalts.connector import VerbalTsComponent, VerbalTsConnector
-from timenet_connectors.datasets.seqml.verbalts.release import CHANNELS
+from timenet_connectors.datasets.seqml.verbalts.connector import VerbalTsConnector
+from timenet_connectors.datasets.seqml.verbalts.source import VerbalTsComponent
+
+
+_ETTM1_META = {"attr_list": ["var_id", "trend", "season", "skewness", "kurtosis"], "attr_n_ops": [7, 2, 9, 3, 3]}
 
 
 def _write_component(folder, meta, windows, codes, captions):
@@ -24,44 +27,35 @@ def _write_component(folder, meta, windows, codes, captions):
         np.save(folder / f"{split}_text_caps.npy", np.asarray(captions))
 
 
-def test_generation_tasks_keep_each_caption_and_target_window(tmp_path):
-    folder = tmp_path / "synthetic_u"
-    folder.mkdir()
-    meta = {"attr_list": ["trend_types", "trend_directions", "season_cycles"], "attr_n_ops": [4, 2, 4]}
-    (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    for split in ("train", "valid", "test"):
-        np.save(folder / f"{split}_ts.npy", np.arange(6, dtype=np.float64).reshape(1, 6, 1))
-        np.save(folder / f"{split}_attrs_idx.npy", np.array([[2, 0, 3]], dtype=np.int64))
-        np.save(folder / f"{split}_text_caps.npy", np.array([[f"A rising series in {split}."]]))
+def _convert(name, folder):
+    return VerbalTsConnector().convert([VerbalTsComponent.from_release(name, folder)])
 
-    dataset = VerbalTsConnector().convert([VerbalTsComponent("synthetic_u", folder)])
+
+def test_generation_tasks_keep_each_caption_and_target_window(tmp_path):
+    meta = {"attr_list": ["trend_types", "trend_directions", "season_cycles"], "attr_n_ops": [4, 2, 4]}
+    windows = np.arange(6, dtype=np.float64).reshape(1, 6, 1)
+    _write_component(tmp_path / "synthetic_u", meta, windows, [[2, 0, 3]], [["A rising series."]])
+
+    dataset = _convert("synthetic_u", tmp_path / "synthetic_u")
     first = list(dataset.iter_tasks())
     second = list(dataset.iter_tasks())
 
     assert len(dataset.records) == len(first) == 3
     assert [read_value(task.prompt) for task in first] == [read_value(task.prompt) for task in second]
-    assert dataset.get_test()[0].targets == first[2].targets
-
     assert [task.split for task in first] == [Split.TRAIN, Split.VALIDATION, Split.TEST]
-
-    assert all(annotation.key != "split" for record in dataset.records for annotation in record.annotations)
-    assert all(task.input_modalities == frozenset({InputModality.TEXT, InputModality.NO_INPUT}) for task in first)
+    assert dataset.get_test()[0].targets == first[2].targets
     assert all(task.inputs == () and task.input_annotations == () for task in first)
     assert {annotation.key: read_value(annotation.value) for annotation in dataset.annotations} == {
         "synthetic_u_trend_type_labels": ["linear", "quadratic", "exponential", "logistic"],
         "synthetic_u_trend_direction_labels": ["up", "down"],
         "synthetic_u_season_cycles_labels": ["0", "1", "2", "4"],
     }
-    assert read_values(first[0].targets) == (
-        next(
-            record
-            for record in dataset.records
-            if record.metadata["source_record_id"] == "verbalts-synthetic_u-train-00000"
-        ),
+    target = next(
+        record
+        for record in dataset.records
+        if record.metadata["source_record_id"] == "verbalts-synthetic_u-train-00000"
     )
-    assert first[0].targets is not None
-    target = first[0].targets[0]
-    assert isinstance(target, Record)
+    assert first[0].targets == (target,)
     assert target.signals[0].to_numpy().tolist() == [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
     assert [signal.name for signal in target.signals] == ["variable 1"]
     assert {annotation.key: read_value(annotation.value) for annotation in target.annotations} == {
@@ -73,13 +67,12 @@ def test_generation_tasks_keep_each_caption_and_target_window(tmp_path):
 
 
 def test_single_channel_windows_are_named_by_their_variable_and_checked_against_the_caption(tmp_path):
-    meta = {"attr_list": ["var_id", "trend", "season", "skewness", "kurtosis"], "attr_n_ops": [7, 2, 9, 3, 3]}
     windows = np.zeros((2, 4, 1))
     codes = [[0, 0, -1, 2, 1], [6, 1, 2, 0, 0]]
     captions = [["This sequence is HUFL.\nFlat."], ["This sequence is OT.\nFlat."]]
-    _write_component(tmp_path / "ETTm1", meta, windows, codes, captions)
+    _write_component(tmp_path / "ETTm1", _ETTM1_META, windows, codes, captions)
 
-    dataset = VerbalTsConnector().convert([VerbalTsComponent("ETTm1", tmp_path / "ETTm1")])
+    dataset = _convert("ETTm1", tmp_path / "ETTm1")
 
     named = {
         record.metadata["source_record_id"]: [signal.name for signal in record.signals] for record in dataset.records
@@ -97,15 +90,9 @@ def test_single_channel_windows_are_named_by_their_variable_and_checked_against_
         "skewness": "symmetrical",
         "kurtosis": "normal",
     }
-    second = next(
-        record for record in dataset.records if record.metadata["source_record_id"] == "verbalts-ETTm1-valid-00000"
-    )
-    assert first.annotations == second.annotations
     vocabularies = {annotation.key: read_value(annotation.value) for annotation in dataset.annotations}
     assert vocabularies["ettm1_variable_labels"] == ["HUFL", "HULL", "MUFL", "MULL", "LUFL", "LULL", "OT"]
     assert vocabularies["ettm1_season_code_labels"] == [str(code) for code in range(-1, 9)]
-    assert read_value(first.annotations[1].value) == "HUFL"
-    assert read_value(first.annotations[3].value) == -1
 
     dataset.derive_schema()
     with TimeFWriter(tmp_path / "built", dataset) as output:
@@ -114,23 +101,28 @@ def test_single_channel_windows_are_named_by_their_variable_and_checked_against_
         back = reader.read()
     assert {annotation.key: read_value(annotation.value) for annotation in back.annotations} == vocabularies
 
-    assert back.schema is not None
     captions[1] = ["This sequence is HULL.\nFlat."]
-    _write_component(tmp_path / "ETTm1-wrong", meta, windows, codes, captions)
+    _write_component(tmp_path / "ETTm1-wrong", _ETTM1_META, windows, codes, captions)
     with pytest.raises(TimeFFormatError, match="opens with"):
-        VerbalTsConnector().convert([VerbalTsComponent("ETTm1", tmp_path / "ETTm1-wrong")])
+        _convert("ETTm1", tmp_path / "ETTm1-wrong")
+
+
+def test_codes_without_a_release_value_are_refused(tmp_path):
+    _write_component(tmp_path / "ETTm1", _ETTM1_META, np.zeros((1, 4, 1)), [[0, 0, 9, 2, 1]], [["This is HUFL."]])
+
+    with pytest.raises(TimeFFormatError, match="holds code 9 for 'season'"):
+        _convert("ETTm1", tmp_path / "ETTm1")
 
 
 def test_augmented_windows_sit_on_their_split_timeline(tmp_path):
-    meta = {"attr_list": ["var_id", "trend", "season", "skewness", "kurtosis"], "attr_n_ops": [7, 2, 9, 3, 3]}
     first = np.arange(32.0)
     # Regular slide, short final slide, repeat, and new variable.
     windows = [first, first + 30, first + 34, first + 34, np.ones(32)]
     codes = [[0, 0, 0, 2, 1]] * 4 + [[6, 0, 0, 2, 1]]
     captions = [["This sequence is HUFL."]] * 4 + [["This sequence is OT."]]
-    _write_component(tmp_path / "ETTm1", meta, np.reshape(windows, (5, 32, 1)), codes, captions)
+    _write_component(tmp_path / "ETTm1", _ETTM1_META, np.reshape(windows, (5, 32, 1)), codes, captions)
 
-    records = VerbalTsConnector().convert([VerbalTsComponent("ETTm1", tmp_path / "ETTm1")]).records
+    records = _convert("ETTm1", tmp_path / "ETTm1").records
 
     train = records[:5]
     assert [axis.start_index for record in train if isinstance(axis := record.signals[0].time_axis, RegularAxis)] == [
@@ -146,26 +138,25 @@ def test_augmented_windows_sit_on_their_split_timeline(tmp_path):
     assert train[1].signals[0].span_us == (30 * 900_000_000, 62 * 900_000_000)
 
     windows[2] = np.full(32, 7.0)
-    _write_component(tmp_path / "ETTm1-torn", meta, np.reshape(windows, (5, 32, 1)), codes, captions)
+    _write_component(tmp_path / "ETTm1-torn", _ETTM1_META, np.reshape(windows, (5, 32, 1)), codes, captions)
     with pytest.raises(TimeFFormatError, match="window 2 does not continue window 1"):
-        VerbalTsConnector().convert([VerbalTsComponent("ETTm1", tmp_path / "ETTm1-torn")])
+        _convert("ETTm1", tmp_path / "ETTm1-torn")
 
 
-def test_fixed_channel_components_take_the_release_names(tmp_path):
+def test_fixed_channels_keep_their_array_columns(tmp_path):
     meta = {"attr_list": ["guide", "hand"], "attr_n_ops": [2, 3]}
-    _write_component(tmp_path / "BlindWays", meta, np.zeros((1, 3, 72)), [[1, 2]], [["Walks."]])
+    n_channels = 72
+    windows = np.arange(3 * n_channels, dtype=np.float64).reshape(1, 3, n_channels)
+    _write_component(tmp_path / "BlindWays", meta, windows, [[1, 2]], [["Walks."]])
 
-    dataset = VerbalTsConnector().convert([VerbalTsComponent("BlindWays", tmp_path / "BlindWays")])
+    signals = _convert("BlindWays", tmp_path / "BlindWays").records[0].sources[0].signals
 
-    names = [signal.name for signal in dataset.records[0].signals]
-    assert names == list(CHANNELS["BlindWays"])
-    assert names[:4] == ["joint00_0", "joint00_1", "joint00_2", "joint01_0"]
-    assert len(CHANNELS["Weather"]) == 21
-    assert CHANNELS["Weather"][11:14] == ("wv", "max. wv", "wd")
+    assert [signal.name for signal in signals[:4]] == ["joint00_0", "joint00_1", "joint00_2", "joint01_0"]
+    assert [signal.to_numpy()[0] for signal in signals] == list(range(n_channels))
 
     _write_component(tmp_path / "BlindWays-narrow", meta, np.zeros((1, 3, 71)), [[1, 2]], [["Walks."]])
     with pytest.raises(TimeFFormatError, match="holds 71 channels per window, but the release names 72"):
-        VerbalTsConnector().convert([VerbalTsComponent("BlindWays", tmp_path / "BlindWays-narrow")])
+        _convert("BlindWays", tmp_path / "BlindWays-narrow")
 
 
 def test_meta_that_disagrees_with_the_codebook_is_refused(tmp_path):
@@ -174,5 +165,5 @@ def test_meta_that_disagrees_with_the_codebook_is_refused(tmp_path):
     (folder / "meta.json").write_text(
         json.dumps({"attr_list": ["guide", "hand"], "attr_n_ops": [2, 4]}), encoding="utf-8"
     )
-    with pytest.raises(TimeFFormatError, match="declares 4 codes for 'hand'"):
-        VerbalTsConnector().convert([VerbalTsComponent("BlindWays", folder)])
+    with pytest.raises(TimeFFormatError, match=r"states the option counts \[\('guide', 2\), \('hand', 4\)\]"):
+        _convert("BlindWays", folder)

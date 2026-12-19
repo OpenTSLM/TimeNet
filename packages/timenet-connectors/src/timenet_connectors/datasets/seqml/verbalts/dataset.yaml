@@ -2,7 +2,7 @@
 # VerbalTS has six components. Each has train, valid, and test splits.
 # Each split provides float64 windows, int64 attribute codes, and captions
 # in three NPY files. A meta.json file names the attributes and their code counts.
-# files.py pins all 60 files by Google Drive ID and SHA-256.
+# release.yaml pins all 60 files by Google Drive ID and SHA-256.
 #
 # Component         windows train/valid/test   steps x channels   axis
 # synthetic_u       24000 / 4000 / 4000        128 x 1            ordinal
@@ -12,12 +12,17 @@
 # ETTm1             13013 / 1631 / 1631        120 x 1            15 min
 # istanbul_traffic   8178 / 1023 / 1023        144 x 1            10 min
 #
+# The paper states 2,400 valid and 2,400 test windows for the synthetic
+# components. The release holds 4,000 each, a 6:1:1 split of 32,000.
+#
 # Each window becomes one record with one signal per channel and one annotation
 # per attribute. Each caption becomes a text-to-series task for that window.
 # Tasks have no input record and use the split of their files. Weather has three
-# captions per window. The other components have one.
+# captions per window. The other components have one. The original code draws
+# one caption at random for each window, in training and in evaluation. Here,
+# each caption is a task, so a Weather window counts three times in a score.
 #
-# release.py maps attribute codes to labels from the paper's appendix. For
+# release.yaml maps attribute codes to labels from the paper's appendix. For
 # example, trend_type codes 0 to 3 mean linear, quadratic, exponential, and
 # logistic. Record annotations store these labels. season_cycles and
 # season_code keep integer values instead.
@@ -34,7 +39,11 @@
 #
 # ETTm1 and Istanbul windows share a timeline within each split. The connector
 # checks their overlap and places them at their source steps. The release gives
-# no absolute time for these windows. Weather days are shuffled within a split.
+# no absolute time for these windows. In each split, the last window of each
+# variable occurs four times, with equal values and codes. Only the sentence
+# order of their captions differs. Consecutive splits share one time step: the
+# first window of a split starts at the last step of the previous split.
+# Weather days are shuffled within a split.
 # BlindWays has no known sample rate, so its axis uses step numbers only.
 #
 # The source datasets have separate license terms. Check the upstream sources
