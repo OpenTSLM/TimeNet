@@ -1,4 +1,4 @@
-"""A verbose prompt renderer for classification and answer tasks."""
+"""A verbose prompt renderer for TimeNet tasks."""
 
 from collections.abc import Iterable, Sequence
 import dataclasses
@@ -9,9 +9,11 @@ from typing_extensions import override
 
 from timenet.prompts.formatting import (
     as_separate_lines,
-    render_annotation_line,
+    describe_annotation,
+    describe_span,
     render_seconds,
     render_unit_symbol,
+    scalar_question,
     shuffle_label_set,
     target_prompt,
     validate_label_set,
@@ -29,6 +31,7 @@ from timenet.prompts.render import PromptBuilder, PromptRenderer, RenderContext
 from timenet.prompts.views import (
     AnnotationView,
     ClassificationInputView,
+    CorrespondenceInputView,
     LabelSetView,
     RecordView,
     SignalView,
@@ -37,7 +40,6 @@ from timenet.prompts.views import (
     TaskInputView,
     TaskTargetView,
     TimeIntervalView,
-    TimePointView,
 )
 from timenet.types._model import TimeFModel
 
@@ -98,6 +100,10 @@ class VerbosePromptRenderer(TimeFModel, PromptRenderer):
         for record_number, record in enumerate(task.input_records, start=1):
             prompt += render_record(record_number, record)
         prompt += render_dataset_annotations(task.dataset_annotations)
+        if isinstance(task, CorrespondenceInputView):
+            for number, candidate in enumerate(task.candidates, start=1):
+                prompt += render_record(number, candidate, label="Candidate")
+        prompt += scalar_question(task)
         prompt += self._render_question(task, settings, ctx)
         return prompt
 
@@ -105,11 +111,11 @@ class VerbosePromptRenderer(TimeFModel, PromptRenderer):
     def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
         """Render the expected reply, including rationale."""
         if not isinstance(task.input_view, ClassificationInputView):
-            return target_prompt(task)
+            return target_prompt(task, render_record, render_signal)
         view = self._resolve_task(task.input_view, ctx)
         settings = self._resolve_option_settings(task.input_view, ctx)
         if settings.reply_format is OptionReplyFormat.NAME:
-            return target_prompt(task)
+            return target_prompt(task, render_record, render_signal)
         validate_label_set(view.label_set)
         names = [label.name for label in view.label_set.labels]
         markers = dict(zip(names, _option_markers(settings.marker, len(names)), strict=True))
@@ -159,9 +165,9 @@ def render_scope(scope: TimeIntervalView | StepIntervalView | None) -> PromptBui
     return prompt
 
 
-def render_record(number: int, record: RecordView) -> PromptBuilder:
+def render_record(number: int, record: RecordView, *, label: str = "Record") -> PromptBuilder:
     """Write ``Record <number>:``, then its annotations and its Sources one level deeper."""
-    prompt = PromptBuilder().add_text(f"Record {number}:")
+    prompt = PromptBuilder().add_text(f"{label} {number}:")
     prompt += render_annotations(record.annotations, 1)
     for source in record.sources:
         prompt += render_source(source, 1)
@@ -179,7 +185,7 @@ def render_source(source: SourceView, level: int) -> PromptBuilder:
     return prompt
 
 
-def render_signal(signal: SignalView, level: int) -> PromptBuilder:
+def render_signal(signal: SignalView, level: int = 0) -> PromptBuilder:
     """The Signal is added with a caption: its channel line at ``level`` and its annotations one level deeper."""
     caption = [indented(describe_signal(signal), level)]
     caption += [indented(describe_annotation(annotation), level + 1) for annotation in signal.annotations]
@@ -215,34 +221,6 @@ def describe_signal(signal: SignalView) -> str:
     if (span := signal.span) is not None:
         details.append(describe_span(span))
     return f"Channel {signal.name}: {', '.join(details)}."
-
-
-def describe_span(span: TimePointView | TimeIntervalView) -> str:
-    """Write a span in seconds since the Record's origin, such as ``1-2 s`` or ``at 5 s``."""
-    if isinstance(span, TimePointView):
-        return f"at {render_seconds(span.at_us)} s"
-    return f"{render_seconds(span.start_us)}-{render_seconds(span.end_us)} s"
-
-
-def describe_annotation(item: AnnotationView) -> str:
-    """Write an annotation with its description and span after the key.
-
-    Examples: ``spike (1-2 s): big``, ``stimulus (at 5 s)``, and ``placement (Where it was worn.):`` with the value on
-    the next line. A description moves the value to the next line, as a text list's items already are.
-
-    Returns:
-        The annotation as text.
-    """
-    head = item.key
-    if item.description:
-        head += f" ({item.description})"
-    if item.span is not None:
-        head += f" ({describe_span(item.span)})"
-    # render_annotation_line starts with the key: nothing more for a marker, ": value", or ":" and a text list.
-    rest = render_annotation_line(item).removeprefix(item.key)
-    if item.description and rest.startswith(": "):
-        rest = ":\n" + rest.removeprefix(": ")
-    return head + rest
 
 
 def label_set_line(label_set: LabelSetView) -> str | None:

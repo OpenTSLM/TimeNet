@@ -12,9 +12,9 @@ Prompt rendering turns a [Task](data-model/tasks.md) into ordered text and Signa
 model's input and expected reply. Each model then turns the parts into its own format, for example
 with its chat template.
 
-Prompt renderers currently support `ClassificationTask` and `AnswerTask`. Other task types fail with
-a `TimeFValidationError`. The task must also be in a dataset: a task that you load, or one that you
-add with `add_task()`. The view relies on the checks that the dataset runs when it adds a task.
+The two built-in renderers handle all eight [task types](data-model/tasks.md#built-in-task-types).
+Load a task from a dataset or register it with `add_task()` first. The prompt view relies on the
+checks that the dataset runs when it adds a task.
 
 ## Render a task
 
@@ -88,16 +88,26 @@ the installed TimeNet has (hence, an upgrade that adds a value can change the dr
 
 ## Default renderers
 
-TimeNet has default renderers for classification and answer tasks. Your code chooses the renderer.
+Choose a renderer for the amount of context that the model needs.
 
 | Renderer | Question |
 | --- | --- |
 | `BasicPromptRenderer` | The task's own prompt as it is. A classification task then gets its options, one per line, and the number of labels to answer with. The latter can be disabled with `show_options=False`. |
 | `VerbosePromptRenderer` | A prompt renderer that passes all available information to the rendered prompt. Useful for checking for information leakage in connector tests. `options=OptionSettings(...)` sets how it displays the classification options. A setting of `RANDOM` lets the seed vary it across tasks. |
 
-The renderers reply with the rationale and an empty line, if the task has a rationale, then one
-label or answer per line. A label with a line break fails with a `TimeFValidationError`, because it
-would read as two labels.
+The reply starts with the rationale and a blank line when a rationale is present. The remaining
+items follow the order of the targets in the task.
+
+| Task | Input and reply |
+| --- | --- |
+| Classification and answer | Each label or answer takes one line. A label with a line break raises `TimeFValidationError`. |
+| Scalar prediction | The input names the quantity and unit when available. The reply gives the values. |
+| Temporal localization | The reply gives points and half-open intervals in seconds or steps. Target annotations retain their keys and spans. |
+| Forecasting, editing and generation | The reply contains the expected signals. An input scope does not trim the reply. |
+| Correspondence | The input lists the candidate records in order. Each match gives a one-based candidate number and, for a signal, its channel. |
+
+A correspondence task needs an explicit candidate list. With a dataset-wide pool, the task
+alone cannot tell the renderer which choices to show, so rendering raises `TimeFValidationError`.
 
 The renderers are part of TimeNet, so the TimeNet version fixes their text. Log `repr(renderer)`,
 which shows the renderer's class and settings, and the installed TimeNet version with a training
@@ -130,10 +140,13 @@ seconds. A selected annotation outside the scope fails with a `TimeFValidationEr
 The view holds raw values only, so the renderer decides what to write and how, for example
 `age_band: 38-52`. The basic renderer does not write the span, and the verbose renderer does.
 
-The input view of a classification task is a `ClassificationInputView`, which adds `label_set`. The
-input view of an answer task is an `AnswerInputView`. Both extend `TaskInputView`, which holds the
-fields above. The target view, a `TaskTargetView`, holds the `input_view`, the `targets`, the labels
-or the answers, and the `rationale`.
+A `ScalarInputView` adds `target_name` and `unit`. A `CorrespondenceInputView` adds `candidates`.
+A `ClassificationInputView` adds `label_set`. All three extend `TaskInputView`.
+
+The `TaskTargetView` holds the `input_view`, the `rationale` and the ordered reply `items`.
+Items can be text, numbers, annotations, locations, candidate matches, records or signals.
+Text renderers can continue to read `targets` for labels and answers. Reading that property
+on a structured reply raises `TimeFValidationError` so that a renderer cannot drop an item.
 
 The view leaves out what a model must not see:
 

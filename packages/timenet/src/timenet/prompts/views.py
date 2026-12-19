@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Literal, NamedTuple, TypeAlias, assert_never
+from typing import Literal, NamedTuple, TypeAlias
 
 import pint
 
@@ -14,16 +14,23 @@ from timenet.types import (
     Annotation,
     AnswerTask,
     ClassificationTask,
+    ForecastingTask,
     Label,
     LabelSet,
+    ScalarPredictionTask,
     Span,
     StepInterval,
+    StepPoint,
     Task,
+    TemporalLocalizationTask,
     TextHandle,
     TimeInterval,
     TimePoint,
     TimeSeriesSpec,
     TimeSpan,
+    TSCorrespondenceTask,
+    TSEditingTask,
+    TSGenerationTask,
     read_value,
     ureg,
     us_to_seconds,
@@ -355,7 +362,16 @@ class LabelSetView:
     labels: tuple[Label, ...]
 
 
-PromptTask: TypeAlias = ClassificationTask | AnswerTask
+PromptTask: TypeAlias = (
+    ClassificationTask
+    | AnswerTask
+    | ScalarPredictionTask
+    | TemporalLocalizationTask
+    | ForecastingTask
+    | TSEditingTask
+    | TSGenerationTask
+    | TSCorrespondenceTask
+)
 """The task types that prompt renderers support."""
 
 
@@ -386,25 +402,79 @@ class AnswerInputView(TaskInputView):
 
 
 @dataclass(frozen=True, slots=True)
+class ScalarInputView(TaskInputView):
+    """The quantity and unit are given without the expected values."""
+
+    target_name: str | None
+    unit: pint.Unit | None
+
+
+@dataclass(frozen=True, slots=True)
+class CorrespondenceInputView(TaskInputView):
+    """The choices are kept in the order supplied by the task."""
+
+    candidates: tuple[RecordView, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateMatch:
+    """A match is identified by its one-based position in the candidate list."""
+
+    number: int
+    channel: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LocationView:
+    """A location is given in microseconds or steps, with an exclusive end for intervals."""
+
+    channels: tuple[str, ...]
+    start: int
+    end: int | None
+    frame: Literal["time", "steps"]
+
+
+TargetView: TypeAlias = str | int | float | RecordView | SignalView | LocationView | CandidateMatch | AnnotationView
+
+
+@dataclass(frozen=True, slots=True, init=False)
 class TaskTargetView:
-    """What a renderer sees for the expected reply: the input view, the targets and the rationale."""
+    """Reply items are kept in task order, including mixed sequences of signals and locations."""
 
     input_view: TaskInputView
-    targets: tuple[str, ...]
-    """The labels of a classification task, or the answers of an answer task."""
+    items: tuple[TargetView, ...]
     rationale: str | None
+
+    def __init__(self, input_view: TaskInputView, targets: tuple[TargetView, ...], rationale: str | None) -> None:
+        object.__setattr__(self, "input_view", input_view)
+        object.__setattr__(self, "items", targets)
+        object.__setattr__(self, "rationale", rationale)
+
+    @property
+    def targets(self) -> tuple[str, ...]:
+        """Text targets are provided for renderers that accept labels and answers.
+
+        Raises:
+            TimeFValidationError: If a structured reply would be lost.
+        """
+        texts = []
+        for item in self.items:
+            if not isinstance(item, str):
+                raise TimeFValidationError("a text renderer cannot render this reply. Use TaskTargetView.items")
+            texts.append(item)
+        return tuple(texts)
 
 
 class BuiltView(NamedTuple):
     """The input view and the target view of a task."""
 
     input_view: TaskInputView
-    """The input view of the task: a ``ClassificationInputView`` or an ``AnswerInputView``."""
+    """The input view of the task."""
     target_view: TaskTargetView
 
 
 def build_view(task: Task) -> BuiltView:
-    """Build the input and target views of a classification task or an answer task.
+    """Build separate input and target views for a task.
 
     Each input Record is built with :func:`build_record_view`. The selected annotations that no input Record holds
     are the dataset's.
@@ -419,8 +489,8 @@ def build_view(task: Task) -> BuiltView:
         TimeFValidationError: If the task is of another type or not in a dataset, or breaks a rule of the view
             that the dataset does not check.
     """
-    if not isinstance(task, ClassificationTask | AnswerTask):
-        raise TimeFValidationError(f"prompt views support ClassificationTask and AnswerTask, got {type(task).__name__}")
+    if not isinstance(task, PromptTask):
+        raise TimeFValidationError(f"unsupported prompt task type: {type(task).__name__}")
     if task._id is None:
         raise TimeFValidationError(
             "the view takes a task in a dataset, which checked the task when it was added; "
@@ -442,8 +512,20 @@ def build_view(task: Task) -> BuiltView:
         task_view = ClassificationInputView(**shared_attributes, label_set=_build_label_set_view(task.label_set))
     elif isinstance(task, AnswerTask):
         task_view = AnswerInputView(**shared_attributes)
+    elif isinstance(task, ScalarPredictionTask):
+        task_view = ScalarInputView(
+            **shared_attributes,
+            target_name=task.target_name,
+            unit=ureg.Unit(task.unit) if task.unit is not None else None,
+        )
+    elif isinstance(task, TSCorrespondenceTask):
+        if not task.candidate_records:
+            raise TimeFValidationError("a correspondence prompt needs explicit candidate records")
+        task_view = CorrespondenceInputView(
+            **shared_attributes, candidates=tuple(build_record_view(r, None, ()) for r in task.candidate_records)
+        )
     else:
-        assert_never(task)
+        task_view = TaskInputView(**shared_attributes)
     return BuiltView(input_view=task_view, target_view=_build_target_view(task, task_view))
 
 
@@ -470,10 +552,59 @@ def _build_interval_view(scope: Span | None) -> TimeIntervalView | StepIntervalV
 
 def _build_target_view(task: PromptTask, input_view: TaskInputView) -> TaskTargetView:
     """Add the task's targets and rationale to its input view."""
-    what = "label" if isinstance(task, ClassificationTask) else "answer"
-    return TaskTargetView(
-        input_view=input_view, targets=_target_texts(task, what), rationale=_read_text(task.rationale, "rationale")
-    )
+    items: tuple[TargetView, ...]
+    if isinstance(task, ClassificationTask | AnswerTask):
+        items = _target_texts(task, "label" if isinstance(task, ClassificationTask) else "answer")
+    elif isinstance(task, TSCorrespondenceTask):
+        items = _candidate_matches(task)
+    elif task.targets is None:
+        items = _build_annotation_views(task.target_annotations)
+    else:
+        items = tuple(_target_item(value) for value in task.targets)
+    return TaskTargetView(input_view, items, _read_text(task.rationale, "rationale"))
+
+
+def _candidate_matches(task: TSCorrespondenceTask) -> tuple[CandidateMatch, ...]:
+    """Each match is resolved against the choices shown in the input."""
+    choices: dict[int, CandidateMatch] = {}
+    channels: dict[int, CandidateMatch] = {}
+    for number, record in enumerate(task.candidate_records, start=1):
+        if record.id in choices:
+            raise TimeFValidationError("a correspondence prompt has duplicate candidate records")
+        choices[record.id] = CandidateMatch(number)
+        for signal in record.walk_signals():
+            channels[signal.id] = CandidateMatch(number, signal.name)
+    if task.targets is None:
+        raise TimeFValidationError("correspondence targets must refer to candidate records or signals")
+    matches = []
+    for value in task.targets:
+        if isinstance(value, Record) and value.id in choices:
+            matches.append(choices[value.id])
+        elif isinstance(value, Signal) and value.id in channels:
+            matches.append(channels[value.id])
+        else:
+            raise TimeFValidationError("a correspondence target is outside the candidate pool")
+    return tuple(matches)
+
+
+def _target_item(value: object) -> TargetView:
+    """Only the values needed for the reply are exposed to the renderer."""
+    if isinstance(value, Record):
+        return build_record_view(value, None, ())
+    if isinstance(value, Signal):
+        return SignalView(_build_stripped_signal(value), ())
+    if isinstance(value, TimePoint | TimeInterval):
+        channels = tuple(signal.name for signal in value.time_series or ())
+        return LocationView(channels, value.start_us, None if isinstance(value, TimePoint) else value.end_us, "time")
+    if isinstance(value, StepPoint | StepInterval):
+        return LocationView(
+            (value.time_series.name,), value.start, None if isinstance(value, StepPoint) else value.stop, "steps"
+        )
+    if isinstance(value, int | float):
+        return value
+    if isinstance(value, TextHandle):
+        return _non_blank(value.read(), "a reply")
+    raise TimeFValidationError(f"unsupported prompt target: {type(value).__name__}")
 
 
 def _read_text(text: TextHandle | None, what: str) -> str | None:
