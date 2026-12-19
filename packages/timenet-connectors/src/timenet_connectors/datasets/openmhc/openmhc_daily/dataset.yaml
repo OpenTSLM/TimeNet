@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: openmhc/openmhc-daily
+dataset_version: 1.0.0
+# The dataset_revision of the release's dataset_version.json, which the connector checks.
+source_revision: "2026-11-01T16:55:53.793587Z"
+name: OpenMHC (minute-level days)
+description: >-
+  OpenMHC is the open benchmark release of the MyHeart Counts study, with minute-level Apple
+  HealthKit data of 11,894 participants. Each record is a run of consecutive days of one
+  participant, at one sample per minute, with 19 Apple HealthKit channels as OpenMHC publishes them:
+  iPhone and Apple Watch step count and walking distance, iPhone flights climbed, Apple Watch heart
+  rate and active energy, sleep (asleep, in bed) and ten workout types as on/off states. Values keep
+  OpenMHC's units and encoding; NaN becomes null.
+# OpenMHC is shared under Stanford's research use agreement on Harvard Dataverse, not under an SPDX
+# license: non-commercial research only, one registration per person. Access needs that registration
+# and a click-through agreement but no case-by-case approval, so it is credentialed.
+license: OTHER
+license_url: https://doi.org/10.7910/DVN/XNBITM
+access: credentialed
+access_url: https://doi.org/10.7910/DVN/XNBITM
+domains:
+  - health
+  - activity
+  - sleep
+  - cardiology
+tags:
+  - wearable
+  - apple-watch
+  - healthkit
+  - myheart-counts
+source_url: https://github.com/AshleyLab/OpenMHC
+citation: >-
+  OpenMHC. Harvard Dataverse. https://doi.org/10.7910/DVN/XNBITM
