@@ -18,6 +18,7 @@ The modules, in reading order:
 - ``archive``: the source archive and its eight split files.
 - ``vocabulary``: what published values mean: event labels, samplings, channels and their units.
 - ``fields`` and ``window_rows``: read and check one published window.
+- ``json_stream``: stream a window file one window at a time, and reread a window by its byte range.
 - ``measurements``: index the windows, find the copies among them, and build one Record per window.
 - ``retrieval``: read and check the retrieval rows against the windows.
 - ``tasks``: build the three task types.
@@ -42,7 +43,7 @@ from timenet_connectors.datasets.trace.weather_events.tasks import TASK_TYPES, T
 from timenet_connectors.download import ensure_archive
 
 
-class TraceWeatherEventsConnector(BaseConnector[TraceFile]):
+class TraceWeatherEventsConnector(BaseConnector[list[TraceFile]]):
     """Build TRACE's weather windows, with one task per published event, description and forecast."""
 
     # ruff: ignore[no-self-use] (BaseConnector interface)

@@ -10,7 +10,7 @@ import numpy as np
 import pyarrow as pa
 
 from timenet.errors import TimeFValidationError
-from timenet.types import US_PER_S, Label, LabelSet, TimeSeriesSpec, ureg
+from timenet.types import US_PER_S, Annotation, Label, LabelSet, TimeSeriesSpec, ureg
 from timenet_connectors.datasets.trace.weather_events.fields import exact_int, exact_numbers
 
 
@@ -72,8 +72,8 @@ class EventLabel(IntEnum):
 
 
 EVENT_TYPES = LabelSet(
-    name="event_type",
-    labels=tuple(Label(name=label.text) for label in EventLabel if label.is_event),
+    [Label(name=label.text) for label in EventLabel if label.is_event],
+    annotations=[Annotation("name", value="event_type")],
 )
 """The nine event types, in label order: the labels of the event-type task. The files do not list them."""
 

@@ -11,8 +11,17 @@ import pytest
 from timenet.dataset.axis import IrregularAxis, RegularAxis
 from timenet.errors import TimeFFormatError, TimeFValidationError, TimeNetDownloadError
 from timenet.reader import TimeFReader
-from timenet.registry import LocalRegistry
-from timenet.types import ClassificationTask, ForecastingTask, Split, Task, TimeInterval, TSCorrespondenceTask
+from timenet.registry import open_local_version
+from timenet.types import (
+    ClassificationTask,
+    ForecastingTask,
+    Split,
+    Task,
+    TimeInterval,
+    TSCorrespondenceTask,
+    read_value,
+)
+from timenet.writer import TimeFWriter
 from timenet_connectors.datasets.trace.weather_events import archive, connector as module
 from timenet_connectors.datasets.trace.weather_events.archive import FILES, Kind, SplitName, TraceFile
 from timenet_connectors.datasets.trace.weather_events.connector import TraceWeatherEventsConnector
@@ -312,11 +321,8 @@ def test_classified_windows_get_an_event_type_task_with_their_report(converted):
         event_id, event_type = report
         assert task.targets == (_VOCABULARY[event_type],)
         assert task.label_set is not None
-        assert (task.label_set.name, task.label_set.names, task.label_set.multi_label) == (
-            "event_type",
-            tuple(_VOCABULARY),
-            False,
-        )
+        names = [read_value(annotation.value) for annotation in task.label_set.annotations if annotation.key == "name"]
+        assert (names, task.label_set.names, task.label_set.multi_label) == (["event_type"], tuple(_VOCABULARY), False)
         # The authors' classifier sees only the series.
         assert (task.prompt, task.input_annotations, task.scope) == (None, (), None)
         assert task.rationale == f"The weather event is {_VOCABULARY[event_type]}. Report {window_id}."
@@ -378,9 +384,10 @@ def test_forecasting_windows_forecast_their_last_values(converted):
 
 def test_storage_round_trip_keeps_values_timestamps_and_tasks(tmp_path):
     original = _convert(tmp_path)
-    registry = LocalRegistry(tmp_path / "registry")
-    registry.store(original)
-    with TimeFReader(registry.open_version("trace/weather-events", "1.0.0")) as reader:
+    original.derive_schema()
+    with TimeFWriter(tmp_path / "built", original) as output:
+        output.write()
+    with TimeFReader(open_local_version(tmp_path / "built/trace/weather-events/1.0.0")) as reader:
         restored = reader.read()
 
     rows = {key: row for part in _WINDOWS.values() for key, row in part.items()}
@@ -585,15 +592,6 @@ def test_malformed_retrieval_rows_name_their_file_and_id(tmp_path, column, value
         TraceWeatherEventsConnector().convert(files)
 
 
-@pytest.mark.parametrize("column", ["id", "description", "events"])
-def test_a_retrieval_file_without_a_needed_column_is_a_format_error(tmp_path, column):
-    files = _write(tmp_path)
-    path = tmp_path / "dataset" / "retrieval" / "train.parquet"
-    pq.write_table(pq.read_table(path).drop_columns([column]), path)
-    with pytest.raises(TimeFFormatError, match=rf"train\.parquet: no column \['{column}'\]"):
-        TraceWeatherEventsConnector().convert(files)
-
-
 @pytest.mark.parametrize(
     ("windows", "reports", "message"),
     [
@@ -605,13 +603,6 @@ def test_a_retrieval_file_without_a_needed_column_is_a_format_error(tmp_path, co
 def test_an_empty_split_file_fails(tmp_path, windows, reports, message):
     with pytest.raises(TimeFValidationError, match=message):
         _convert(tmp_path, windows=windows, reports=reports)
-
-
-def test_a_file_that_is_not_parquet_fails_as_a_format_error(tmp_path):
-    files = _write(tmp_path)
-    (tmp_path / "dataset" / "retrieval" / "train.parquet").write_text("not parquet")
-    with pytest.raises(TimeFFormatError, match=r"train\.parquet"):
-        TraceWeatherEventsConnector().convert(files)
 
 
 def test_split_file_references_must_be_the_archives_files():

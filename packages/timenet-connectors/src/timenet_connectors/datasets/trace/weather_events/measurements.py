@@ -22,6 +22,7 @@ from timenet.json import JsonValue
 from timenet.types import TimeInterval
 from timenet_connectors.datasets.trace.weather_events.archive import TraceFile
 from timenet_connectors.datasets.trace.weather_events.fields import as_object, field
+from timenet_connectors.datasets.trace.weather_events.json_stream import iter_object, read_entry
 from timenet_connectors.datasets.trace.weather_events.vocabulary import (
     FORECAST_HORIZON,
     MIN_TASK_VALUES,
@@ -38,7 +39,6 @@ from timenet_connectors.datasets.trace.weather_events.window_rows import (
     WindowRow,
     parse_sampling,
 )
-from timenet_connectors.sources.json_stream import iter_object, read_entry
 from timenet_connectors.time_axes import axis_for_offsets
 
 

@@ -10,18 +10,45 @@ import hashlib
 import json
 from typing import NamedTuple
 
-import pyarrow as pa
+from pydantic import BaseModel, ConfigDict
 
-from timenet.errors import TimeFFormatError, TimeFValidationError
+from timenet.errors import TimeFFormatError, TimeFValidationError, TimeNetConnectorError
 from timenet_connectors.datasets.trace.weather_events.archive import SplitName, TraceFile
-from timenet_connectors.datasets.trace.weather_events.fields import as_object, exact_int, field, text, text_field
+from timenet_connectors.datasets.trace.weather_events.fields import text, text_field
 from timenet_connectors.datasets.trace.weather_events.measurements import Window, WindowIndex
 from timenet_connectors.datasets.trace.weather_events.vocabulary import Channel, EventLabel, SourceField
-from timenet_connectors.sources.parquet import iter_parquet_rows
+from timenet_connectors.sources.readers import DataRow, ParquetDataReader
 
 
 _COLUMNS = [SourceField.ID.value, SourceField.DESCRIPTION.value, SourceField.EVENTS.value]
 """The retrieval columns read. The ``timeseries`` column copies a window's series, which a Record holds."""
+
+
+class PublishedEvents(BaseModel):
+    """The ``events`` struct of a retrieval row, typed as the Parquet file stores it."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    event_id: int
+    event_type: int
+    narrative: str
+
+
+class PublishedRetrievalRow(DataRow):
+    """The retrieval columns that the connector reads, typed as the Parquet file stores them.
+
+    The description struct is kept as a mapping, whose values Parquet allows to be null.
+    ``RetrievalRow.parse`` reads its channel sentences in ``Channel`` order and checks that each
+    value has text.
+    """
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    id: int
+    description: dict[str, str | None]
+    events: PublishedEvents | None
+
+
 # generate_dsp joins the channel sentences with this spacing.
 _SENTENCE_JOINER = " \n "
 # 16 bytes of BLAKE2b tell a changed row from the checked one; the digest is no security check.
@@ -63,7 +90,7 @@ class RetrievalRow(NamedTuple):
     """The NOAA report of the event that followed the window; ``None`` for a window without one."""
 
     @classmethod
-    def parse(cls, published: object) -> "RetrievalRow":
+    def parse(cls, published: PublishedRetrievalRow) -> "RetrievalRow":
         """Check one published retrieval row.
 
         The row publishes its description under the window JSON's keys, but every value is text the authors
@@ -73,24 +100,22 @@ class RetrievalRow(NamedTuple):
         Returns:
             The row, with its prompt and channel sentences composed and its report read.
         """
-        published = as_object(published)
-        description = as_object(field(published, SourceField.DESCRIPTION))
+        description = published.description
         sentences = tuple(text_field(description, channel.value) for channel in Channel)
         prompt = (
             f"Weather time series location: {text_field(description, SourceField.LOCATION)} "
             f"Time range: {text_field(description, SourceField.DATE)} "
             f"The weather is {text_field(description, SourceField.LABELS)}. {_SENTENCE_JOINER.join(sentences)}"
         )
-        events = field(published, SourceField.EVENTS)
+        events = published.events
         report = None
         if events is not None:
-            events = as_object(events)
             report = Report(
-                event_id=exact_int(field(events, SourceField.EVENT_ID), SourceField.EVENT_ID),
-                event_type=EventLabel.parse(field(events, SourceField.EVENT_TYPE), SourceField.EVENT_TYPE),
-                narrative=text(field(events, SourceField.NARRATIVE), SourceField.NARRATIVE),
+                event_id=events.event_id,
+                event_type=EventLabel.parse(events.event_type, SourceField.EVENT_TYPE),
+                narrative=text(events.narrative, SourceField.NARRATIVE),
             )
-        return cls(exact_int(field(published, SourceField.ID), SourceField.ID), prompt, sentences, report)
+        return cls(published.id, prompt, sentences, report)
 
     @property
     def digest(self) -> bytes:
@@ -118,17 +143,15 @@ def _iter_rows(file: TraceFile) -> Iterator[RetrievalRow]:
         Each row, in file order.
 
     Raises:
-        TimeFValidationError: If a row is invalid, naming the file and the row's id.
-        TimeFFormatError: If the file cannot be read as parquet, or lacks a column the connector reads.
-    """
-    try:
-        for published in iter_parquet_rows(file.path, columns=_COLUMNS):
-            try:
-                yield RetrievalRow.parse(published)
-            except TimeFValidationError as exc:
-                raise TimeFValidationError(f"{file.path} (id {published.get(SourceField.ID)!r}): {exc}") from exc
-    except (OSError, pa.ArrowException) as exc:
-        raise TimeFFormatError(f"{file.path}: {exc}") from exc
+        TimeFValidationError: If a row's text or event type is invalid, naming the file and the row's id.
+        TimeNetConnectorError: If the file is not Parquet, lacks a column, or a row has another type.
+    """  # ruff: ignore[docstring-extraneous-exception] - the shared reader raises TimeNetConnectorError
+    reader = ParquetDataReader(file.path, PublishedRetrievalRow, selected_columns=_COLUMNS)
+    for published in reader.iter_rows():
+        try:
+            yield RetrievalRow.parse(published)
+        except TimeFValidationError as exc:
+            raise TimeFValidationError(f"{file.path} (id {published.id!r}): {exc}") from exc
 
 
 class CheckedRow(NamedTuple):
@@ -234,5 +257,5 @@ class RetrievalIndex:
     def _next_row(rows: Iterator[RetrievalRow], file: TraceFile) -> RetrievalRow | None:
         try:
             return next(rows, None)
-        except TimeFValidationError as exc:
+        except (TimeFValidationError, TimeNetConnectorError) as exc:
             raise TimeFFormatError(f"{file.path}: changed since it was checked: {exc}") from exc
