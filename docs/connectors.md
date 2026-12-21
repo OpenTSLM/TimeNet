@@ -324,11 +324,6 @@ def test_prompt_snapshots(check_prompt_snapshots):
     )
 ```
 
-A snapshot goes into `tests/prompt_snapshots/<renderer>/<task id>/`. `<renderer>` is the class name
-of the renderer in snake case without `PromptRenderer`, such as `verbose` or `exam` above. When a
-task has two entries with renderers of the same class, the later one gets the folder
-`<task id>_02`, then `_03` and so on, in the order of the list.
-
 ## Dependencies and credentials
 
 A connector declares the libraries its source needs in a `requirements.txt` beside its
