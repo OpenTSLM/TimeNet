@@ -32,6 +32,8 @@ The release defines no split. The paper that ships with it (Shoeb and Guttag, IC
 and tests one detector per patient, with one record left out at a time. A fixed split cannot
 express that. This dataset asks a different question: detect seizures in children the model has
 not seen. Each subject is in one split, and chb21 shares the split of chb01, the same child.
+chb24 is left out: the parent names no subject for it, and its child may be one of the other 22,
+so no split can hold it safely.
 
 The split was chosen by hand, and is fixed so that results stay comparable between runs. Ages and
 sexes come from `SUBJECT-INFO` of the release:

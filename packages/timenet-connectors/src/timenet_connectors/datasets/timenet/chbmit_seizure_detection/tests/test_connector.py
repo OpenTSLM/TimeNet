@@ -6,6 +6,7 @@ from pathlib import Path
 import edfio
 import numpy as np
 import pytest
+import wfdb
 
 from timenet.dataset import Record, TimeFDataset
 from timenet.engine import open_parents, store_dataset
@@ -30,60 +31,44 @@ from timenet_connectors.datasets.timenet.chbmit_seizure_detection.connector impo
 from timenet_connectors.datasets.timenet.chbmit_seizure_detection.windows import iter_windows
 
 
-# A synthetic release of two cases, written by these tests: chb21 (the subject of chb01, in train)
-# and chb03 (in validation). Every time and seizure is invented. chb21_02 starts 60 s after
-# chb21_01, so the parent places it at 60 s on the timeline of its case.
+# A synthetic release of three cases, written by these tests: chb21 (the subject of chb01, in
+# train), chb03 (in validation) and chb24 (no subject). Every time and seizure is invented.
+# chb21_02 starts 60 s after chb21_01, so the parent places it at 60 s on the timeline of its case.
 _RATE_HZ = 256
 _FILE_SECONDS = 40
 _LABELS = ("FP1-F7", "T8-P8")
 
-_SUMMARY_HEAD = """Data Sampling Rate: 256 Hz
-*************************
-
-Channels in EDF Files:
-**********************
-Channel 1: FP1-F7
-Channel 2: T8-P8
-"""
-
-_SUMMARIES = {
-    "chb21": _SUMMARY_HEAD
-    + """
-File Name: chb21_01.edf
-File Start Time: 10:00:00
-File End Time: 10:00:40
-Number of Seizures in File: 2
-Seizure 1 Start Time: 16 seconds
-Seizure 1 End Time: 19 seconds
-Seizure 2 Start Time: 36 seconds
-Seizure 2 End Time: 38 seconds
-
-File Name: chb21_02.edf
-File Start Time: 10:01:00
-File End Time: 10:01:40
-Number of Seizures in File: 0
-""",
-    "chb03": _SUMMARY_HEAD
-    + """
-File Name: chb03_01.edf
-File Start Time: 10:00:00
-File End Time: 10:00:40
-Number of Seizures in File: 0
-""",
-}
+# The seizures of each file that has any, in seconds from the file start.
+_SEIZURES_S = {"chb21_01.edf": ((16, 19), (36, 38))}
 
 # The files of each case, with the clock that each header states.
 _FILE_STARTS = {
     "chb21": (("chb21_01.edf", time(10, 0, 0)), ("chb21_02.edf", time(10, 1, 0))),
     "chb03": (("chb03_01.edf", time(10, 0, 0)),),
+    "chb24": (("chb24_01.edf", time(10, 0, 0)),),
 }
+
+
+def _write_seizures(edf_path: Path, seizures_s: tuple[tuple[int, int], ...]) -> None:
+    # wfdb refuses a record name with a dot, so it writes "<name>.seizures", which then gets its release name.
+    written_path = edf_path.with_suffix(".seizures")
+    samples = [second * _RATE_HZ for seizure in seizures_s for second in seizure]
+    wfdb.write_annotations(
+        written_path,
+        wfdb.Annotation(
+            record_name=edf_path.stem,
+            extension="seizures",
+            sample=np.array(samples),
+            symbol=["[", "]"] * len(seizures_s),
+            fs=_RATE_HZ,
+        ),
+    )
+    written_path.replace(edf_path.with_name(f"{edf_path.name}.seizures"))
 
 
 def _write_case(root: Path, case_id: str) -> ChbMitCase:
     case_dir = root / case_id
     case_dir.mkdir()
-    summary_path = case_dir / f"{case_id}-summary.txt"
-    summary_path.write_text(_SUMMARIES[case_id], encoding="utf-8")
     rng = np.random.default_rng(0)
     edf_paths = []
     for file_name, start_time in _FILE_STARTS[case_id]:
@@ -102,7 +87,23 @@ def _write_case(root: Path, case_id: str) -> ChbMitCase:
         edf.startdate = date(1990, 1, 1)
         edf.write(case_dir / file_name)
         edf_paths.append(case_dir / file_name)
-    return ChbMitCase(case_id=case_id, summary_path=summary_path, edf_paths=tuple(edf_paths))
+        if file_name in _SEIZURES_S:
+            _write_seizures(case_dir / file_name, _SEIZURES_S[file_name])
+    return ChbMitCase(case_id=case_id, edf_paths=tuple(edf_paths))
+
+
+def _convert_parent(root: Path, case_ids: tuple[str, ...]) -> TimeFDataset:
+    cases = tuple(_write_case(root, case_id) for case_id in case_ids)
+    subject_info_path = root / "SUBJECT-INFO"
+    # SUBJECT-INFO has no row for chb24, as in the release.
+    subject_info_path.write_text("Case\tGender\tAge (years)\n\nchb03\tF\t14\nchb21\tF\t13\n", encoding="utf-8")
+    records_path = root / "RECORDS"
+    records_path.write_text(
+        "".join(f"{case.case_id}/{path.name}\n" for case in cases for path in case.edf_paths), encoding="utf-8"
+    )
+    return ChbMitConnector().convert(
+        ChbMitSource(cases=cases, subject_info_path=subject_info_path, records_path=records_path)
+    )
 
 
 @contextmanager
@@ -122,9 +123,7 @@ def registry_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(scope="module")
 def child_dataset(tmp_path_factory: pytest.TempPathFactory, registry_root: Path) -> Generator[TimeFDataset]:
     """The child of the synthetic release, composed once for the tests that only read it."""
-    release_root = tmp_path_factory.mktemp("release")
-    cases = tuple(_write_case(release_root, case_id) for case_id in ("chb21", "chb03"))
-    parent = ChbMitConnector().convert(ChbMitSource(cases=cases))
+    parent = _convert_parent(tmp_path_factory.mktemp("release"), ("chb21", "chb03", "chb24"))
     with _composed(parent, registry_root) as child:
         yield child
 
@@ -135,6 +134,10 @@ def _record(dataset: TimeFDataset, file_name: str) -> Record:
 
 def _tasks_of(dataset: TimeFDataset, record: Record, task_type: type) -> list:
     return [task for task in dataset.iter_tasks() if isinstance(task, task_type) and task.inputs[0] is record]
+
+
+def test_a_parent_record_that_names_no_subject_is_left_out(child_dataset):
+    assert {record.metadata["case_id"] for record in child_dataset.records} == {"chb21", "chb03"}
 
 
 def test_the_tasks_of_each_record_take_the_split_of_its_subject(child_dataset):
@@ -191,8 +194,7 @@ def test_the_prompt_of_a_window_task_does_not_give_its_seizure_overlap_away(chil
 
 
 def test_a_parent_seizure_that_does_not_start_on_a_whole_second_is_refused(tmp_path):
-    case = _write_case(tmp_path, "chb03")
-    parent = ChbMitConnector().convert(ChbMitSource(cases=(case,)))
+    parent = _convert_parent(tmp_path, ("chb03",))
     (record,) = parent.records
     # Half a second of seizure. Without the check, its window would be "seizure" with an overlap of 0 s.
     record.annotate(Annotation("seizure", span=TimeInterval.micros(16_500_000, 17 * US_PER_S)))
@@ -204,8 +206,9 @@ def test_a_parent_seizure_that_does_not_start_on_a_whole_second_is_refused(tmp_p
 
 
 def test_every_case_of_the_parent_belongs_to_a_subject_with_a_split():
-    subjects = {ChbMitCase(case_id=case_id, summary_path=Path(), edf_paths=()).subject_id for case_id in CASES}
-    assert subjects == set(SUBJECT_SPLITS)
+    subjects = {ChbMitCase(case_id=case_id, edf_paths=()).subject_id for case_id in CASES}
+    # chb24 names no subject, and is left out.
+    assert subjects == {*SUBJECT_SPLITS, None}
 
 
 def test_a_window_that_ends_with_its_recording_is_kept():

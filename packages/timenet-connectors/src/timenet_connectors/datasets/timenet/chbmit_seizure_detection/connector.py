@@ -64,10 +64,15 @@ class ChbMitSeizureDetectionConnector(BaseConnector[None]):
 
     # ruff: ignore[unused-method-argument] (the parent holds every input; nothing is downloaded)
     def compose(self, source: None, context: BuildContext) -> TimeFDataset:
-        """Import every record of the parent and stream the tasks of each, with its split."""
+        """Import every record of the parent that names its subject, and stream the tasks of each, with its split."""
         parent = context.parents[ParentAlias("chbmit")]
         dataset = TimeFDataset(metadata=self.metadata())
-        parent_ids = [record.id for record in parent.iter_records(with_annotations=False)]
+        # The parent names no subject for chb24, so no split can hold it safely.
+        parent_ids = [
+            record.id
+            for record in parent.iter_records()
+            if any(annotation.key == "subject_ids" for annotation in record.annotations)
+        ]
         imported = dataset.import_from(parent, records=parent_ids)
         recordings = [_read_recording(imported.records[parent_id]) for parent_id in parent_ids]
         dataset.set_task_stream(
