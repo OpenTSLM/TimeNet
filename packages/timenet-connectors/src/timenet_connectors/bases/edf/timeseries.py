@@ -67,7 +67,8 @@ def build_channels(file: reader.EdfFile, channels: Sequence[EdfChannel], *, offs
             it shares with other files.
 
     Returns:
-        One time series for each channel, in the order of ``channels``.
+        One time series for each channel, in the order of ``channels``. The metadata of each holds
+        its header label (``edf_label``) and position (``edf_signal_index``).
 
     Raises:
         TimeFValidationError: If the header holds another label at the position of a channel, or
@@ -94,6 +95,8 @@ def build_channels(file: reader.EdfFile, channels: Sequence[EdfChannel], *, offs
                 ),
                 loader=reader.build_signal_loader(file, index),
                 n_values=header.num_records * samples_per_record,
+                # TimeF stores signals by name, so keep where each came from in the header.
+                metadata={"edf_label": channel.label, "edf_signal_index": index},
             )
         )
     return tuple(series)
