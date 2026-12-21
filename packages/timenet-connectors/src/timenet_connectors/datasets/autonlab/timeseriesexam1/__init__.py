@@ -5,5 +5,7 @@ from timenet_connectors.datasets.autonlab.timeseriesexam1.connector import (
     TimeSeriesExam1Connector as TimeSeriesExam1Connector,
 )
 from timenet_connectors.datasets.autonlab.timeseriesexam1.prompt_renderer import (
+    ExamplePlacement as ExamplePlacement,
+    TimeSeriesExamPlacementRenderer as TimeSeriesExamPlacementRenderer,
     TimeSeriesExamPromptRenderer as TimeSeriesExamPromptRenderer,
 )
