@@ -299,7 +299,7 @@ def test_build_signal_loader_logs_bytes_after_the_last_record_only_when_the_file
 _ANY_SPEC = TimeSeriesSpec(spec_type="eeg", name="Any", unit_value=ureg.microvolt)
 
 
-def test_build_channels_preserves_requested_order_and_header_sample_rates(tmp_path):
+def test_build_channels_builds_each_channel_from_its_header_position_in_the_requested_order(tmp_path):
     file = reader.open_edf(_write_psg(tmp_path))
     channels = [
         timeseries.EdfChannel(index=1, label="Resp oro-nasal", signal_name="resp", spec=_ANY_SPEC),
@@ -312,6 +312,11 @@ def test_build_channels_preserves_requested_order_and_header_sample_rates(tmp_pa
         RegularAxis.from_rate_hz(_FAST_RATE),
     ]
     assert [signal.n_values for signal in signals] == [_SLOW_RATE * _NUM_RECORDS, _FAST_RATE * _NUM_RECORDS]
+    np.testing.assert_allclose(signals[0].to_numpy(), reader.read_signal(file, 1))
+    assert [dict(signal.metadata) for signal in signals] == [
+        {"edf_label": "Resp oro-nasal", "edf_signal_index": 1},
+        {"edf_label": "EEG Fpz-Cz", "edf_signal_index": 0},
+    ]
 
 
 @pytest.mark.parametrize(

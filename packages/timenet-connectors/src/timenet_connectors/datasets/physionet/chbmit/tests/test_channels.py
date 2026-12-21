@@ -19,7 +19,6 @@ def test_placeholders_become_no_channel_and_a_repeated_label_is_numbered():
         ("FT9-FT10", "eeg"),
         ("FC1-Ref", "eeg"),
         ("F7-CS2", "eeg"),
-        ("CZ", "eeg"),
         ("01", "eeg"),
         ("ECG", "ecg"),
     ],

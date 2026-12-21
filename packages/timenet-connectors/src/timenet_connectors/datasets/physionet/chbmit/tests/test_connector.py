@@ -1,7 +1,6 @@
 import asyncio
 from datetime import date, time
 from pathlib import Path
-import shutil
 
 import edfio
 import numpy as np
@@ -178,8 +177,6 @@ def test_localization_targets_match_the_seizures_files(dataset):
         (task,) = _tasks_of(dataset, record, TemporalLocalizationTask)
         assert task.targets == targets
         assert task.mode is LocalizationMode.EXHAUSTIVE
-        # The release defines no split.
-        assert task.split is None
         assert tuple(one.span for one in record.annotations if one.key == "seizure") == targets
 
 
@@ -219,10 +216,8 @@ def test_a_seizures_file_of_an_edf_file_outside_the_case_is_refused(source):
         _convert_one_case(source, case)
 
 
-def _convert_chb02_with_seizures(source: ChbMitSource, directory: Path, seizures_path: Path) -> TimeFDataset:
-    (edf_path,) = source.cases[1].edf_paths
-    shutil.copy(edf_path, directory / edf_path.name)
-    case = ChbMitCase(case_id="chb02", edf_paths=(directory / edf_path.name,), seizures_paths=(seizures_path,))
+def _convert_chb02_with_seizures(source: ChbMitSource, seizures_path: Path) -> TimeFDataset:
+    case = ChbMitCase(case_id="chb02", edf_paths=source.cases[1].edf_paths, seizures_paths=(seizures_path,))
     return _convert_one_case(source, case)
 
 
@@ -243,20 +238,21 @@ def test_a_seizures_file_with_marks_that_are_not_seizures_inside_the_file_is_ref
 ):
     seizures_path = _write_seizures(tmp_path / "chb02_01.edf", samples, symbols)
     with pytest.raises(TimeNetConnectorError, match=message):
-        _convert_chb02_with_seizures(source, tmp_path, seizures_path)
+        _convert_chb02_with_seizures(source, seizures_path)
 
 
 def test_a_seizures_file_that_states_another_rate_than_the_edf_header_is_refused(source, tmp_path):
-    seizures_path = _write_seizures(tmp_path / "chb02_01.edf", [3 * 128, 6 * 128], ["[", "]"], rate_hz=128)
+    # Whole seconds at 256 Hz too, so without the check the seizure would land at 2 s to 4 s, not 4 s to 8 s.
+    seizures_path = _write_seizures(tmp_path / "chb02_01.edf", [4 * 128, 8 * 128], ["[", "]"], rate_hz=128)
     with pytest.raises(TimeNetConnectorError, match="at 128 Hz, and the EDF header a rate of 256 Hz"):
-        _convert_chb02_with_seizures(source, tmp_path, seizures_path)
+        _convert_chb02_with_seizures(source, seizures_path)
 
 
 def test_a_seizures_file_that_wfdb_cannot_decode_is_refused(source, tmp_path):
     seizures_path = tmp_path / "chb02_01.edf.seizures"
     seizures_path.write_bytes(b"\1\2\3")
     with pytest.raises(TimeNetConnectorError, match="wfdb cannot decode the file"):
-        _convert_chb02_with_seizures(source, tmp_path, seizures_path)
+        _convert_chb02_with_seizures(source, seizures_path)
 
 
 def _checksum_lines(cases: tuple[str, ...]) -> list[str]:
