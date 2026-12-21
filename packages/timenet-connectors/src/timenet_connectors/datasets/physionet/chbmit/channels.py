@@ -51,7 +51,8 @@ _ELECTRODES = frozenset(
     }
 )  # fmt: skip
 
-# An EEG label is an electrode, alone or against a second electrode or a named reference.
+# An EEG label is an electrode, alone or against a second electrode or a named reference:
+# FP1-F7, F7-CS2, FC1-Ref, CZ, or 01 (chb12's O1).
 _EEG_LABEL = re.compile(r"(?P<first>[A-Z0-9]+)(?:-(?P<second>[A-Z0-9]+|Ref))?")
 _REFERENCES = frozenset({"Ref", "CS2"})
 
