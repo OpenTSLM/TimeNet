@@ -300,6 +300,19 @@ After a change to a renderer, run the test with `--update-prompt-snapshots`. It 
 again from the fixture, without a build, and removes the snapshots of tasks that are no longer
 listed.
 
+Every connector gets the snapshots of the verbose renderer, because it writes everything a task
+holds. A connector that ships its own renderer can snapshot that renderer too. Pass it in
+`renderers`, by the name of its snapshot folder. Its snapshots go into
+`tests/prompt_snapshots/<name>/`, next to the verbose ones:
+
+```python
+def test_prompt_snapshots(check_prompt_snapshots):
+    check_prompt_snapshots(
+        {12: "Representative task for classification of a short window."},
+        renderers={"exam": ExamPromptRenderer(signal_renderer=BasicPromptRenderer())},
+    )
+```
+
 ## Dependencies and credentials
 
 A connector declares the libraries its source needs in a `requirements.txt` beside its

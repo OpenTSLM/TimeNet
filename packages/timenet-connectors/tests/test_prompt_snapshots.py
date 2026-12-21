@@ -4,6 +4,7 @@ import shutil
 import pytest
 
 from timenet.errors import TimeFValidationError
+from timenet.prompts import BasicPromptRenderer
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet.testing import SNAPSHOT_RENDERERS, make_dataset
@@ -173,6 +174,42 @@ def test_the_listed_tasks_need_a_description(tmp_path: Path, descriptions: dict[
     with pytest.raises(TimeFValidationError, match=message):
         assert_connector_prompt_snapshots(
             _hello_world_connector(tmp_path), descriptions, update=False, refresh_from=None
+        )
+
+
+def test_extra_renderers_get_snapshot_folders_next_to_the_built_in_ones(tmp_path: Path):
+    directory = _hello_world_connector(tmp_path)
+    renderers = {"basic": BasicPromptRenderer()}
+    assert_connector_prompt_snapshots(
+        directory, _described([1]), update=False, refresh_from=_registry_with_a_build(tmp_path), renderers=renderers
+    )
+
+    snapshot_dir = directory / "tests" / "prompt_snapshots"
+    assert sorted(path.relative_to(snapshot_dir).as_posix() for path in snapshot_dir.glob("*/*")) == sorted(
+        [*(f"{renderer_name}/1" for renderer_name in SNAPSHOT_RENDERERS), "basic/1"]
+    )
+    assert "`BasicPromptRenderer(" in (snapshot_dir / "basic" / "1" / "prompt.md").read_text()
+    assert_connector_prompt_snapshots(directory, _described([1]), update=False, refresh_from=None, renderers=renderers)
+    with pytest.raises(AssertionError, match="'basic/1'"):
+        _check(directory, [1])
+
+
+@pytest.mark.parametrize(
+    ("name", "message"),
+    [
+        pytest.param(_RENDERER_NAME, "built-in", id="built-in-name"),
+        pytest.param("basic/short", "folder name", id="path"),
+        pytest.param("..", "folder name", id="parent-folder"),
+    ],
+)
+def test_an_extra_renderer_needs_a_folder_name_of_its_own(tmp_path: Path, name: str, message: str):
+    with pytest.raises(TimeFValidationError, match=message):
+        assert_connector_prompt_snapshots(
+            _hello_world_connector(tmp_path),
+            _described([1]),
+            update=False,
+            refresh_from=None,
+            renderers={name: BasicPromptRenderer()},
         )
 
 

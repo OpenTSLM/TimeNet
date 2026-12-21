@@ -9,6 +9,7 @@ from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+import re
 import shutil
 import tempfile
 
@@ -41,16 +42,24 @@ FIXTURE_MISSING_VALUES = MissingValues(
     reason=MissingReason.REDACTED, description="Removed from the prompt fixture, because no listed task references it."
 )
 """The reason given for fixture values removed outside task scopes."""
+_RENDERER_FOLDER_NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+"""What the name of an extra renderer must match: one folder below ``tests/prompt_snapshots/``, such as ``exam``."""
 
 
 def assert_connector_prompt_snapshots(
-    connector_dir: Path, descriptions: Mapping[int, str], *, update: bool, refresh_from: Path | None
+    connector_dir: Path,
+    descriptions: Mapping[int, str],
+    *,
+    update: bool,
+    refresh_from: Path | None,
+    renderers: Mapping[str, PromptRenderer] | None = None,
 ) -> None:
     """Check the prompt fixture and the prompt snapshots of a connector, or write them again.
 
     The fixture must have its own ID, come from the card's release and hold exactly the listed tasks. Each listed
     task has a snapshot per snapshot renderer in ``tests/prompt_snapshots/<renderer>/<task id>/``, and no other
-    snapshot folder may be there. The check makes every comparison before it fails, so the message names each
+    snapshot folder may be there. The snapshot renderers are those of :data:`~timenet.testing.SNAPSHOT_RENDERERS`,
+    then the extra ``renderers``. The check makes every comparison before it fails, so the message names each
     difference.
 
     Args:
@@ -62,15 +71,17 @@ def assert_connector_prompt_snapshots(
         refresh_from: A local registry with a build of the card's release, to freeze the listed tasks from into
             a new fixture and to render the snapshots from it, as ``--refresh-prompt-fixture`` asks. ``None``
             uses the committed fixture.
+        renderers: Extra renderers, such as one that the connector ships, by the name of their snapshot folder.
 
     Raises:
-        TimeFValidationError: If ``descriptions`` is empty or holds a blank description, if ``refresh_from``
+        TimeFValidationError: If ``descriptions`` is empty or holds a blank description, if an extra renderer's
+            name is not a folder name or is the name of a built-in snapshot renderer, if ``refresh_from``
             holds no build of the card's release, or if the fixture does not match the card and the listed
             tasks. The message names the flag that refreshes the fixture.
         AssertionError: If a snapshot differs from the rendered task, or a folder holds the snapshot of a task
             or renderer that is not listed.
     """  # ruff: ignore[docstring-extraneous-exception] - TimeFValidationError is raised by the helpers
-    snapshots = _ConnectorSnapshots(connector_dir, descriptions)
+    snapshots = _ConnectorSnapshots(connector_dir, descriptions, dict(renderers or {}))
     if refresh_from is not None:
         _refresh_prompt_fixture(snapshots, _release_dir_in(refresh_from, snapshots))
         return
@@ -89,13 +100,16 @@ class _ConnectorSnapshots:
     """The prompt snapshots of one connector folder: its card, the listed tasks, the fixture and the snapshots.
 
     Raises:
-        TimeFValidationError: If ``descriptions`` is empty or holds a blank description.
+        TimeFValidationError: If ``descriptions`` is empty or holds a blank description, or if an extra renderer's
+            name is not a folder name or is the name of a built-in snapshot renderer.
     """
 
     connector_dir: Path
     """The connector folder, which holds ``dataset.yaml`` and ``tests/``."""
     descriptions: Mapping[int, str]
     """What each listed task shows, by the task's ID in the connector's release."""
+    extra_renderers: Mapping[str, PromptRenderer]
+    """The renderers that the connector adds to :data:`~timenet.testing.SNAPSHOT_RENDERERS`, by folder name."""
 
     def __post_init__(self) -> None:
         if not self.descriptions:
@@ -103,6 +117,22 @@ class _ConnectorSnapshots:
         blank = [task_id for task_id, text in self.descriptions.items() if not text.strip()]
         if blank:
             raise TimeFValidationError(f"the prompt snapshot tasks {blank} of {self.connector_dir} need a description")
+        for name in self.extra_renderers:
+            if name in SNAPSHOT_RENDERERS:
+                raise TimeFValidationError(
+                    f"the extra prompt snapshot renderer {name!r} of {self.connector_dir} has the name of a built-in "
+                    "snapshot renderer; give it another name"
+                )
+            if not _RENDERER_FOLDER_NAME_PATTERN.fullmatch(name):
+                raise TimeFValidationError(
+                    f"the extra prompt snapshot renderer {name!r} of {self.connector_dir} needs a folder name of "
+                    "letters, digits, '.', '_' and '-' that starts with a letter or a digit"
+                )
+
+    @property
+    def renderers(self) -> Mapping[str, PromptRenderer]:
+        """Every snapshot renderer by folder name: the built-in ones, then the extra ones."""
+        return {**SNAPSHOT_RENDERERS, **self.extra_renderers}
 
     @property
     def tests_dir(self) -> Path:
@@ -162,7 +192,7 @@ def _snapshot_tasks(snapshots: _ConnectorSnapshots, release_dir: Path) -> Iterat
     release = snapshots.release
     with TimeFReader(open_local_version(release_dir)) as reader:
         tasks = reader.get_many(Task, snapshots.task_ids, parent=release, load=LoadPlan.ALL_EAGER)
-        for renderer_name, renderer in SNAPSHOT_RENDERERS.items():
+        for renderer_name, renderer in snapshots.renderers.items():
             for (task_id, description), task in zip(snapshots.descriptions.items(), tasks, strict=True):
                 yield _SnapshotTask(
                     f"{renderer_name}/{task_id}", task, renderer, f"Task {task_id}", str(release), description

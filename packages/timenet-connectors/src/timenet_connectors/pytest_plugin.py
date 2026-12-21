@@ -5,12 +5,14 @@ It adds the flag ``--refresh-prompt-fixture`` and the fixture ``check_prompt_sna
 entry point of ``timenet-connectors``, so a connector package outside the TimeNet repository gets it too.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Protocol
 
 import pytest
 
 from timenet.client import default_local_registry
+from timenet.prompts import PromptRenderer
 from timenet_connectors.prompt_snapshots import REFRESH_FLAG, assert_connector_prompt_snapshots
 
 
@@ -18,6 +20,20 @@ pytest_plugins = ["timenet.testing.pytest_plugin"]
 
 _PROMPT_FIXTURE_REGISTRY = pytest.StashKey[Path | None]()
 """The local registry to refresh the prompt fixtures from, or ``None`` without ``--refresh-prompt-fixture``."""
+
+
+class PromptSnapshotCheck(Protocol):
+    """The function that the ``check_prompt_snapshots`` fixture gives a test."""
+
+    def __call__(
+        self, descriptions: Mapping[int, str], *, renderers: Mapping[str, PromptRenderer] | None = None
+    ) -> None:
+        """Check the prompt fixture and the prompt snapshots of the listed tasks.
+
+        Args:
+            descriptions: What each listed task shows, by the task's ID in the connector's release.
+            renderers: Extra renderers, such as one that the connector ships, by the name of their snapshot folder.
+        """
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -37,23 +53,21 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 @pytest.fixture
-def check_prompt_snapshots(
-    request: pytest.FixtureRequest, update_prompt_snapshots: bool
-) -> Callable[[Mapping[int, str]], None]:
+def check_prompt_snapshots(request: pytest.FixtureRequest, update_prompt_snapshots: bool) -> PromptSnapshotCheck:
     """Give a test a function that checks the prompt fixture and the prompt snapshots of the listed tasks.
 
     Returns:
-        A function of the description of each listed task, by the task's ID in the connector's release. It
-        checks the connector whose ``tests/`` folder holds the test file, as
+        A function of the description of each listed task, by the task's ID in the connector's release, and of
+        optional extra renderers. It checks the connector whose ``tests/`` folder holds the test file, as
         :func:`~timenet_connectors.prompt_snapshots.assert_connector_prompt_snapshots` does, with the flags of
         the run.
     """
     connector_dir = request.path.parent.parent
     registry = request.config.stash[_PROMPT_FIXTURE_REGISTRY]
 
-    def check(descriptions: Mapping[int, str]) -> None:
+    def check(descriptions: Mapping[int, str], *, renderers: Mapping[str, PromptRenderer] | None = None) -> None:
         assert_connector_prompt_snapshots(
-            connector_dir, descriptions, update=update_prompt_snapshots, refresh_from=registry
+            connector_dir, descriptions, update=update_prompt_snapshots, refresh_from=registry, renderers=renderers
         )
 
     return check
