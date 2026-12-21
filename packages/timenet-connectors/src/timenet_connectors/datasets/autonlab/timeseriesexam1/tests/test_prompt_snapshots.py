@@ -1,6 +1,13 @@
 """Check the prompt fixture and the prompt snapshots of TimeSeriesExam. See "Prompt snapshots" in docs/connectors.md."""
 
-from timenet.prompts import BasicPromptRenderer
+from timenet.prompts import (
+    BasicPromptRenderer,
+    OptionBullet,
+    OptionMarker,
+    OptionReplyFormat,
+    OptionSettings,
+    VerbosePromptRenderer,
+)
 from timenet_connectors.datasets.autonlab.timeseriesexam1 import TimeSeriesExamPromptRenderer
 from timenet_connectors.prompt_snapshots import PromptSnapshot
 
@@ -33,7 +40,17 @@ def test_prompt_snapshots(check_prompt_snapshots):
             ),
             PromptSnapshot(
                 task=1,
-                description="Similarity analysis: a yes-or-no question that compares two series.",
+                description=(
+                    "Similarity analysis: a yes-or-no question that compares two series. The options have letters "
+                    "and the reply gives only the letter, because both options are long."
+                ),
+                renderer=VerbosePromptRenderer(
+                    options=OptionSettings(
+                        bullet=OptionBullet.NONE,
+                        marker=OptionMarker.UPPER_LETTERS,
+                        reply_format=OptionReplyFormat.MARKER,
+                    )
+                ),
             ),
             PromptSnapshot(
                 task=1,
