@@ -6,24 +6,18 @@ import shutil
 import edfio
 import numpy as np
 import pytest
+import wfdb
 
 from timenet.dataset import Record, TimeFDataset
+from timenet.errors import TimeNetConnectorError
 from timenet.types import LocalizationMode, TemporalLocalizationTask, TimeInterval, read_value
 from timenet_connectors.datasets.physionet.chbmit import connector as connector_module
-from timenet_connectors.datasets.physionet.chbmit.connector import (
-    SHA256SUMS_SHA256,
-    SHA256SUMS_URL,
-    ChbMitCase,
-    ChbMitConnector,
-    ChbMitSource,
-)
+from timenet_connectors.datasets.physionet.chbmit.connector import ChbMitCase, ChbMitConnector, ChbMitSource
 
 
-# A synthetic release of two cases. These tests write it, and it holds no byte of the real
-# release. The two summaries in fixtures/ have the shape of the real ones; every time and seizure
-# in them is invented. The cases are named chb01 and chb21 because the connector maps chb21 to the
-# subject of chb01, and that mapping is under test.
-_FIXTURES = Path(__file__).parent / "fixtures"
+# A synthetic release of three cases. These tests write it, and it holds no byte of the real
+# release. Every time and seizure in it is invented. The connector maps chb21 to the subject of
+# chb01, and chb02 to its own, and that mapping is under test.
 _RATE_HZ = 256
 _FILE_SECONDS = 11
 
@@ -34,10 +28,28 @@ _CHB01_LABELS = ("FP1-F7", "-", "T8-P8", "FZ-CZ", "T8-P8")
 _FILES = (
     ("chb01", "chb01_01.edf", _CHB01_LABELS, date(1990, 1, 1), time(23, 59, 50)),
     ("chb01", "chb01_02.edf", _CHB01_LABELS, date(1990, 1, 2), time(0, 0, 4)),
+    ("chb02", "chb02_01.edf", ("FP1-F7",), date(1992, 3, 1), time(8, 0, 0)),
     # Name order can differ from time order, as with chb03_24 and chb03_25 in the release.
     ("chb21", "chb21_01.edf", ("FP1-F7", "T8-P8", "T8-P8"), date(1991, 7, 1), time(12, 0, 0)),
     ("chb21", "chb21_02.edf", ("FP1-F7", ".", "T8-P8", "ECG"), date(1991, 7, 1), time(10, 0, 0)),
 )
+
+
+# The seizures of each file that has any, in seconds from the file start. The other files have no
+# .seizures file, as in the release.
+_SEIZURES_S = {"chb01_02.edf": ((3, 6),), "chb21_02.edf": ((2, 4), (8, 10))}
+
+
+def _write_seizures(edf_path: Path, samples: list[int], symbols: list[str], rate_hz: int = _RATE_HZ) -> Path:
+    # wfdb refuses a record name with a dot, so it writes "<name>.seizures", which then gets its release name.
+    written_path = edf_path.with_suffix(".seizures")
+    wfdb.write_annotations(
+        written_path,
+        wfdb.Annotation(
+            record_name=edf_path.stem, extension="seizures", sample=np.array(samples), symbol=symbols, fs=rate_hz
+        ),
+    )
+    return written_path.replace(edf_path.with_name(f"{edf_path.name}.seizures"))
 
 
 def _write_edf(path: Path, labels: tuple[str, ...], start_date: date, start_time: time) -> None:
@@ -64,18 +76,28 @@ def _write_edf(path: Path, labels: tuple[str, ...], start_date: date, start_time
 def source(tmp_path_factory) -> ChbMitSource:
     root = tmp_path_factory.mktemp("chbmit_release")
     cases = []
-    for case_id in ("chb01", "chb21"):
+    for case_id in ("chb01", "chb02", "chb21"):
         case_dir = root / case_id
         case_dir.mkdir()
-        summary_path = case_dir / f"{case_id}-summary.txt"
-        shutil.copy(_FIXTURES / summary_path.name, summary_path)
         edf_paths = []
+        seizures_paths = []
         for file_case, name, labels, start_date, start_time in _FILES:
             if file_case == case_id:
                 _write_edf(case_dir / name, labels, start_date, start_time)
                 edf_paths.append(case_dir / name)
-        cases.append(ChbMitCase(case_id=case_id, summary_path=summary_path, edf_paths=tuple(edf_paths)))
-    return ChbMitSource(cases=tuple(cases))
+                if name in _SEIZURES_S:
+                    samples = [second * _RATE_HZ for seizure in _SEIZURES_S[name] for second in seizure]
+                    symbols = ["[", "]"] * len(_SEIZURES_S[name])
+                    seizures_paths.append(_write_seizures(case_dir / name, samples, symbols))
+        cases.append(ChbMitCase(case_id=case_id, edf_paths=tuple(edf_paths), seizures_paths=tuple(seizures_paths)))
+    subject_info_path = root / "SUBJECT-INFO"
+    # The shape of the real file: tabs, a blank line after the header, and a space before one digit.
+    subject_info_path.write_text(
+        "Case\tGender\tAge (years)\n\nchb01\tF\t 9.5\nchb02\tM\t7\nchb21\tF\t11\n", encoding="utf-8"
+    )
+    records_path = root / "RECORDS"
+    records_path.write_text("".join(f"{case_id}/{name}\n" for case_id, name, *_ in _FILES), encoding="utf-8")
+    return ChbMitSource(cases=tuple(cases), subject_info_path=subject_info_path, records_path=records_path)
 
 
 @pytest.fixture(scope="module")
@@ -107,11 +129,16 @@ def test_a_repeated_label_keeps_the_samples_of_its_own_header_position(dataset, 
     by_name = {signal.name: signal.to_numpy() for signal in record.signals}
     np.testing.assert_allclose(by_name["T8-P8"], header_signals[2].data, atol=1e-3)
     np.testing.assert_allclose(by_name["T8-P8 (2)"], header_signals[4].data, atol=1e-3)
+    assert {signal.name: dict(signal.metadata) for signal in record.signals}["T8-P8 (2)"] == {
+        "edf_label": "T8-P8",
+        "edf_signal_index": 4,
+    }
 
 
-def test_chb21_and_chb01_name_the_same_subject(dataset):
+def test_chb21_names_the_subject_of_chb01_and_every_other_case_its_own(dataset):
+    subject_of_case = {"chb01": ["chb01"], "chb02": ["chb02"], "chb21": ["chb01"]}
     for record in dataset.records:
-        assert _annotation_value(record, "subject_ids") == ["chb01"]
+        assert _annotation_value(record, "subject_ids") == subject_of_case[record.metadata["case_id"]]
 
 
 def test_the_files_of_a_case_share_one_origin_at_the_start_of_its_earliest_file(dataset):
@@ -133,7 +160,7 @@ def test_the_files_of_a_case_share_one_origin_at_the_start_of_its_earliest_file(
     assert _annotation_value(_record(dataset, "chb01_02.edf"), "recording_start_local") == "1990-01-02T00:00:04"
 
 
-def test_localization_targets_match_the_summary(dataset):
+def test_localization_targets_match_the_seizures_files(dataset):
     expected = {
         "chb01_01.edf": (),
         # chb01_02 starts 14 s after chb01_01.
@@ -151,8 +178,81 @@ def test_localization_targets_match_the_summary(dataset):
         assert tuple(one.span for one in record.annotations if one.key == "seizure") == targets
 
 
+def test_each_record_states_the_sex_and_age_of_the_child_of_its_case(dataset):
+    # chb21 is chb01 at another age, so the age comes from the case, not from the subject.
+    for file_name, sex, age in (
+        ("chb01_02.edf", "female", 9.5),
+        ("chb02_01.edf", "male", 7.0),
+        ("chb21_01.edf", "female", 11.0),
+    ):
+        record = _record(dataset, file_name)
+        assert _annotation_value(record, "sex") == sex
+        assert _annotation_value(record, "age") == age
+
+
+def _convert_one_case(source: ChbMitSource, case: ChbMitCase) -> TimeFDataset:
+    return ChbMitConnector().convert(
+        ChbMitSource(cases=(case,), subject_info_path=source.subject_info_path, records_path=source.records_path)
+    )
+
+
+def test_a_case_that_misses_a_file_of_records_is_refused(source):
+    # Without its first file, chb01 would start at chb01_02 and place it at 0 s.
+    chb01 = source.cases[0]
+    partial = ChbMitCase(case_id="chb01", edf_paths=chb01.edf_paths[1:], seizures_paths=chb01.seizures_paths)
+    with pytest.raises(TimeNetConnectorError, match=r"RECORDS lists \['chb01_01\.edf', 'chb01_02\.edf'\]"):
+        _convert_one_case(source, partial)
+
+
+def test_a_seizures_file_of_an_edf_file_outside_the_case_is_refused(source):
+    chb01, chb02, _ = source.cases
+    case = ChbMitCase(case_id="chb02", edf_paths=chb02.edf_paths, seizures_paths=chb01.seizures_paths)
+    with pytest.raises(TimeNetConnectorError, match=r"chb01_02\.edf\.seizures: is not the one \.seizures file"):
+        _convert_one_case(source, case)
+
+
+def _convert_chb02_with_seizures(source: ChbMitSource, directory: Path, seizures_path: Path) -> TimeFDataset:
+    (edf_path,) = source.cases[1].edf_paths
+    shutil.copy(edf_path, directory / edf_path.name)
+    case = ChbMitCase(case_id="chb02", edf_paths=(directory / edf_path.name,), seizures_paths=(seizures_path,))
+    return _convert_one_case(source, case)
+
+
+# chb02_01.edf lasts 11 s.
+@pytest.mark.parametrize(
+    ("samples", "symbols", "message"),
+    [
+        ([3 * _RATE_HZ, 6 * _RATE_HZ], ["[", "["], r"marks are \['\[', '\['\]"),
+        ([3 * _RATE_HZ], ["["], r"marks are \['\['\]"),
+        ([3 * _RATE_HZ + 1, 6 * _RATE_HZ], ["[", "]"], "not at a whole second"),
+        # wfdb writes no sample before the one before it, so a seizure of no length stands for a wrong order.
+        ([3 * _RATE_HZ, 3 * _RATE_HZ], ["[", "]"], "does not end after its onset"),
+        ([3 * _RATE_HZ, 12 * _RATE_HZ], ["[", "]"], "after the EDF file ends at 11.0 s"),
+    ],
+)
+def test_a_seizures_file_with_marks_that_are_not_seizures_inside_the_file_is_refused(
+    source, tmp_path, samples, symbols, message
+):
+    seizures_path = _write_seizures(tmp_path / "chb02_01.edf", samples, symbols)
+    with pytest.raises(TimeNetConnectorError, match=message):
+        _convert_chb02_with_seizures(source, tmp_path, seizures_path)
+
+
+def test_a_seizures_file_that_states_another_rate_than_the_edf_header_is_refused(source, tmp_path):
+    seizures_path = _write_seizures(tmp_path / "chb02_01.edf", [3 * 128, 6 * 128], ["[", "]"], rate_hz=128)
+    with pytest.raises(TimeNetConnectorError, match="at 128 Hz, and the EDF header a rate of 256 Hz"):
+        _convert_chb02_with_seizures(source, tmp_path, seizures_path)
+
+
+def test_a_seizures_file_that_wfdb_cannot_decode_is_refused(source, tmp_path):
+    seizures_path = tmp_path / "chb02_01.edf.seizures"
+    seizures_path.write_bytes(b"\1\2\3")
+    with pytest.raises(TimeNetConnectorError, match="wfdb cannot decode the file"):
+        _convert_chb02_with_seizures(source, tmp_path, seizures_path)
+
+
 def _checksum_lines(cases: tuple[str, ...]) -> list[str]:
-    lines = ["d0 RECORDS", "d1 chb24/chb24-summary.txt", "d2 chb24/chb24_01.edf"]
+    lines = ["r0 RECORDS", "i0 SUBJECT-INFO", "d1 chb24/chb24-summary.txt", "d2 chb24/chb24_01.edf"]
     for case_id in cases:
         lines += [
             f"s-{case_id} {case_id}/{case_id}-summary.txt",
@@ -178,19 +278,31 @@ def _download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: list[str])
     return asyncio.run(ChbMitConnector().download_async(tmp_path)), calls
 
 
-def test_download_fetches_each_summary_and_edf_file_with_its_listed_digest(tmp_path, monkeypatch):
+def test_download_fetches_each_edf_and_seizures_file_with_its_listed_digest(tmp_path, monkeypatch):
     cases = tuple(f"chb{number:02d}" for number in range(1, 24))
     source, (checksums_call, files_call) = _download(tmp_path, monkeypatch, _checksum_lines(cases))
     root = tmp_path / "chbmit-1.0.0"
 
-    assert [(one.url, one.sha256) for one in checksums_call] == [(SHA256SUMS_URL, SHA256SUMS_SHA256)]
-    expected = [
+    assert [(one.url, one.sha256) for one in checksums_call] == [
+        (
+            "s3://physionet-open/chbmit/1.0.0/SHA256SUMS.txt",
+            "f1698efeb9fef887e55cedf6eda13386d9a888db663aec48b2aa194b7b753d2b",
+        )
+    ]
+    expected = [("SUBJECT-INFO", "i0"), ("RECORDS", "r0")] + [
         (f"{case_id}/{name}", f"{prefix}-{case_id}")
         for case_id in cases
-        for name, prefix in ((f"{case_id}-summary.txt", "s"), (f"{case_id}_01.edf", "a"), (f"{case_id}_02.edf", "b"))
+        for name, prefix in (
+            (f"{case_id}_01.edf", "a"),
+            (f"{case_id}_02.edf", "b"),
+            (f"{case_id}_01.edf.seizures", "x"),
+        )
     ]
     assert [(one.url, one.dest, one.sha256) for one in files_call] == [
         (f"s3://physionet-open/chbmit/1.0.0/{path}", root / path, digest) for path, digest in expected
     ]
     assert source.cases[0].edf_paths == (root / "chb01/chb01_01.edf", root / "chb01/chb01_02.edf")
     assert [case.case_id for case in source.cases] == list(cases)
+    assert source.cases[0].seizures_paths == (root / "chb01/chb01_01.edf.seizures",)
+    assert source.subject_info_path == root / "SUBJECT-INFO"
+    assert source.records_path == root / "RECORDS"

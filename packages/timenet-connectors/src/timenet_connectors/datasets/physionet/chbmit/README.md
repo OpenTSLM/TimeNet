@@ -38,15 +38,17 @@ EDF requires a start date in every header, so the release had to state one. The 
 case has no timestamp, because a timestamp claims a real point in time. The connector reads the
 header clock to place each file, which crosses midnight correctly because the header states a date.
 It keeps that clock as the `recording_start_local` annotation of each record, whose description
-says that the date is a surrogate. The summary clock does not wrap: it counts hours past 24, up to
-27.
+says that the date is a surrogate.
+
+`RECORDS` lists every EDF file of the release. The connector checks that a case holds exactly the
+files that `RECORDS` lists for it, because a case that misses its earliest file would start too
+late. `RECORDS` lists the 664 EDF files of chb01 to chb23 that `SHA256SUMS.txt` lists *(measured)*.
 
 ### Channels come from each file
 
 The montage changes between files in chb04, chb09, chb11, chb12, chb13 and chb15 to chb19
-*(measured)*. The connector reads the labels of each file from its own header, checks them
-against the channel list that the summary states for that file, and maps each label to a spec.
-An unknown label stops the build.
+*(measured)*. The connector reads the labels of each file from its own header and maps each label
+to a spec. An unknown label stops the build.
 
 - Bipolar (`FP1-F7`) and referential (`FC1-Ref`, `F7-CS2`, `CZ`) leads are EEG.
 - `ECG` and `EKG1-EKG2` are ECG, `LOC-ROC` is EOG and `VNS` is the vagus nerve stimulator
@@ -73,6 +75,24 @@ The connector keeps both. The first keeps the name `T8-P8`, so selecting `T8-P8`
 every file that has it. The second is `T8-P8 (2)` in every montage. Its header position (23, 28 or
 29) varies, so the name does not use it.
 
+### Seizures come from the `.seizures` files
+
+The dataset page names them as the annotations: "the beginning ( [ ) and end ( ] ) of each seizure
+is annotated" in the `.seizures` file of a record. Each is a WFDB annotation file with a `[` at
+each onset and a `]` at each end, at sample numbers of the 256 Hz recording. The connector decodes
+them with the `wfdb` package.
+
+The connector refuses a `.seizures` file whose marks are not `[` and `]` in turn, whose seizure
+does not end after its onset or starts before the one before it ends, whose mark is after the end
+of the EDF file or not at a whole second, or whose EDF file is not in the case. All 364 marks of
+chb01 to chb23 are at whole seconds *(measured)*.
+
+An EDF file with no `.seizures` file has no seizure. Each `chbNN-summary.txt` states the number of
+seizures of each file, zero included, and for chb01 to chb23 a file has a `.seizures` file exactly
+when that number is above zero *(measured)*. The 129 `.seizures` files also agree with the seizure
+times in the summaries to the second *(measured)*. The connector does not read the summaries: the
+header of each EDF file states its channels and its clock.
+
 ### Tasks: only what the release states
 
 The connector adds what the release states, and no task modelling of its own.
@@ -87,8 +107,8 @@ The connector adds what the release states, and no task modelling of its own.
     clinical seizures as experts judged them, not every electrographic event. That data set is
     close to the release, not the same: 916 hours from 23 pediatric patients and one adult, with 173
     seizures. The release holds 962 hours and 182 seizures in chb01 to chb23 *(measured)*.
-  - Each summary states the number of seizures of each file, zero included. The parser checks
-    the seizures it lists against that number.
+  - Each summary states the number of seizures of each file, zero included, and the `.seizures`
+    files agree with it (see above).
 - The seizure intervals are also whole-record `seizure` annotations on each record.
 - No task has a prompt. The release states no question in words.
 
@@ -102,7 +122,8 @@ dataset can add them.
 
 The release defines no split, and the paper evaluates within each patient, so no task has a split.
 Each record names its subject in the `subject_ids` annotation, and chb21 names chb01, the same
-child (see the dataset page). A derived dataset that splits by subject reads it there.
+child (see the dataset page). A derived dataset that splits by subject reads it there. The `sex`
+and `age` annotations come from `SUBJECT-INFO`, by case: chb01 states the age 11 and chb21 13.
 
 ## Inconsistencies of the release
 
@@ -112,30 +133,29 @@ The page says the records "include 198 seizures (182 in the original set of 23 c
 "Case chb24 was added to this collection in December 2010, and is not currently included in
 SUBJECT-INFO." The connector builds the original 23 cases and leaves chb24 out:
 
-- Its summary states no file times and leaves out 10 of its 22 files. For those files the release
-  states no seizure count, so an exhaustive task over them would rest on nothing.
+- Its summary leaves out 10 of its 22 files. For those files the release states no seizure
+  count, so nothing confirms that a file with no `.seizures` file has no seizure, and an
+  exhaustive task over them would rest on that alone.
 - The one disagreement between a `.seizures` file and a summary is in chb24: `chb24_21` starts its
   seizure at 2804 s in the summary and at 2404 s in the `.seizures` file *(measured)*.
 - `SUBJECT-INFO` has no row for it, so its subject is unknown. It may be one of the other 22.
   The page states this gap itself.
 
-Reading the `.seizures` files, which the dataset page names as the annotations, for every case
-would cover all 22 files of chb24. The disagreement in `chb24_21` would still need a decision.
+The 12 `.seizures` files of chb24 decode like the others, and hold its 16 seizures *(measured)*.
 
 ### `RECORDS-WITH-SEIZURES` lists the wrong file once
 
 It lists `chb07_18`, and the summary and the `.seizures` file both place that seizure in
 `chb07_19` *(measured)*. The seizure starts at 13688 s, and chb07_18 lasts 12060 s. The connector
-reads the summary and does not read `RECORDS-WITH-SEIZURES`. For chb01 to chb23, the 129 `.seizures`
-files agree with the summary to the second *(measured)*.
+reads the `.seizures` files and does not read `RECORDS-WITH-SEIZURES`.
 
-### `chb09_08` numbers the end of its second seizure as the first
+### The summaries have slips that the connector does not meet
 
-Its entry writes `Seizure 2 Start Time: 9196 seconds` and then `Seizure 1 End Time: 9267
-seconds`. Its `.seizures` file places that seizure at 9196 s to 9267 s *(measured)*. The parser
-pairs each onset with the end on the next seizure line and does not read the number of an end.
-It checks the number of each onset, and refuses a count stated twice, an end with no onset and
-two onsets in a row.
+The connector does not read `chbNN-summary.txt`. Two slips, for a reader who does:
+
+- `chb09_08` writes `Seizure 2 Start Time: 9196 seconds` and then `Seizure 1 End Time: 9267
+  seconds`. Its `.seizures` file places that seizure at 9196 s to 9267 s *(measured)*.
+- The summary clock does not wrap: it counts hours past 24, up to 27.
 
 ### `chb17b_69.edf` holds 256 bytes after its last record
 
