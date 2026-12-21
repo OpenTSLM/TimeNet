@@ -4,21 +4,22 @@ dataset_id: physionet/chbmit
 dataset_version: 1.0.0
 name: CHB-MIT Scalp EEG Database
 description: >-
-  Scalp EEG of 22 pediatric patients with intractable seizures, recorded at Children's Hospital
+  Scalp EEG of pediatric patients with intractable seizures, recorded at Children's Hospital
   Boston. Each was monitored for up to several days after their anti-seizure medication was
-  withdrawn, to characterize their seizures and assess them for surgery. The subjects are 5 males
-  aged 3 to 22 and 17 females aged 1.5 to 19. Case chb21 is the subject of chb01, recorded 1.5
-  years later.
+  withdrawn, to characterize their seizures and assess them for surgery. The 23 original cases
+  come from 22 subjects: 5 males aged 3 to 22 and 17 females aged 1.5 to 19. Case chb21 is the
+  subject of chb01, recorded 1.5 years later. Case chb24 was added later, and its subject is not
+  stated.
 
   Each case is a sequence of continuous EDF files, mostly one hour long, sampled at 256 Hz with
   16-bit resolution. The gaps between files are mostly 10 s or less, and up to four days. Most
   files hold 23 bipolar EEG channels of the 10-20 system, and a few add ECG or a vagus nerve
-  stimulator channel. The onset and end of each of the 182 seizures are marked.
+  stimulator channel. The onset and end of each of the 198 seizures are marked.
 
-  This dataset holds the original 23 cases and leaves out chb24, whose annotations are incomplete.
-  Each EDF file is one record, and the records of a case share one timeline. Each record has one
-  exhaustive TemporalLocalizationTask that lists its seizures. The dates are surrogates, and there
-  is no split.
+  This dataset holds all 24 cases. It leaves out one file, chb24_21, whose two seizure annotations
+  disagree, and keeps 197 seizures. Each EDF file is one record, and the records of a case share
+  one timeline. Each record has one exhaustive TemporalLocalizationTask that lists its seizures.
+  The dates are surrogates, and there is no split.
 license: ODC-By-1.0
 domains:
   - health

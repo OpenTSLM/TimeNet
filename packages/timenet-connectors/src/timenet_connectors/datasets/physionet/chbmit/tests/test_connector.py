@@ -15,9 +15,9 @@ from timenet_connectors.datasets.physionet.chbmit import connector as connector_
 from timenet_connectors.datasets.physionet.chbmit.connector import ChbMitCase, ChbMitConnector, ChbMitSource
 
 
-# A synthetic release of three cases. These tests write it, and it holds no byte of the real
+# A synthetic release of four cases. These tests write it, and it holds no byte of the real
 # release. Every time and seizure in it is invented. The connector maps chb21 to the subject of
-# chb01, and chb02 to its own, and that mapping is under test.
+# chb01, chb02 to its own and chb24 to none, and that mapping is under test.
 _RATE_HZ = 256
 _FILE_SECONDS = 11
 
@@ -32,6 +32,7 @@ _FILES = (
     # Name order can differ from time order, as with chb03_24 and chb03_25 in the release.
     ("chb21", "chb21_01.edf", ("FP1-F7", "T8-P8", "T8-P8"), date(1991, 7, 1), time(12, 0, 0)),
     ("chb21", "chb21_02.edf", ("FP1-F7", ".", "T8-P8", "ECG"), date(1991, 7, 1), time(10, 0, 0)),
+    ("chb24", "chb24_01.edf", ("FP1-F7",), date(2074, 1, 25), time(16, 0, 0)),
 )
 
 
@@ -76,7 +77,7 @@ def _write_edf(path: Path, labels: tuple[str, ...], start_date: date, start_time
 def source(tmp_path_factory) -> ChbMitSource:
     root = tmp_path_factory.mktemp("chbmit_release")
     cases = []
-    for case_id in ("chb01", "chb02", "chb21"):
+    for case_id in ("chb01", "chb02", "chb21", "chb24"):
         case_dir = root / case_id
         case_dir.mkdir()
         edf_paths = []
@@ -96,7 +97,10 @@ def source(tmp_path_factory) -> ChbMitSource:
         "Case\tGender\tAge (years)\n\nchb01\tF\t 9.5\nchb02\tM\t7\nchb21\tF\t11\n", encoding="utf-8"
     )
     records_path = root / "RECORDS"
-    records_path.write_text("".join(f"{case_id}/{name}\n" for case_id, name, *_ in _FILES), encoding="utf-8")
+    # RECORDS also lists chb24_21, which the connector leaves out.
+    records_path.write_text(
+        "".join(f"{case_id}/{name}\n" for case_id, name, *_ in _FILES) + "chb24/chb24_21.edf\n", encoding="utf-8"
+    )
     return ChbMitSource(cases=tuple(cases), subject_info_path=subject_info_path, records_path=records_path)
 
 
@@ -135,10 +139,11 @@ def test_a_repeated_label_keeps_the_samples_of_its_own_header_position(dataset, 
     }
 
 
-def test_chb21_names_the_subject_of_chb01_and_every_other_case_its_own(dataset):
-    subject_of_case = {"chb01": ["chb01"], "chb02": ["chb02"], "chb21": ["chb01"]}
+def test_chb21_names_the_subject_of_chb01_chb24_none_and_every_other_case_its_own(dataset):
+    subject_of_case = {"chb01": [["chb01"]], "chb02": [["chb02"]], "chb21": [["chb01"]], "chb24": []}
     for record in dataset.records:
-        assert _annotation_value(record, "subject_ids") == subject_of_case[record.metadata["case_id"]]
+        subjects = [read_value(one.value) for one in record.annotations if one.key == "subject_ids"]
+        assert subjects == subject_of_case[record.metadata["case_id"]]
 
 
 def test_the_files_of_a_case_share_one_origin_at_the_start_of_its_earliest_file(dataset):
@@ -189,6 +194,9 @@ def test_each_record_states_the_sex_and_age_of_the_child_of_its_case(dataset):
         assert _annotation_value(record, "sex") == sex
         assert _annotation_value(record, "age") == age
 
+    # SUBJECT-INFO has no row for chb24.
+    assert not {"sex", "age"} & {one.key for one in _record(dataset, "chb24_01.edf").annotations}
+
 
 def _convert_one_case(source: ChbMitSource, case: ChbMitCase) -> TimeFDataset:
     return ChbMitConnector().convert(
@@ -205,7 +213,7 @@ def test_a_case_that_misses_a_file_of_records_is_refused(source):
 
 
 def test_a_seizures_file_of_an_edf_file_outside_the_case_is_refused(source):
-    chb01, chb02, _ = source.cases
+    chb01, chb02, *_ = source.cases
     case = ChbMitCase(case_id="chb02", edf_paths=chb02.edf_paths, seizures_paths=chb01.seizures_paths)
     with pytest.raises(TimeNetConnectorError, match=r"chb01_02\.edf\.seizures: is not the one \.seizures file"):
         _convert_one_case(source, case)
@@ -252,7 +260,8 @@ def test_a_seizures_file_that_wfdb_cannot_decode_is_refused(source, tmp_path):
 
 
 def _checksum_lines(cases: tuple[str, ...]) -> list[str]:
-    lines = ["r0 RECORDS", "i0 SUBJECT-INFO", "d1 chb24/chb24-summary.txt", "d2 chb24/chb24_01.edf"]
+    # chb24_21 and its .seizures file are left out.
+    lines = ["r0 RECORDS", "i0 SUBJECT-INFO", "d0 chb24/chb24_21.edf", "d1 chb24/chb24_21.edf.seizures"]
     for case_id in cases:
         lines += [
             f"s-{case_id} {case_id}/{case_id}-summary.txt",
@@ -279,7 +288,7 @@ def _download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: list[str])
 
 
 def test_download_fetches_each_edf_and_seizures_file_with_its_listed_digest(tmp_path, monkeypatch):
-    cases = tuple(f"chb{number:02d}" for number in range(1, 24))
+    cases = tuple(f"chb{number:02d}" for number in range(1, 25))
     source, (checksums_call, files_call) = _download(tmp_path, monkeypatch, _checksum_lines(cases))
     root = tmp_path / "chbmit-1.0.0"
 

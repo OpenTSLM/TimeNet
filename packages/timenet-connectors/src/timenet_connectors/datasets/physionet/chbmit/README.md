@@ -10,11 +10,11 @@ connector builds, and each place where the release disagrees with itself or with
 
 | | count |
 | --- | --- |
-| cases | 23 (chb01 to chb23) |
-| subjects | 22 (chb21 is chb01) |
-| records, one per EDF file | 664 |
-| marked seizures | 182 |
-| `TemporalLocalizationTask`, one per record | 664 |
+| cases | 24 (chb01 to chb24) |
+| subjects | 22 named (chb21 is chb01); chb24 names none |
+| records, one per EDF file | 685 (every file but chb24_21) |
+| marked seizures | 197 |
+| `TemporalLocalizationTask`, one per record | 685 |
 
 All counts are *(measured)*.
 
@@ -42,7 +42,7 @@ says that the date is a surrogate.
 
 `RECORDS` lists every EDF file of the release. The connector checks that a case holds exactly the
 files that `RECORDS` lists for it, because a case that misses its earliest file would start too
-late. `RECORDS` lists the 664 EDF files of chb01 to chb23 that `SHA256SUMS.txt` lists *(measured)*.
+late. `RECORDS` lists the same 686 EDF files as `SHA256SUMS.txt` *(measured)*.
 
 ### Channels come from each file
 
@@ -56,16 +56,16 @@ to a spec. An unknown label stops the build.
   biopotential spec.
 - chb12 writes `01` where the 10-20 system writes `O1`. The signal keeps the label as written.
 - The placeholders `-` and `.` become no signal. All 1791 of them hold only zeros *(measured over
-  every file of chb01 to chb23)*.
+  every file)*.
 
 ### `T8-P8` is often written twice, and both become signals
 
-633 of the 664 files list `T8-P8` twice *(measured)*. The first is in the right temporal chain of
+654 of the 685 files list `T8-P8` twice *(measured)*. The first is in the right temporal chain of
 the double banana (FP2-F8, F8-T8, T8-P8, P8-O2). The second closes the extra chain through the
 low temporal electrodes (P7-T7, T7-FT9, FT9-FT10, FT10-T8, T8-P8). 28 files list it once (22 of
 them in chb13), and 3 chb12 files with referential leads do not list it *(measured)*.
 
-In 583 of the 633 files the second is a byte-identical copy *(measured)*. In chb12_32 to chb12_42
+In 604 of the 654 files the second is a byte-identical copy *(measured)*. In chb12_32 to chb12_42
 and in the 39 chb15 files it differs *(measured)*. The gain differs (0.88 in chb12, 1.07 in
 chb15), and so does the signal above about 13 Hz (chb12) or 60 Hz (chb15). chb12 is also one
 sample late. Below those frequencies the two agree. This looks like a separate amplifier input
@@ -84,13 +84,15 @@ them with the `wfdb` package.
 
 The connector refuses a `.seizures` file whose marks are not `[` and `]` in turn, whose seizure
 does not end after its onset or starts before the one before it ends, whose mark is after the end
-of the EDF file or not at a whole second, or whose EDF file is not in the case. All 364 marks of
-chb01 to chb23 are at whole seconds *(measured)*.
+of the EDF file or not at a whole second, or whose EDF file is not in the case. All 394 marks it
+reads are at whole seconds *(measured)*.
 
 An EDF file with no `.seizures` file has no seizure. Each `chbNN-summary.txt` states the number of
 seizures of each file, zero included, and for chb01 to chb23 a file has a `.seizures` file exactly
-when that number is above zero *(measured)*. The 129 `.seizures` files also agree with the seizure
-times in the summaries to the second *(measured)*. The connector does not read the summaries: the
+when that number is above zero *(measured)*. chb24's summary lists only its 12 files with a
+seizure, the same 12 that have a `.seizures` file *(measured)*. The `.seizures` files also agree
+with the seizure times in the summaries to the second, except in `chb24_21` (see below)
+*(measured)*. The connector does not read the summaries: the
 header of each EDF file states its channels and its clock.
 
 ### Tasks: only what the release states
@@ -127,21 +129,23 @@ and `age` annotations come from `SUBJECT-INFO`, by case: chb01 states the age 11
 
 ## Inconsistencies of the release
 
-### chb24 is left out
+### chb24 comes without `chb24_21` and without a subject
 
 The page says the records "include 198 seizures (182 in the original set of 23 cases)", and
 "Case chb24 was added to this collection in December 2010, and is not currently included in
-SUBJECT-INFO." The connector builds the original 23 cases and leaves chb24 out:
+SUBJECT-INFO."
 
-- Its summary leaves out 10 of its 22 files. For those files the release states no seizure
-  count, so nothing confirms that a file with no `.seizures` file has no seizure, and an
-  exhaustive task over them would rest on that alone.
-- The one disagreement between a `.seizures` file and a summary is in chb24: `chb24_21` starts its
-  seizure at 2804 s in the summary and at 2404 s in the `.seizures` file *(measured)*.
-- `SUBJECT-INFO` has no row for it, so its subject is unknown. It may be one of the other 22.
-  The page states this gap itself.
-
-The 12 `.seizures` files of chb24 decode like the others, and hold its 16 seizures *(measured)*.
+- `chb24_21` is left out. Its `.seizures` file starts its seizure at 2404 s and the summary at
+  2804 s, and both end it at 2872 s *(measured)*. The release does not say which is right. The
+  other 15 seizures of chb24 last 16 s to 70 s, so 2804 s is the likelier one, but the connector
+  does not pick. The case timeline keeps a one-hour gap where the file was.
+- chb24 records have no `subject_ids`, `sex` or `age`, because `SUBJECT-INFO` has no row for it.
+  Its child may be one of the other 22, so a split by subject cannot place it safely.
+- Its summary lists only its 12 files with a seizure, and states no file times. Its other 10
+  files have no `.seizures` file either, so like every such file they have no seizure.
+- The third seizure of `chb24_04` and the seizure of `chb24_09` both span 1745 s to 1764 s, in the
+  summary and in the `.seizures` files *(measured)*. The connector keeps both, as the release
+  states them.
 
 ### `RECORDS-WITH-SEIZURES` lists the wrong file once
 

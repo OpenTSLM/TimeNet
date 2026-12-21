@@ -6,8 +6,8 @@ file, and ``SUBJECT-INFO`` states the sex and the age of the child of each case.
 
 Each EDF file becomes one record. The records of a case share one ``TimeOrigin``, at the start of
 the earliest file of the case, and each file starts at its offset from it, which the EDF header
-clocks give. Each record gets one exhaustive localization task with its seizures. chb24 is left
-out.
+clocks give. Each record gets one exhaustive localization task with its seizures. chb24_21 is left
+out, and chb24 has no subject (see README.md).
 """
 
 from collections.abc import Iterator
@@ -37,13 +37,20 @@ _BUCKET_ROOT = "s3://physionet-open/chbmit/1.0.0"
 _SHA256SUMS_URL = f"{_BUCKET_ROOT}/SHA256SUMS.txt"
 _SHA256SUMS_SHA256 = "f1698efeb9fef887e55cedf6eda13386d9a888db663aec48b2aa194b7b753d2b"
 
-# The cases the connector builds: chb01 to chb23. See the module docstring for chb24.
-CASES = tuple(f"chb{number:02d}" for number in range(1, 24))
+# The cases the connector builds: every case of the release, chb01 to chb24.
+CASES = tuple(f"chb{number:02d}" for number in range(1, 25))
+
+# Its .seizures file starts its seizure at 2404 s and its summary at 2804 s, so the release does not
+# say where that seizure is.
+_LEFT_OUT_EDF_FILES = frozenset({"chb24/chb24_21.edf"})
+
+# SUBJECT-INFO has no row for chb24, so nobody states its child, sex or age.
+_CASES_WITHOUT_SUBJECT = frozenset({"chb24"})
 
 # The annotation key of a marked seizure. A derived dataset reads the seizures of a record by it.
 SEIZURE_KEY = "seizure"
 
-# chb21 is chb01, recorded 1.5 years later. Every other case is its own subject.
+# chb21 is chb01, recorded 1.5 years later. Every other case but chb24 is its own subject.
 _SUBJECT_OF_CASE = {"chb21": "chb01"}
 
 _SOURCE_NAME = "CHB-MIT scalp EEG"
@@ -76,8 +83,11 @@ class ChbMitCase:
     seizures_paths: tuple[Path, ...]
 
     @property
-    def subject_id(self) -> str:
-        """The child this case recorded. Two cases can share one."""
+    def subject_id(self) -> str | None:
+        """The child this case recorded, or None if the release does not say. Two cases can share one."""
+        if self.case_id in _CASES_WITHOUT_SUBJECT:
+            return None
+
         return _SUBJECT_OF_CASE.get(self.case_id, self.case_id)
 
 
@@ -133,20 +143,27 @@ def _read_subject_info(path: Path) -> dict[str, _Child]:
 
 
 def _read_listed_edf_names(path: Path) -> dict[str, set[str]]:
-    """Read ``RECORDS`` and return the names of the EDF files it lists, keyed by case ID."""
+    """Read ``RECORDS`` and return the names of the EDF files it lists, keyed by case ID, without the left-out ones."""
     edf_names: dict[str, set[str]] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         case_id, slash, edf_name = line.partition("/")
         if not case_id or not slash or "/" in edf_name or not edf_name.endswith(".edf"):
             raise TimeNetConnectorError(f"{path}: a line that is not '<case>/<name>.edf': {line!r}")
 
-        edf_names.setdefault(case_id, set()).add(edf_name)
+        if line not in _LEFT_OUT_EDF_FILES:
+            edf_names.setdefault(case_id, set()).add(edf_name)
     return edf_names
 
 
 def _iter_case_files(checksums: dict[str, str], case_id: str, suffix: str) -> Iterator[str]:
-    """Give the release path of every file of one case with a suffix (such as ``chb01/chb01_03.edf``), in name order."""
-    yield from sorted(path for path in checksums if path.startswith(f"{case_id}/") and path.endswith(suffix))
+    """Give the release path of each file of a case with a suffix, in name order, except the left-out EDF files."""
+    yield from sorted(
+        path
+        for path in checksums
+        if path.startswith(f"{case_id}/")
+        and path.endswith(suffix)
+        and path.removesuffix(SEIZURES_SUFFIX) not in _LEFT_OUT_EDF_FILES
+    )
 
 
 def _seizures_paths_by_edf_name(case: ChbMitCase) -> dict[str, Path]:
@@ -176,7 +193,7 @@ def _read_sampling_rate_hz(file: reader.EdfFile) -> int:
 
 
 def _add_case_records_and_tasks(
-    dataset: TimeFDataset, case: ChbMitCase, child: _Child, listed_edf_names: set[str]
+    dataset: TimeFDataset, case: ChbMitCase, child: _Child | None, listed_edf_names: set[str]
 ) -> None:
     """Add one record for each EDF file of a case, each with a localization task that asks where its seizures are."""
     # The case start is the earliest file, so a case that misses a file could start too late.
@@ -216,9 +233,15 @@ def _add_case_records_and_tasks(
             start_time=case_origin,
             time_span=TimeInterval.micros(offset_us, offset_us + duration_us),
             annotations=[
-                Annotation("subject_ids", value=[case.subject_id]),
-                Annotation("sex", value=child.sex, description=_SEX_DESCRIPTION),
-                Annotation("age", value=child.age_years, unit="year", description=_AGE_DESCRIPTION),
+                *([] if case.subject_id is None else [Annotation("subject_ids", value=[case.subject_id])]),
+                *(
+                    []
+                    if child is None
+                    else [
+                        Annotation("sex", value=child.sex, description=_SEX_DESCRIPTION),
+                        Annotation("age", value=child.age_years, unit="year", description=_AGE_DESCRIPTION),
+                    ]
+                ),
                 Annotation(
                     "recording_start_local",
                     value=file.header.start_time.isoformat(),
@@ -281,7 +304,7 @@ class ChbMitConnector(BasePhysioNetConnector[ChbMitSource]):
         listed_edf_names = _read_listed_edf_names(source.records_path)
         for case in source.cases:
             child = children.get(case.case_id)
-            if child is None:
+            if child is None and case.case_id not in _CASES_WITHOUT_SUBJECT:
                 raise TimeNetConnectorError(f"{source.subject_info_path}: states no sex and age for {case.case_id}")
             # By case, not by subject: chb21 is chb01 at another age.
             _add_case_records_and_tasks(dataset, case, child, listed_edf_names.get(case.case_id, set()))
