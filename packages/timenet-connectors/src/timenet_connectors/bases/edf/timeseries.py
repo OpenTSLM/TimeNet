@@ -20,7 +20,8 @@ from timenet_connectors.bases.edf import reader
 class EdfChannel:
     """One signal of an EDF header that becomes a time series.
 
-    ``index`` is its position in the header and ``label`` the label written there.
+    ``index`` is its position among the signals of the header, counted from 0 and without EDF+
+    annotation signals, and ``label`` the label written there.
     ``signal_name`` is the name of the Signal built from it. The caller derives it from the label
     and gives a label that a header writes more than once a distinct name for each occurrence, so a
     selection by name finds one Signal.
@@ -68,7 +69,7 @@ def build_channels(file: reader.EdfFile, channels: Sequence[EdfChannel], *, offs
 
     Returns:
         One time series for each channel, in the order of ``channels``. The metadata of each holds
-        its header label (``edf_label``) and position (``edf_signal_index``).
+        its header label (``edf_label``) and ``index`` (``edf_signal_index``).
 
     Raises:
         TimeFValidationError: If the header holds another label at the position of a channel, or
