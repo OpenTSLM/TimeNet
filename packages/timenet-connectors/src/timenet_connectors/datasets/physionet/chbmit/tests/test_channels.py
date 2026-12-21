@@ -1,6 +1,6 @@
 import pytest
 
-from timenet_connectors.datasets.physionet.chbmit.channels import select_channels, spec_for_label
+from timenet_connectors.datasets.physionet.chbmit.channels import select_channels
 
 
 def test_placeholders_become_no_channel_and_a_repeated_label_is_numbered():
@@ -24,4 +24,5 @@ def test_placeholders_become_no_channel_and_a_repeated_label_is_numbered():
     ],
 )
 def test_each_label_form_of_the_release_maps_to_a_spec(label, spec_type):
-    assert spec_for_label(label, "chb90_01.edf").spec_type == spec_type
+    (channel,) = select_channels((label,), ("uV",), "chb90_01.edf")
+    assert channel.spec.spec_type == spec_type

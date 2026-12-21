@@ -29,25 +29,24 @@ def read_seizure_intervals(path: Path, sampling_rate_hz: int, duration_us: int) 
         One interval for each seizure. None of them overlap.
 
     Raises:
-        TimeNetConnectorError: If ``wfdb`` cannot decode the file, or its marks are not pairs of an onset and a later
-            end at whole seconds inside the file.
+        TimeNetConnectorError: If ``wfdb`` cannot decode the file, it states another rate than the EDF file, or its
+            marks are not pairs of an onset and a later end at whole seconds inside the file.
     """
-    # Only a file with seizures needs wfdb, so a module that imports the connector does not.
+    # timenet/chbmit-seizure-detection imports this package for SEIZURE_KEY and builds without wfdb.
     import wfdb  # ruff: ignore[import-outside-top-level]
 
     try:
         annotation = wfdb.read_annotations(path)
-    except ValueError as exc:
-        raise TimeNetConnectorError(f"{path}: wfdb cannot decode the file: {exc}") from exc
+    # wfdb has no single exception type for a damaged file, so catch broadly and re-raise.
+    except Exception as exc:
+        raise TimeNetConnectorError(f"{path}: wfdb cannot decode the file: {exc!r}") from exc
 
-    # Without a stated rate, a WFDB annotation counts the samples of its recording.
-    stated_rate_hz = annotation.fs or sampling_rate_hz
-    if stated_rate_hz != sampling_rate_hz:
-        raise TimeNetConnectorError(
-            f"{path}: states its times at {stated_rate_hz} Hz, and the EDF header a rate of {sampling_rate_hz} Hz"
-        )
+    # Every file of the release states its rate, so a file without one is not from it.
+    if annotation.fs != sampling_rate_hz:
+        stated_rate = "no rate" if annotation.fs is None else f"the rate {annotation.fs:g} Hz"
+        raise TimeNetConnectorError(f"{path}: states {stated_rate}, and its EDF file is at {sampling_rate_hz} Hz")
 
-    # wfdb gives None for a file with no annotation.
+    # wfdb types both fields as optional. read_annotations fills them, empty for a file with no mark.
     symbols = list(annotation.symbol or ())
     samples = [] if annotation.sample is None else [int(sample) for sample in annotation.sample]
     if not symbols or symbols != [_ONSET_SYMBOL, _END_SYMBOL] * (len(symbols) // 2):

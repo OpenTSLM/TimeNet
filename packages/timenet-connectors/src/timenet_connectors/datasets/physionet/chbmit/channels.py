@@ -85,12 +85,12 @@ def select_channels(labels: tuple[str, ...], units: tuple[str, ...], file_name: 
         count = occurrences[label]
         signal_name = label if count == 1 else f"{label} ({count})"
         selected.append(
-            EdfChannel(index=index, label=label, signal_name=signal_name, spec=spec_for_label(label, file_name))
+            EdfChannel(index=index, label=label, signal_name=signal_name, spec=_spec_for_label(label, file_name))
         )
     return tuple(selected)
 
 
-def spec_for_label(label: str, file_name: str) -> TimeSeriesSpec:
+def _spec_for_label(label: str, file_name: str) -> TimeSeriesSpec:
     """Give the spec of one channel label.
 
     Args:
