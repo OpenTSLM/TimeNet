@@ -1,6 +1,27 @@
 """Convert the ARFBench questions and metric series to TimeF.
 
-Each metric becomes one Record and each question becomes one series task.
+ARFBench asks 750 multiple-choice questions about 142 metrics from 63 Datadog incidents. A metric is
+one monitored quantity, such as the request count of a service. Datadog splits a metric by tags, so
+a metric holds one series per tag group, for example one series per host.
+
+Datadog stores a metric at several rollups. A rollup is the metric on a fixed time grid, with one
+value per interval of 10, 60, 300, 1800, 3600 or 86400 seconds. The rollups of a metric are
+separate exports, not resamplings of one series, and their time ranges and tag groups differ.
+
+Each metric becomes one Record, with one source per tag group and one signal per rollup. A consumer
+chooses the rollup. The paper and the charts use the finest one, which the annotation
+``finest_interval_s`` names. The release stores naive epochs, and the connector reads them as UTC.
+The answer options use the same clock.
+
+Each question becomes one test task over the metric records it cites, and carries the row of the
+question as ``question_index`` in its metadata. The connector keeps three oddities of the release
+as they are:
+
+- ``query_name`` differs from the metric ID for 122 of the 142 metrics. The release does not
+  explain it.
+- One end-time answer (row 191, metric 36464_0) is 140 seconds after the end of its series.
+- 29 time options are outside every rollup.
+
 :mod:`~timenet_connectors.datasets.datadog.arfbench.series` reads the series files and
 :mod:`~timenet_connectors.datasets.datadog.arfbench.questions` reads the question table. The
 charts are in ``datadog/arfbench-charts``.

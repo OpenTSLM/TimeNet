@@ -1,6 +1,9 @@
-"""The TimeSeriesExam connector package: its connector implementation and dataset card."""
+"""The TimeSeriesExam connector and the original authors' baseline prompt renderer."""
 
 from timenet_connectors.datasets.autonlab.timeseriesexam1.connector import (
     CONNECTOR as CONNECTOR,
     TimeSeriesExam1Connector as TimeSeriesExam1Connector,
+)
+from timenet_connectors.datasets.autonlab.timeseriesexam1.prompt_renderer import (
+    TimeSeriesExamPromptRenderer as TimeSeriesExamPromptRenderer,
 )

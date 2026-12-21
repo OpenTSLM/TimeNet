@@ -1,0 +1,13 @@
+[
+  {
+    "task": "temporal_relationship",
+    "question_type": "ordering",
+    "input_ts": "[-0.1741, -0.1741, -0.1741, -0.1741, -0.1741, -0.1741]",
+    "meta_info": "[\"A numerical sequence of hourly aggregated Uber pickup counts (integer values) for a single New York City taxi zone, where each element represents the total number of pickups recorded in that zone during one hour.\"]",
+    "question": "The given time series is the first patch of the sequence.\nBelow are the remaining patches, labeled as A, B, C, and D.\nArrange A, B, C, D in the correct order to reconstruct the original sequence.\n\nPatches:\nA: [-0.1741, -0.1741, -0.1741, -0.1741, -0.1741, -0.1741]\nB: [-0.1741, -0.1741, -0.1741, -0.1741, -0.1741, -0.1741]\nC: [-0.1741, -0.1741, -0.1741, -0.1741, -0.1741, -0.1741]\nD: [-0.1741, -0.1741, -0.1741, -0.1741, -0.1741, -0.1741]\n",
+    "answer": "B,D,C,A",
+    "domain": "[\"transport\"]",
+    "dataset": "[\"uber_tlc_hourly\"]",
+    "raw_ts": "[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]"
+  }
+]

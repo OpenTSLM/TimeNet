@@ -285,7 +285,7 @@ class SleepEdfxConnector(BasePhysioNetConnector[SleepEdfxSource]):
         )
         for recording in _iter_recordings(source):
             file = reader.open_edf(recording.psg_path)
-            series = timeseries.build(file, SPECS, loader=reader.build_signal_loader)
+            series = timeseries.build(file, SPECS)
 
             entries = reader.read_annotations(reader.open_edf(recording.hypnogram_path))
             signal_end = reader.compute_signal_end_microseconds(file.header)

@@ -1,0 +1,200 @@
+[
+  {
+    "task": "anomaly_detection",
+    "question_type": "true_or_false",
+    "input_ts": "[0.0765, 0.0765, 0.0765, 0.0878, 0.0765, 0.0878, 0.0765, 0.0765, 0.0765, 0.0878, 0.0541, 0.0653, 0.0653, 0.0653, 0.099, 0.0765, 0.0878, 0.0428, 0.0428, 0.0878, 0.0428, 0.0878, 0.0878, 0.0878, 0.0541, 0.099, 0.0428, 0.099, 0.099, 0.0541, 0.1102, 0.099, 0.099]",
+    "meta_info": "This time series is a portable pick-and-place demonstrator which uses an air tank to supply all the gripping and storage units. Data samples were taken through an OPC connection with a resolution of 50 milliseconds.",
+    "question": "Determine whether the given time series contains anomalies.\nRespond ONLY with the letter of the correct choice (T or F).\n\nChoices:\nT: True.\nF: False.\n",
+    "answer": "F",
+    "domain": "manufacturing",
+    "dataset": "Genesis",
+    "raw_ts": "[5.0, 5.0, 5.0, 6.0, 5.0, 6.0, 5.0, 5.0, 5.0, 6.0, 3.0, 4.0, 4.0, 4.0, 7.0, 5.0, 6.0, 2.0, 2.0, 6.0, 2.0, 6.0, 6.0, 6.0, 3.0, 7.0, 2.0, 7.0, 7.0, 3.0, 8.0, 7.0, 7.0]"
+  },
+  {
+    "task": "classification",
+    "question_type": "multiple_choices",
+    "input_ts": "[-0.873, -1.0277, -1.105, -1.1349, -1.1075, -1.11, -1.0152, -1.0102, -0.7359, -0.7034, -0.252, 0.1146, 1.2145, 1.5687, 1.1796, 1.0275, 0.813, 1.3118, 1.6834, 1.1547, 0.7731, 0.147, -0.2545, -0.6586]",
+    "meta_info": "This time series comes from a dataset that records pedestrian counts in Chinatown-Swanston St (North) throughout 2017, with each observation labeled to distinguish between normal weekdays and weekends.",
+    "question": "Classify the given time series into one of the categories below.\nRespond ONLY with the letter of the correct choice (A, B).\n\nChoices:\nA: Weekend\nB: Weekday\n",
+    "answer": "B",
+    "domain": "transport",
+    "dataset": "UCR_Classification_Chinatown",
+    "raw_ts": "[111.0, 49.0, 18.0, 6.0, 17.0, 16.0, 54.0, 56.0, 166.0, 179.0, 360.0, 507.0, 948.0, 1090.0, 934.0, 873.0, 787.0, 987.0, 1136.0, 924.0, 771.0, 520.0, 359.0, 197.0]"
+  },
+  {
+    "task": "characterization",
+    "question_type": "true_or_false",
+    "input_ts": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]",
+    "meta_info": "A numerical sequence of hourly aggregated Uber pickup counts (integer values) for a single New York City taxi zone, where each element represents the total number of pickups recorded in that zone during one hour.",
+    "question": "Does the time series exhibit any change points?\nRespond ONLY with the letter of the correct choice (T or F).\n\nChoices:\nT: True.\nF: False.\n",
+    "answer": "F",
+    "domain": "transport",
+    "dataset": "uber_tlc_hourly",
+    "raw_ts": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+  },
+  {
+    "task": "characterization",
+    "question_type": "multiple_choices",
+    "input_ts": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]",
+    "meta_info": "A time series of daily unit sales counts for a single product (SKU) at one Walmart store.",
+    "question": "What is the amplitude of the cyclicity observed in this time series of sales counts?\nRespond ONLY with the letter of the correct choice (A, B, C, or D).\n\nChoices:\nA: Zero\nB: One\nC: Varies frequently\nD: Peaks at two\n",
+    "answer": "A",
+    "domain": "sales",
+    "dataset": "m5",
+    "raw_ts": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+  },
+  {
+    "task": "comparison",
+    "question_type": "true_or_false",
+    "input_ts": "[[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]",
+    "meta_info": "[\"A numerical sequence of hourly aggregated Uber pickup counts (integer values) for a single New York City taxi zone, where each element represents the total number of pickups recorded in that zone during one hour.\", \"A numerical sequence of hourly aggregated Uber pickup counts (integer values) for a single New York City taxi zone, where each element represents the total number of pickups recorded in that zone during one hour.\"]",
+    "question": "Are both time series examples of globally stationary series based on their zero variance over time?\nRespond ONLY with the letter of the correct choice (T or F).\n\nChoices:\nT: True.\nF: False.\n",
+    "answer": "T",
+    "domain": "[\"transport\", \"transport\"]",
+    "dataset": "[\"uber_tlc_hourly\", \"uber_tlc_hourly\"]",
+    "raw_ts": "[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]"
+  },
+  {
+    "task": "comparison",
+    "question_type": "multiple_choices",
+    "input_ts": "[[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]",
+    "meta_info": "[\"A numerical sequence of hourly aggregated Uber pickup counts (integer values) for a single New York City taxi zone, where each element represents the total number of pickups recorded in that zone during one hour.\", \"A numerical sequence of hourly aggregated Uber pickup counts (integer values) for a single New York City taxi zone, where each element represents the total number of pickups recorded in that zone during one hour.\"]",
+    "question": "Given the constancy of both time series in the context of hourly data, what can be inferred about the lag persistence in their autocorrelation structures?\nRespond ONLY with the letter of the correct choice (A, B, C, or D).\n\nChoices:\nA: There is no persistence in lags.\nB: Lag persistence is high and consistent.\nC: Lag persistence varies periodically.\nD: Lag persistence shows changing seasonality.\n",
+    "answer": "A",
+    "domain": "[\"transport\", \"transport\"]",
+    "dataset": "[\"uber_tlc_hourly\", \"uber_tlc_hourly\"]",
+    "raw_ts": "[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]"
+  },
+  {
+    "task": "data_transformation",
+    "question_type": "true_or_false",
+    "input_ts": "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+    "meta_info": "[\"A time series of daily unit sales counts for a single product (SKU) at one Walmart store.\", \"A numerical sequence of hourly aggregated Uber pickup counts (integer values) for a single New York City taxi zone, where each element represents the total number of pickups recorded in that zone during one hour.\"]",
+    "question": "Is the following sequence the Fourier Transform of the given time series?\n[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\nRespond ONLY with the letter of the correct choice (T or F).\n\nChoices:\nT: True.\nF: False.\n",
+    "answer": "T",
+    "domain": "[\"sales\", \"transport\"]",
+    "dataset": "[\"m5\", \"uber_tlc_hourly\"]",
+    "raw_ts": "[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]"
+  },
+  {
+    "task": "data_transformation",
+    "question_type": "true_or_false",
+    "input_ts": "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+    "meta_info": "[\"A numerical sequence of hourly aggregated Uber pickup counts (integer values) for a single New York City taxi zone, where each element represents the total number of pickups recorded in that zone during one hour.\", \"A time series of daily precipitation measurements (millimeters) for a single 1.5\\u00b0\\u00d71.5\\u00b0 latitude\\u2013longitude grid cell.\"]",
+    "question": "Is the following sequence the Wavelet Transform of the given time series?\n[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\nRespond ONLY with the letter of the correct choice (T or F).\n\nChoices:\nT: True.\nF: False.\n",
+    "answer": "T",
+    "domain": "[\"transport\", \"nature\"]",
+    "dataset": "[\"uber_tlc_hourly\", \"subseasonal_precip\"]",
+    "raw_ts": "[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]"
+  },
+  {
+    "task": "data_transformation",
+    "question_type": "true_or_false",
+    "input_ts": "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+    "meta_info": "[\"A time series of daily unit sales counts for a single product (SKU) at one Walmart store.\", \"A time series of daily precipitation measurements (millimeters) for a single 1.5\\u00b0\\u00d71.5\\u00b0 latitude\\u2013longitude grid cell.\"]",
+    "question": "Is the following sequence the First Order Difference of the given time series?\n[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\nRespond ONLY with the letter of the correct choice (T or F).\n\nChoices:\nT: True.\nF: False.\n",
+    "answer": "T",
+    "domain": "[\"sales\", \"nature\"]",
+    "dataset": "[\"m5\", \"subseasonal_precip\"]",
+    "raw_ts": "[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]"
+  },
+  {
+    "task": "data_transformation",
+    "question_type": "multiple_choices",
+    "input_ts": "[-1.3276, -0.5282, -0.8708, 0.157, 0.157, -0.2998, 0.3854, -0.414, -1.556, -1.4418, 0.157, 0.157, 1.6417, 1.6417, 2.7837, 1.2991, -0.985, -0.6424, -1.3276, 0.157, 0.2712, 0.157, -1.0992, -0.5282, 0.6138, 0.2712, 0.2712, 0.157, -0.5282, 1.8701, -0.5282, -0.0714]",
+    "meta_info": "[\"A time series of daily page\\u2010view counts for a single English Wikipedia article.\", \"A time series of daily unit sales counts for a single product (SKU) at one Walmart store.\", \"A time series of daily page\\u2010view counts for a single English Wikipedia article.\", \"A time series of daily page\\u2010view counts for a single English Wikipedia article.\"]",
+    "question": "Which of the following choices is most likely the First Order Difference of the given time series?\nRespond ONLY with the letter of the correct choice (A, B, C, or D).\n\nChoices:\nA: [0, 0.7994, -0.3426, 1.0278, 0, -0.4568, 0.6852, -0.7994, -1.142, 0.1142, 1.5989, 0, 1.4847, 0, 1.142, -1.4847, -2.2841, 0.3426, -0.6852, 1.4847, 0.1142, -0.1142, -1.2562, 0.571, 1.142, -0.3426, 0, -0.1142, -0.6852, 2.3983, -2.3983, 0.4568]\nB: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\nC: [0, -0.2784, 0.3248, 0.2784, -0.2784, 5.1504, -5.2432, 0.3712, -0.5104, -0.0928, -0.1392, -0.0928, 0.3248, 0.464, -0.464, 0.2784, 0.4176, -0.6032, 0.3248, -0.7424, 0.696, 0.5568, -0.8816, -0.2784, -0.1392, 0.1856, 0.0464, 0.0464, 0.0464, -0.464, -0.1856, 0.0464]\nD: [0, 0.7738, -0.7738, -1.2897, 0.7738, 1.8056, -1.2897, 0, -1.2897, 0.5159, -0.2579, 1.5476, -0.2579, 0, 0, 0.2579, -2.0635, 0.7738, 0, 0.5159, -0.2579, 2.5794, -2.3214, 2.0635, 1.2897, -3.8691, 0.7738, 0.2579, -0.2579, 0.2579, -0.7738, -0.7738]\n",
+    "answer": "A",
+    "domain": "[\"web\", \"sales\", \"web\", \"web\"]",
+    "dataset": "[\"wiki_daily_100k\", \"m5\", \"wiki_daily_100k\", \"wiki_daily_100k\"]",
+    "raw_ts": "[[37.0, 44.0, 41.0, 50.0, 50.0, 46.0, 52.0, 45.0, 35.0, 36.0, 50.0, 50.0, 63.0, 63.0, 73.0, 60.0, 40.0, 43.0, 37.0, 50.0, 51.0, 50.0, 39.0, 44.0, 54.0, 51.0, 51.0, 50.0, 44.0, 65.0, 44.0, 48.0], [0.0, 7.0, -3.0, 9.0, 0.0, -4.0, 6.0, -7.0, -10.0, 1.0, 14.0, 0.0, 13.0, 0.0, 10.0, -13.0, -20.0, 3.0, -6.0, 13.0, 1.0, -1.0, -11.0, 5.0, 10.0, -3.0, 0.0, -1.0, -6.0, 21.0, -21.0, 4.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, -6.0, 7.0, 6.0, -6.0, 111.0, -113.0, 8.0, -11.0, -2.0, -3.0, -2.0, 7.0, 10.0, -10.0, 6.0, 9.0, -13.0, 7.0, -16.0, 15.0, 12.0, -19.0, -6.0, -3.0, 4.0, 1.0, 1.0, 1.0, -10.0, -4.0, 1.0], [0.0, 3.0, -3.0, -5.0, 3.0, 7.0, -5.0, 0.0, -5.0, 2.0, -1.0000019073486328, 6.000001907348633, -1.0, 0.0, 0.0, 1.0, -8.0, 3.0, 0.0, 2.0, -1.0, 10.0, -9.0, 8.0, 5.0, -15.0, 3.0, 1.0, -1.0, 1.0, -3.0, -3.0]]"
+  },
+  {
+    "task": "temporal_relationship",
+    "question_type": "true_or_false",
+    "input_ts": "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+    "meta_info": "[\"A numerical sequence of hourly aggregated Uber pickup counts (integer values) for a single New York City taxi zone, where each element represents the total number of pickups recorded in that zone during one hour.\", \"A time series of arterial blood pressure waveform samples (mmHg) captured from a porcine model, with each sample representing the instantaneous invasive blood pressure measurement at a single time point.\"]",
+    "question": "Is the following patch the future continuation of the given time series?\n[0, 0, 0, 0, 0, 0]\nRespond ONLY with the letter of the correct choice (T or F).\n\nChoices:\nT: True.\nF: False.\n",
+    "answer": "T",
+    "domain": "[\"transport\", \"healthcare\"]",
+    "dataset": "[\"uber_tlc_hourly\", \"Health_PigArtPressure\"]",
+    "raw_ts": "[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]"
+  },
+  {
+    "task": "temporal_relationship",
+    "question_type": "multiple_choices",
+    "input_ts": "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+    "meta_info": "[\"A time series of daily unit sales counts for a single product (SKU) at one Walmart store.\", \"A time series of hourly electricity load measurements (in kW) for a single zone.\", \"A time series of hourly pedestrian count measurements from a single sensor in Melbourne.\", \"A time series of 5-minute traffic flow measurements (vehicle counts) from a single Bay Area sensor.\"]",
+    "question": "Which of the following choices is most likely the future continuation of the given time series?\nRespond ONLY with the letter of the correct choice (A, B, C, or D).\n\nChoices:\nA: [0.4973, 0.1671, -0.2276, -0.7165, -1.2239, -1.7123]\nB: [0, 0, 0, 0, 0, 0]\nC: [-0.873, -0.4457, 0.8337, 2.7393, 0.8221, -0.3572]\nD: [1.0069, 0.1787, 1.3382, 0.6093, 1.3713, 0.2449]\n",
+    "answer": "B",
+    "domain": "[\"sales\", \"energy\", \"transport\", \"transport\"]",
+    "dataset": "[\"m5\", \"gfc12_load\", \"pedestrian_counts\", \"PEMS03\"]",
+    "raw_ts": "[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [21762.0, 20973.0, 20030.0, 18862.0, 17650.0, 16483.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [51.0, 384.0, 1381.0, 2866.0, 1372.0, 453.0], [427.0, 402.0, 437.0, 415.0, 438.0, 404.0]]"
+  },
+  {
+    "task": "temporal_relationship",
+    "question_type": "ordering",
+    "input_ts": "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+    "meta_info": "[\"A time series of daily unit sales counts for a single product (SKU) at one Walmart store.\", \"A time series of daily spot exchange rate measurements (foreign currency units per U.S. dollar) for a single currency.\"]",
+    "question": "Is the following patch the future continuation of the given time series?\n[0, 0, 0, 0, 0, 0]\nRespond ONLY with the letter of the correct choice (T or F).\n\nChoices:\nT: True.\nF: False.\n",
+    "answer": "T",
+    "domain": "[\"sales\", \"finance\"]",
+    "dataset": "[\"m5\", \"exchange_rate\"]",
+    "raw_ts": "[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]"
+  },
+  {
+    "task": "temporal_relationship",
+    "question_type": "ordering",
+    "input_ts": "[-0.2816, -0.0224, -0.461, -0.461, 2.3501, 2.5893, 1.0143, -0.0623, -0.2218, -0.461, -0.3414, -0.3015, -0.1421, -0.4012, -0.5607, -0.4212, -0.5209, -0.4411, -0.5408, -0.2816, -0.461, -0.5607, -0.3414, 0.157]",
+    "meta_info": "[\"A time series of daily page\\u2010view counts for a single English Wikipedia article.\", \"A time series of daily unit sales counts for a single product (SKU) at one Walmart store.\", \"A time series of daily sales quantities for a single pasta SKU, accompanied by a binary indicator denoting promotional days.\", \"A time series of hourly pedestrian count measurements from a single sensor in Melbourne.\"]",
+    "question": "Which of the following choices is most likely the future continuation of the given time series?\nRespond ONLY with the letter of the correct choice (A, B, C, or D).\n\nChoices:\nA: [-0.461, -0.481, -0.3015, 3.8054, -0.3414, -0.1022]\nB: [2.4792, -0.2947, 0.2601, -0.2947, -0.8495, -0.8495]\nC: [-0.095, 1.5045, 0.3781, 0.7385, 0.9638, 0.6484]\nD: [0, 0, 0, 0, 0, 0]\n",
+    "answer": "A",
+    "domain": "[\"web\", \"sales\", \"sales\", \"transport\"]",
+    "dataset": "[\"wiki_daily_100k\", \"m5\", \"hierarchical_sales\", \"pedestrian_counts\"]",
+    "raw_ts": "[[29.0, 42.0, 20.0, 20.0, 161.0, 173.0, 94.0, 40.0, 32.0, 20.0, 26.0, 28.0, 36.0, 23.0, 15.0, 22.0, 17.0, 21.0, 16.0, 29.0, 20.0, 15.0, 26.0, 51.0], [20.0, 19.0, 28.0, 233.99998474121094, 26.0, 38.0], [6.0, 1.0, 2.0, 1.0, 0.0, 0.0], [76.0, 147.0, 97.0, 113.0, 123.0, 109.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]"
+  },
+  {
+    "task": "temporal_relationship",
+    "question_type": "ordering",
+    "input_ts": "[0, 0, 0, 0, 0, 0]",
+    "meta_info": "[\"A numerical sequence of hourly aggregated Uber pickup counts (integer values) for a single New York City taxi zone, where each element represents the total number of pickups recorded in that zone during one hour.\"]",
+    "question": "The given time series is the first patch of the sequence.\nBelow are the remaining patches, labeled as A, B, C, and D.\nArrange A, B, C, D in the correct order to reconstruct the original sequence.\n\nPatches:\nA: [0, 0, 0, 0, 0, 0]\nB: [0, 0, 0, 0, 0, 0]\nC: [0, 0, 0, 0, 0, 0]\nD: [0, 0, 0, 0, 0, 0]\n",
+    "answer": "B,D,A,C",
+    "domain": "[\"transport\"]",
+    "dataset": "[\"uber_tlc_hourly\"]",
+    "raw_ts": "[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]"
+  },
+  {
+    "task": "classification",
+    "question_type": "multiple_choices",
+    "input_ts": "[-0.4468, -0.3771, -0.1922, 0.0392, 0.2769, 0.4625, 0.4249, 0.6537, 0.906, 1.1923, 1.3654, 1.4636, 1.4756, 1.4157, 1.2927, 1.1647, 0.9506, 0.7103, 0.4829, 0.2748, 0.0726, -0.0671, -0.2461, -0.4408, -0.5067, -0.4089, -0.2023, 0.0344, 0.2895, 0.5444, 0.7994, 1.0522, 1.3055, 1.5261, 1.4958, 1.3457, 1.3353, 1.3569, 1.3736, 1.4266, 1.4487, 1.4807, 1.3843, 1.1806, 0.9615, 0.6695, 0.3761, 0.1434, -0.1492, -0.3565, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092, -1.092]",
+    "meta_info": "This time series comes from a dataset capturing hand and finger bone outlines extracted from medical images to support classification and prediction tasks related to bone outline detection accuracy, subject age group estimation, and Tanner-Whitehouse developmental scoring for pediatric bone age assessment.",
+    "question": "Classify the given time series into one of the categories below.\nRespond ONLY with the letter of the correct choice (A, B).\n\nChoices:\nA: correct\nB: incorrect\n",
+    "answer": "B",
+    "domain": "healthcare",
+    "dataset": "UCR_Classification_PhalangesOutlinesCorrect",
+    "raw_ts": "[-0.4439998269081116, -0.37471920251846313, -0.19103141129016876, 0.03898414596915245, 0.2752005457878113, 0.45963504910469055, 0.4222676455974579, 0.6495561599731445, 0.9003493785858154, 1.1848739385604858, 1.3568092584609985, 1.4544645547866821, 1.4663467407226562, 1.4068057537078857, 1.28460693359375, 1.1574409008026123, 0.9446642994880676, 0.7058831453323364, 0.479893296957016, 0.27305784821510315, 0.07209859788417816, -0.06665743887424469, -0.2445988953113556, -0.4380587041378021, -0.5035408735275269, -0.40630778670310974, -0.2010631412267685, 0.03417930379509926, 0.2877320945262909, 0.5410251617431641, 0.79438316822052, 1.0455985069274902, 1.2973332405090332, 1.5165053606033325, 1.4863777160644531, 1.3372329473495483, 1.3269089460372925, 1.3483684062957764, 1.3650230169296265, 1.417616605758667, 1.4395954608917236, 1.4713788032531738, 1.375606656074524, 1.1731865406036377, 0.9555076956748962, 0.6653017401695251, 0.3737647235393524, 0.14254796504974365, -0.14827480912208557, -0.3542661666870117, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583, -1.08518648147583]"
+  },
+  {
+    "task": "temporal_relationship",
+    "question_type": "ordering",
+    "input_ts": "[-0.1741, -0.1741, -0.1741, -0.1741, -0.1741, -0.1741]",
+    "meta_info": "[\"A numerical sequence of hourly aggregated Uber pickup counts (integer values) for a single New York City taxi zone, where each element represents the total number of pickups recorded in that zone during one hour.\"]",
+    "question": "The given time series is the first patch of the sequence.\nBelow are the remaining patches, labeled as A, B, C, and D.\nArrange A, B, C, D in the correct order to reconstruct the original sequence.\n\nPatches:\nA: [-0.1741, -0.1741, -0.1741, -0.1741, -0.1741, -0.1741]\nB: [-0.1741, -0.1741, -0.1741, -0.1741, -0.1741, -0.1741]\nC: [-0.1741, -0.1741, -0.1741, -0.1741, -0.1741, -0.1741]\nD: [-0.1741, -0.1741, -0.1741, -0.1741, -0.1741, -0.1741]\n",
+    "answer": "B,A,C,D",
+    "domain": "[\"transport\"]",
+    "dataset": "[\"uber_tlc_hourly\"]",
+    "raw_ts": "[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]"
+  },
+  {
+    "task": "data_transformation",
+    "question_type": "true_or_false",
+    "input_ts": "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]",
+    "meta_info": "[\"A numerical sequence of hourly aggregated Uber pickup counts (integer values) for a single New York City taxi zone, where each element represents the total number of pickups recorded in that zone during one hour.\", \"A time series of daily unit sales counts for a single product (SKU) at one Walmart store.\"]",
+    "question": "Is the following sequence the First Order Difference of the given time series?\n[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\nRespond ONLY with the letter of the correct choice (T or F).\n\nChoices:\nT: True.\nF: False.\n",
+    "answer": "F",
+    "domain": "[\"transport\", \"sales\"]",
+    "dataset": "[\"uber_tlc_hourly\", \"m5\"]",
+    "raw_ts": "[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]"
+  }
+]

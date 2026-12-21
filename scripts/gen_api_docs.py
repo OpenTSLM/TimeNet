@@ -213,26 +213,29 @@ def _write_index(by_package: dict[str, list[ApiModule]]) -> None:
     (OUTPUT_DIR / "index.md").write_text("\n".join(parts).rstrip() + "\n", encoding="utf-8")
 
 
-def _nav_line(by_package: dict[str, list[ApiModule]]) -> str:
-    """Build the single-line 'API Reference' nav entry for zensical.toml.
+def _nav_lines(by_package: dict[str, list[ApiModule]]) -> list[str]:
+    """Build the 'API Reference' nav entry for zensical.toml, with one page per line.
+
+    One page per line keeps a diff readable: a new module adds one line. TOML allows the line breaks
+    because they fall inside the entry's array value.
 
     Args:
         by_package: Documented modules grouped by package root name.
 
     Returns:
-        A TOML inline-table array line (without indentation).
+        The lines of the entry, without the indentation of the nav.
     """
-    items = ['{ "Overview" = "api/index.md" }']
+    items = ['{ "Overview" = "api/index.md" },']
     for mods in by_package.values():
-        items += [f'{{ "{mod.dotted}" = "api/{mod.dotted}.md" }}' for mod in mods]
-    return '{ "API Reference" = [' + ", ".join(items) + "] },"
+        items += [f'{{ "{mod.dotted}" = "api/{mod.dotted}.md" }},' for mod in mods]
+    return ['{ "API Reference" = [', *(f"  {item}" for item in items), "] },"]
 
 
-def _rewrite_nav(nav_line: str) -> None:
+def _rewrite_nav(nav_lines: list[str]) -> None:
     """Replace the marked api-nav region of zensical.toml in place.
 
     Args:
-        nav_line: The generated 'API Reference' nav line to inject.
+        nav_lines: The generated 'API Reference' nav lines to inject.
 
     Raises:
         SystemExit: If the marker region is missing or duplicated.
@@ -245,7 +248,8 @@ def _rewrite_nav(nav_line: str) -> None:
 
     def _sub(match: re.Match[str]) -> str:
         indent = match.group("indent")
-        return f"{indent}{NAV_BEGIN}\n{indent}{nav_line}\n{indent}{NAV_END}"
+        body = "\n".join(f"{indent}{line}" for line in nav_lines)
+        return f"{indent}{NAV_BEGIN}\n{body}\n{indent}{NAV_END}"
 
     new_text, count = pattern.subn(_sub, text)
     if count != 1:
@@ -273,7 +277,7 @@ def main() -> None:
     for mod in all_mods:
         _write_stub(mod)
     _write_index(by_package)
-    _rewrite_nav(_nav_line(by_package))
+    _rewrite_nav(_nav_lines(by_package))
     print(f"Generated {len(all_mods)} API pages + index; rewrote api-nav in {CONFIG_FILE.name}")
 
 

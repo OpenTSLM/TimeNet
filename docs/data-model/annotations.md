@@ -113,6 +113,11 @@ record = Record(
 Use `metadata` for untyped implementation details. Use an Annotation when consumers need a named,
 typed fact.
 
+Metadata is never passed as model input. It holds provenance and identifiers, such as a run name or
+a serial number. A fact that a model may see, such as the placement of a sensor, belongs in an
+Annotation, and a task selects it in `input_annotations`. [Prompt renderers](../prompts.md) leave
+all metadata out.
+
 ## Points and intervals
 
 A `TimePoint` marks one offset. A `TimeInterval` covers a half-open range, `[start, end)`.

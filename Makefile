@@ -54,8 +54,10 @@ test-connectors:
 # --allow-only trips on PEP 639 combined expressions (e.g. numpy's "BSD-3-Clause AND 0BSD AND ..."),
 # while --partial-match --fail-on only fires when a copyleft token actually appears. A dep whose
 # metadata declares no license reports UNKNOWN and is not gated; scan the printed table if one shows up.
+# pip-licenses 6 reads the free-text License field before the classifiers. Some packages, such as
+# matplotlib and pandas, put their whole license text there, and "GPL" matches inside it.
 license-check:
-	uv run --with "pip-licenses>=5.0" pip-licenses --partial-match \
+	uv run --with "pip-licenses>=5.0,<6" pip-licenses --partial-match \
 		--fail-on="GPL;LGPL;AGPL;SSPL;EUPL;CDDL;OSL" \
 		--format=markdown
 

@@ -27,21 +27,38 @@ layouts used during early development. This TimeNet reads neither of them.
 _IN_MEMORY_DATABASE = "an in-memory control database"
 """What an error names in place of a file for a control database without one."""
 
+_SMALL_RELEASE_CONFIG: dict[str, str | bool | int | float | list[str]] = {
+    "default_block_size": 16_384,
+    "storage_compatibility_version": "v1.5.0",
+}
+"""DuckDB settings that make a new control database small on disk: the smallest block and a newer storage format.
+
+Each table takes at least one block, 256 KiB by default, and the newer format packs the metadata into fewer
+blocks. DuckDB reads both from the file, so a reader needs no setting, but it must be DuckDB 1.5 or newer. The control
+database of a small release shrinks from about 4.5 MB to about 300 KB.
+"""
+
 CATALOG_ERRORS = (duckdb.CatalogException, duckdb.BinderException, duckdb.ConversionException)
 """DuckDB errors that mean a catalog lacks a table, column, or type that a read expects."""
 
 
-def connect_control(path: Path, *, read_only: bool = False) -> duckdb.DuckDBPyConnection:
+def connect_control(
+    path: Path, *, read_only: bool = False, optimize_for_small_release: bool = False
+) -> duckdb.DuckDBPyConnection:
     """Open a TimeF control database.
 
     Args:
         path: Local path to ``control.duckdb``.
         read_only: Open an immutable published database without write access.
+        optimize_for_small_release: Minimize the size of a small release's control database. A large release
+            reads more slowly.
 
     Returns:
         An open DuckDB connection owned by the caller.
     """
-    return duckdb.connect(str(path), read_only=read_only)
+    return duckdb.connect(
+        str(path), read_only=read_only, config=_SMALL_RELEASE_CONFIG if optimize_for_small_release else {}
+    )
 
 
 def create_control_schema(connection: duckdb.DuckDBPyConnection) -> None:

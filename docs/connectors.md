@@ -257,6 +257,49 @@ To test and type check these connectors, run `timenet-build check <DATASETS_DIR>
 your package. Set `DATASETS_DIR` to the directory of its datasets package. See
 [`timenet-build check`](cli/build.md#check-command).
 
+## Prompt snapshots
+
+Prompt snapshots show how TimeNet renders a few representative tasks of your dataset into prompts. A
+reviewer sees them in the pull request: `prompt.md` with the rendered text, and a plot of each
+Signal. They are also used as tests: A test fails when the rendered text, the order of the parts, or
+a Signal's span or length changes. See [Snapshot a renderer](prompts.md#snapshot-a-renderer) for
+what a snapshot holds.
+
+The tests do not run your connector. They render a selection of tasks that a full build froze into a
+small fixture. To add snapshots:
+
+1. Build the version in your card: `timenet-build build <org>/<name>`.
+2. Pick a few tasks, for example one or two per task type or task family. Add a test to the
+   `tests/` folder of your connector, and pass each task's ID in the release with a description of
+   why you selected it to the `check_prompt_snapshots` fixture. The description goes into the header
+   of the task's `prompt.md`, for a reviewer:
+
+   ```python
+   def test_prompt_snapshots(check_prompt_snapshots):
+       check_prompt_snapshots(
+           {
+               12: "Representative task for classification of a short window.",
+               1033: "An answer task with a rationale.",
+           }
+       )
+   ```
+
+3. Run the test with `--refresh-prompt-fixture`, for example
+   `pytest <connector folder>/tests --refresh-prompt-fixture`. The test reads the listed tasks from the
+   build in your local registry (`TIMENET_LOCAL_REGISTRY`, else `~/.timenet/registry`), and writes
+   `tests/prompt_fixture/` and `tests/prompt_snapshots/`.
+4. Check the generated `prompt.md` files and commit both folders.
+
+`timenet-connectors` installs a pytest plugin that adds the fixture and the flags, so they also work
+in a connector package outside the TimeNet repository. `timenet-build check` runs the test with the
+other tests of your connector. The parent of the fixture must be the release of the current card, so
+a new `dataset_version` fails until you build it and run step 3 again. A change to the listed tasks
+also needs step 3. A failed check names every snapshot that differs.
+
+After a change to a renderer, run the test with `--update-prompt-snapshots`. It renders the snapshots
+again from the fixture, without a build, and removes the snapshots of tasks that are no longer
+listed.
+
 ## Dependencies and credentials
 
 A connector declares the libraries its source needs in a `requirements.txt` beside its
@@ -313,9 +356,11 @@ already parallelizes the transfer of a single object. Both backends skip an exis
 
 Pin every source file outside the Hub. Use a versioned or commit-pinned URL, never a moving branch
 such as `master`, and pass its `sha256`. A mismatch fails the download. A cached file is used again
-only while it matches its pin. `ensure_archive` also takes a `filename` override, for URLs whose
-path has no usable name, for example a trailing slash or a `/download` suffix. Call these helpers
-from `download_async`:
+only while it matches its pin. Google Drive keeps no file revisions, so pin a Drive file by its
+hash: `Artifact.from_google_drive(file_id, dest, sha256=...)` requires one, and
+`google_drive_download_url(file_id)` gives the URL for `ensure_archive`. `ensure_archive` also takes
+a `filename` override, for URLs whose path has no usable name, for example a trailing slash or a
+`/download` suffix. Call these helpers from `download_async`:
 
 ```python
 from timenet_connectors.download import Artifact, ensure_archive, download_files

@@ -1,15 +1,4 @@
 # yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
-#
-# The charts that ARFBench released for its 750 questions. The metric series and the details of the
-# questions are in `datadog/arfbench`; see the comment in its card.
-#
-# A chart is one record with the PNG as an RGBA image signal. There is one chart per metric and one
-# per metric pair that a question cites. The charts are tensors, so the dataset uses the Zarr
-# values backend.
-#
-# Each question becomes one test task over its charts. For a metric pair, the combined chart comes
-# first, then the chart of each metric. A task carries the row of the question as `question_index`
-# in its metadata, the same as the series task in `datadog/arfbench`, so a consumer can pair them.
 yaml_schema_version: 1
 dataset_id: datadog/arfbench-charts
 dataset_version: 1.0.0

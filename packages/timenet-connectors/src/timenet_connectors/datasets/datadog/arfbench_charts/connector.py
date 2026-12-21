@@ -1,7 +1,12 @@
 """Convert the ARFBench charts and questions to TimeF.
 
-Each chart becomes one Record and each question becomes one chart task. The charts are image
-tensors, so the dataset uses the Zarr backend.
+Each chart becomes one Record, with the PNG as an RGBA image signal. There is one chart per metric
+and one per metric pair that a question cites. The charts are image tensors, so the dataset uses
+the Zarr backend.
+
+Each question becomes one test task over its charts. For a metric pair, the combined chart comes
+first, then the chart of each metric. A task carries the row of the question as ``question_index``
+in its metadata, the same as the series task in ``datadog/arfbench``, so a consumer can pair them.
 """
 
 from __future__ import annotations

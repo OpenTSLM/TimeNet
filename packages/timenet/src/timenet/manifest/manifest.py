@@ -179,15 +179,19 @@ class Manifest(TimeFModel):
         validated = type(self).model_validate(self)
         return validated.model_dump(mode="json", by_alias=True)
 
-    def to_json(self) -> str:
-        """Serialize the manifest to a pretty JSON string.
+    def to_json(self, *, compact: bool = False) -> str:
+        """Serialize the manifest to a JSON string.
+
+        Args:
+            compact: Write it on one line, without indentation, for a small release such as a test fixture.
+                By default, it is indented for a reader.
 
         Returns:
             The JSON text.
         """
         # Apply the same validation as to_dict() to catch changes in nested dictionaries.
         validated = type(self).model_validate(self)
-        return validated.model_dump_json(indent=2, by_alias=True)
+        return validated.model_dump_json(indent=None if compact else 2, by_alias=True)
 
     def difference_from(self, other: "Manifest") -> ReleaseDifference | None:
         """Compare this manifest with another one of the same release, ignoring their build environments.

@@ -7,6 +7,9 @@ import pytest
 from timenet.config import TimeNetSettings
 
 
+pytest_plugins = ["pytester", "timenet.testing.pytest_plugin"]
+
+
 @pytest.fixture(autouse=True)
 def _timenet_state(tmp_path_factory, monkeypatch):
     """Set up an empty store, registry and cache for each test.
