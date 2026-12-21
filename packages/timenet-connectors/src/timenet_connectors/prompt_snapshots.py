@@ -5,9 +5,10 @@ A connector opts in with a test that passes its tasks to the ``check_prompt_snap
 Use ``--update-prompt-snapshots`` to update snapshots from the saved fixture.
 """
 
-from collections.abc import Generator, Iterator, Mapping
+from collections import Counter
+from collections.abc import Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import re
 import shutil
@@ -16,11 +17,11 @@ import tempfile
 from timenet.dataset import TimeFDataset
 from timenet.dataset.edit import mask_outside_task_scopes
 from timenet.errors import TimeFNotFoundError, TimeFValidationError
-from timenet.prompts import PromptRenderer
+from timenet.prompts import PromptRenderer, VerbosePromptRenderer
 from timenet.reader import LoadPlan, TimeFReader
 from timenet.registry import open_local_version
 from timenet.registry._paths import release_dir  # ruff: ignore[import-private-name]
-from timenet.testing import SNAPSHOT_RENDERERS, assert_prompt_snapshot, write_prompt_snapshot
+from timenet.testing import assert_prompt_snapshot, write_prompt_snapshot
 from timenet.testing.prompt_snapshots import UPDATE_FLAG
 from timenet.types import DatasetMetadata, MissingReason, MissingValues, Task
 from timenet.types.reference_keys import ParentAlias
@@ -42,46 +43,62 @@ FIXTURE_MISSING_VALUES = MissingValues(
     reason=MissingReason.REDACTED, description="Removed from the prompt fixture, because no listed task references it."
 )
 """The reason given for fixture values removed outside task scopes."""
-_RENDERER_FOLDER_NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-"""What the name of an extra renderer must match: one folder below ``tests/prompt_snapshots/``, such as ``exam``."""
+_RENDERER_CLASS_SUFFIX = "PromptRenderer"
+"""The end of a renderer's class name that its snapshot folder leaves out, as in ``VerbosePromptRenderer``."""
+_CAMEL_CASE_WORD_START_PATTERN = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+"""Where a word starts inside a class name: ``TimeSeriesExam`` has ``Time``, ``Series`` and ``Exam``, ``ShortQA`` has
+``Short`` and ``QA``."""
+
+
+@dataclass(frozen=True)
+class PromptSnapshot:
+    """A task of the connector's release to snapshot, and the renderer that renders it.
+
+    The snapshot goes into ``tests/prompt_snapshots/<renderer>/<task id>/``. ``<renderer>`` is the class name of the
+    renderer in snake case without ``PromptRenderer``, such as ``verbose`` or ``time_series_exam``. When an
+    earlier snapshot in the list already has that folder, such as one of the same task with another renderer of
+    the same class, the task folder gets the suffix ``_02``, ``_03`` and so on.
+    """
+
+    task: int
+    """The task's ID in the connector's release."""
+    description: str
+    """What the snapshot shows, for its reviewer."""
+    renderer: PromptRenderer = field(default_factory=VerbosePromptRenderer)
+    """The renderer of the snapshot. The default, the verbose renderer, writes everything that a task holds."""
 
 
 def assert_connector_prompt_snapshots(
     connector_dir: Path,
-    descriptions: Mapping[int, str],
+    prompt_snapshots: Mapping[int, str] | Sequence[PromptSnapshot],
     *,
     update: bool,
     refresh_from: Path | None,
-    renderers: Mapping[str, PromptRenderer] | None = None,
 ) -> None:
     """Check the prompt fixture and the prompt snapshots of a connector, or write them again.
 
     The fixture must have its own ID, come from the card's release and hold exactly the listed tasks. Each listed
-    task has a snapshot per snapshot renderer in ``tests/prompt_snapshots/<renderer>/<task id>/``, and no other
-    snapshot folder may be there. The snapshot renderers are those of :data:`~timenet.testing.SNAPSHOT_RENDERERS`,
-    then the extra ``renderers``. The check makes every comparison before it fails, so the message names each
-    difference.
+    snapshot is in the folder that :class:`PromptSnapshot` names, and no other snapshot folder may be there. The
+    check makes every comparison before it fails, so the message names each difference.
 
     Args:
         connector_dir: The connector folder, which holds ``dataset.yaml`` and ``tests/``.
-        descriptions: What each listed task shows, for a reviewer of its snapshot, by the task's ID in the
-            connector's release. The snapshots follow its order.
+        prompt_snapshots: The snapshots, in their order. A mapping lists the description of each task by its ID
+            in the connector's release, for a snapshot with the verbose renderer.
         update: Render the snapshots again from the fixture instead of comparing them, as
             ``--update-prompt-snapshots`` asks.
         refresh_from: A local registry with a build of the card's release, to freeze the listed tasks from into
             a new fixture and to render the snapshots from it, as ``--refresh-prompt-fixture`` asks. ``None``
             uses the committed fixture.
-        renderers: Extra renderers, such as one that the connector ships, by the name of their snapshot folder.
 
     Raises:
-        TimeFValidationError: If ``descriptions`` is empty or holds a blank description, if an extra renderer's
-            name is not a folder name or is the name of a built-in snapshot renderer, if ``refresh_from``
+        TimeFValidationError: If ``prompt_snapshots`` is empty or holds a blank description, if ``refresh_from``
             holds no build of the card's release, or if the fixture does not match the card and the listed
             tasks. The message names the flag that refreshes the fixture.
-        AssertionError: If a snapshot differs from the rendered task, or a folder holds the snapshot of a task
-            or renderer that is not listed.
+        AssertionError: If a snapshot differs from the rendered task, or a folder holds a snapshot that is not
+            listed.
     """  # ruff: ignore[docstring-extraneous-exception] - TimeFValidationError is raised by the helpers
-    snapshots = _ConnectorSnapshots(connector_dir, descriptions, dict(renderers or {}))
+    snapshots = _ConnectorSnapshots(connector_dir, _listed_prompt_snapshots(prompt_snapshots))
     if refresh_from is not None:
         _refresh_prompt_fixture(snapshots, _release_dir_in(refresh_from, snapshots))
         return
@@ -100,39 +117,20 @@ class _ConnectorSnapshots:
     """The prompt snapshots of one connector folder: its card, the listed tasks, the fixture and the snapshots.
 
     Raises:
-        TimeFValidationError: If ``descriptions`` is empty or holds a blank description, or if an extra renderer's
-            name is not a folder name or is the name of a built-in snapshot renderer.
+        TimeFValidationError: If ``prompt_snapshots`` is empty or holds a blank description.
     """
 
     connector_dir: Path
     """The connector folder, which holds ``dataset.yaml`` and ``tests/``."""
-    descriptions: Mapping[int, str]
-    """What each listed task shows, by the task's ID in the connector's release."""
-    extra_renderers: Mapping[str, PromptRenderer]
-    """The renderers that the connector adds to :data:`~timenet.testing.SNAPSHOT_RENDERERS`, by folder name."""
+    prompt_snapshots: tuple[PromptSnapshot, ...]
+    """The listed snapshots, in their order."""
 
     def __post_init__(self) -> None:
-        if not self.descriptions:
+        if not self.prompt_snapshots:
             raise TimeFValidationError(f"{self.connector_dir} lists no task for its prompt snapshots")
-        blank = [task_id for task_id, text in self.descriptions.items() if not text.strip()]
+        blank = [snapshot.task for snapshot in self.prompt_snapshots if not snapshot.description.strip()]
         if blank:
             raise TimeFValidationError(f"the prompt snapshot tasks {blank} of {self.connector_dir} need a description")
-        for name in self.extra_renderers:
-            if name in SNAPSHOT_RENDERERS:
-                raise TimeFValidationError(
-                    f"the extra prompt snapshot renderer {name!r} of {self.connector_dir} has the name of a built-in "
-                    "snapshot renderer; give it another name"
-                )
-            if not _RENDERER_FOLDER_NAME_PATTERN.fullmatch(name):
-                raise TimeFValidationError(
-                    f"the extra prompt snapshot renderer {name!r} of {self.connector_dir} needs a folder name of "
-                    "letters, digits, '.', '_' and '-' that starts with a letter or a digit"
-                )
-
-    @property
-    def renderers(self) -> Mapping[str, PromptRenderer]:
-        """Every snapshot renderer by folder name: the built-in ones, then the extra ones."""
-        return {**SNAPSHOT_RENDERERS, **self.extra_renderers}
 
     @property
     def tests_dir(self) -> Path:
@@ -156,8 +154,8 @@ class _ConnectorSnapshots:
 
     @property
     def task_ids(self) -> list[int]:
-        """The IDs of the listed tasks, in their order."""
-        return list(self.descriptions)
+        """The IDs of the listed tasks, each once, in their order."""
+        return list(dict.fromkeys(snapshot.task for snapshot in self.prompt_snapshots))
 
     def fixture_release_dir(self) -> Path:
         """Return the folder of the release in ``tests/prompt_fixture/``.
@@ -170,10 +168,10 @@ class _ConnectorSnapshots:
 
 @dataclass(frozen=True)
 class _SnapshotTask:
-    """One snapshot to write or to check: a listed task with one snapshot renderer."""
+    """One snapshot to write or to check: a listed task with its renderer."""
 
     folder: str
-    """The snapshot's folder below ``tests/prompt_snapshots/``: ``<renderer name>/<task id>``."""
+    """The snapshot's folder below ``tests/prompt_snapshots/``, such as ``verbose/12``."""
     task: Task
     renderer: PromptRenderer
     title: str
@@ -184,23 +182,59 @@ class _SnapshotTask:
     """What the task shows, from the connector's prompt snapshot test."""
 
 
+def _listed_prompt_snapshots(
+    prompt_snapshots: Mapping[int, str] | Sequence[PromptSnapshot],
+) -> tuple[PromptSnapshot, ...]:
+    """Return the listed snapshots, with a verbose snapshot per task for a mapping of descriptions by task ID."""
+    if isinstance(prompt_snapshots, Mapping):
+        return tuple(PromptSnapshot(task_id, description) for task_id, description in prompt_snapshots.items())
+    return tuple(prompt_snapshots)
+
+
+def _renderer_folder_name(renderer: PromptRenderer) -> str:
+    """Return the snapshot folder of a renderer: its class name in snake case without ``PromptRenderer``.
+
+    The folder of a private class such as ``_ShortQAPromptRenderer`` is ``short_qa``, without the underscore.
+    """
+    class_name = type(renderer).__name__.lstrip("_")
+    words = class_name.removesuffix(_RENDERER_CLASS_SUFFIX) or class_name
+    return _CAMEL_CASE_WORD_START_PATTERN.sub("_", words).lower()
+
+
+def _snapshot_folders(prompt_snapshots: Sequence[PromptSnapshot]) -> list[str]:
+    """Return the folder of each snapshot below ``tests/prompt_snapshots/``, as :class:`PromptSnapshot` describes."""
+    folders = []
+    uses_so_far: Counter[str] = Counter()
+    for snapshot in prompt_snapshots:
+        folder = f"{_renderer_folder_name(snapshot.renderer)}/{snapshot.task}"
+        uses_so_far[folder] += 1
+        folders.append(folder if uses_so_far[folder] == 1 else f"{folder}_{uses_so_far[folder]:02d}")
+    return folders
+
+
 def _snapshot_tasks(snapshots: _ConnectorSnapshots, release_dir: Path) -> Iterator[_SnapshotTask]:
-    """Yield each listed task of the release with each snapshot renderer.
+    """Yield each listed snapshot with its task from the release.
 
     The release stays open while the caller iterates, because a task reads its values from it.
     """
     release = snapshots.release
     with TimeFReader(open_local_version(release_dir)) as reader:
         tasks = reader.get_many(Task, snapshots.task_ids, parent=release, load=LoadPlan.ALL_EAGER)
-        for renderer_name, renderer in snapshots.renderers.items():
-            for (task_id, description), task in zip(snapshots.descriptions.items(), tasks, strict=True):
-                yield _SnapshotTask(
-                    f"{renderer_name}/{task_id}", task, renderer, f"Task {task_id}", str(release), description
-                )
+        task_by_id = dict(zip(snapshots.task_ids, tasks, strict=True))
+        folders = _snapshot_folders(snapshots.prompt_snapshots)
+        for snapshot, folder in zip(snapshots.prompt_snapshots, folders, strict=True):
+            yield _SnapshotTask(
+                folder,
+                task_by_id[snapshot.task],
+                snapshot.renderer,
+                f"Task {snapshot.task}",
+                str(release),
+                snapshot.description,
+            )
 
 
 def _compare_snapshots(snapshots: _ConnectorSnapshots, release_dir: Path) -> None:
-    """Compare the snapshot of each listed task and renderer, and check that no other snapshot folder is there.
+    """Compare each listed snapshot, and check that no other snapshot folder is there.
 
     Raises:
         AssertionError: If a snapshot differs, or a folder is not listed, naming each one.
@@ -225,7 +259,7 @@ def _compare_snapshots(snapshots: _ConnectorSnapshots, release_dir: Path) -> Non
     found = {path.relative_to(snapshot_dir).as_posix() for path in snapshot_dir.glob("*/*") if path.is_dir()}
     if found - expected:
         failures.append(
-            f"{snapshot_dir} holds snapshots of tasks or renderers that are not listed: {sorted(found - expected)}. "
+            f"{snapshot_dir} holds snapshots that are not listed: {sorted(found - expected)}. "
             f"Run pytest with {UPDATE_FLAG} to remove them."
         )
     if failures:
@@ -341,7 +375,7 @@ def _replace_folders_from_staging(staging: Path, snapshots: _ConnectorSnapshots,
 
 
 def _write_snapshots(snapshots: _ConnectorSnapshots, release_dir: Path, target: Path) -> None:
-    """Write a snapshot per listed task and snapshot renderer, from the release, into ``target``."""
+    """Write each listed snapshot, from the release, into ``target``."""
     for item in _snapshot_tasks(snapshots, release_dir):
         write_prompt_snapshot(
             item.task,

@@ -300,18 +300,34 @@ After a change to a renderer, run the test with `--update-prompt-snapshots`. It 
 again from the fixture, without a build, and removes the snapshots of tasks that are no longer
 listed.
 
-Every connector gets the snapshots of the verbose renderer, because it writes everything a task
-holds. A connector that ships its own renderer can snapshot that renderer too. Pass it in
-`renderers`, by the name of its snapshot folder. Its snapshots go into
-`tests/prompt_snapshots/<name>/`, next to the verbose ones:
+The snapshots above use the verbose renderer, because it writes everything a task holds. To
+snapshot a task with another renderer, such as one that your connector ships, list `PromptSnapshot`
+entries instead. An entry without a renderer uses the verbose one, and a task can have several
+entries:
 
 ```python
+from timenet_connectors.prompt_snapshots import PromptSnapshot
+
+
 def test_prompt_snapshots(check_prompt_snapshots):
     check_prompt_snapshots(
-        {12: "Representative task for classification of a short window."},
-        renderers={"exam": ExamPromptRenderer(signal_renderer=BasicPromptRenderer())},
+        [
+            PromptSnapshot(task=12, description="A short window."),
+            PromptSnapshot(
+                task=12,
+                description="The same task in the exam prompt.",
+                renderer=ExamPromptRenderer(
+                    signal_renderer=BasicPromptRenderer()
+                ),
+            ),
+        ]
     )
 ```
+
+A snapshot goes into `tests/prompt_snapshots/<renderer>/<task id>/`. `<renderer>` is the class name
+of the renderer in snake case without `PromptRenderer`, such as `verbose` or `exam` above. When a
+task has two entries with renderers of the same class, the later one gets the folder
+`<task id>_02`, then `_03` and so on, in the order of the list.
 
 ## Dependencies and credentials
 
