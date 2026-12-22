@@ -6,8 +6,10 @@ import edfio
 import numpy as np
 import pytest
 
-from timenet.errors import TimeFFormatError
-from timenet_connectors.bases.edf import reader
+from timenet.dataset import RegularAxis
+from timenet.errors import TimeFFormatError, TimeFValidationError
+from timenet.types import TimeSeriesSpec, ureg
+from timenet_connectors.bases.edf import reader, timeseries
 
 
 _NUM_RECORDS = 10
@@ -292,6 +294,41 @@ def test_build_signal_loader_logs_bytes_after_the_last_record_only_when_the_file
     load()
 
     assert "bytes after the last one" not in caplog.text
+
+
+_ANY_SPEC = TimeSeriesSpec(spec_type="eeg", name="Any", unit_value=ureg.microvolt)
+
+
+def test_build_channels_builds_each_channel_from_its_header_position_in_the_requested_order(tmp_path):
+    file = reader.open_edf(_write_psg(tmp_path))
+    channels = [
+        timeseries.EdfChannel(index=1, label="Resp oro-nasal", signal_name="resp", spec=_ANY_SPEC),
+        timeseries.EdfChannel(index=0, label="EEG Fpz-Cz", signal_name="eeg", spec=_ANY_SPEC),
+    ]
+    signals = timeseries.build_channels(file, channels)
+    assert [signal.name for signal in signals] == ["resp", "eeg"]
+    assert [signal.time_axis for signal in signals] == [
+        RegularAxis.from_rate_hz(_SLOW_RATE),
+        RegularAxis.from_rate_hz(_FAST_RATE),
+    ]
+    assert [signal.n_values for signal in signals] == [_SLOW_RATE * _NUM_RECORDS, _FAST_RATE * _NUM_RECORDS]
+    np.testing.assert_allclose(signals[0].to_numpy(), reader.read_signal(file, 1))
+    assert [dict(signal.metadata) for signal in signals] == [
+        {"edf_label": "Resp oro-nasal", "edf_signal_index": 1},
+        {"edf_label": "EEG Fpz-Cz", "edf_signal_index": 0},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("index", "label"),
+    [(2, "EEG Fpz-Cz"), (-1, "Resp oro-nasal"), (0, "Resp oro-nasal")],
+    ids=["past the end", "negative", "another label"],
+)
+def test_build_channels_refuses_a_channel_the_header_does_not_hold_at_its_position(tmp_path, index, label):
+    file = reader.open_edf(_write_psg(tmp_path))
+    channel = timeseries.EdfChannel(index=index, label=label, signal_name="x", spec=_ANY_SPEC)
+    with pytest.raises(TimeFValidationError, match=f"holds no signal {label!r} at position {index}"):
+        timeseries.build_channels(file, [channel])
 
 
 def test_read_annotations_gives_each_labelled_entry_in_microseconds(tmp_path):
