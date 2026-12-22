@@ -1,1 +1,1 @@
-"""Connectors for datasets released by the Yang AI Lab."""
+"""Dataset connectors for releases from the Yang AI Lab."""

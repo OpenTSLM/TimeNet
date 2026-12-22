@@ -1,4 +1,4 @@
-"""Create child-owned signals while checking them against frozen benchmark inputs."""
+"""Source signals matched to the published HEARTS inputs."""
 
 from collections.abc import Callable
 
@@ -15,10 +15,11 @@ from timenet_connectors.time_axes import offsets_from_origin
 def derived_signal(
     expected: Signal, original: Signal, loader: Callable[[], pa.Array], *, parent: str, atol: float = 1e-8
 ) -> Signal:
-    """Copy the benchmark signal structure with values computed from an original signal.
+    """Values derived from original signals are compared with the benchmark when read.
 
     Returns:
-        A child-owned signal with a lazy, checked transformation and explicit provenance.
+        A signal with the benchmark's layout and a reference to the original signal
+        in its metadata.
     """
 
     def checked() -> pa.Array:
@@ -47,13 +48,13 @@ def derived_signal(
 
 
 def timestamp_positions(original: Signal, timestamps: np.ndarray, *, origin_us: int) -> np.ndarray:
-    """Locate exact source timestamps, rejecting absent samples instead of interpolating.
+    """Requested timestamps are matched exactly to source samples.
 
     Returns:
-        Source row positions in the requested order.
+        Sample positions in the requested order.
 
     Raises:
-        TimeFFormatError: If a requested timestamp is absent or ambiguous.
+        TimeFFormatError: If a timestamp has zero or multiple source samples.
     """
     source = sample_offsets(original)
     requested = offsets_from_origin(timestamps, origin_us)
@@ -66,13 +67,13 @@ def timestamp_positions(original: Signal, timestamps: np.ndarray, *, origin_us: 
 
 
 def sample_offsets(signal: Signal) -> np.ndarray:
-    """Offsets are read from the signal or calculated from its sampling period.
+    """Sample times are read from the signal or calculated from its sampling period.
 
     Returns:
-        Microseconds relative to the record origin.
+        Times in microseconds relative to the record origin.
 
     Raises:
-        TimeFFormatError: If the signal has no timestamps.
+        TimeFFormatError: If the signal has no time axis.
     """
     axis = signal.time_axis
     if isinstance(axis, RegularAxis):
@@ -87,10 +88,14 @@ def sample_offsets(signal: Signal) -> np.ndarray:
 
 
 def parent_records(context: BuildContext, requested: set[str] | None = None) -> dict[str, Record]:
-    """Return the selected parent records keyed by the identifiers in the original release.
+    """Records from the original release are selected by source ID.
+
+    Returns:
+        A mapping from source IDs to records.
 
     Raises:
-        TimeFFormatError: If an identifier is absent, repeated or invalid.
+        TimeFFormatError: If a source ID is missing, invalid, or repeated, or if
+            a requested record is missing.
     """
     parent = context.parents[ParentAlias("original")]
     records: dict[str, Record] = {}

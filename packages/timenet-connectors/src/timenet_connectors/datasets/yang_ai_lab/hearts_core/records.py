@@ -1,4 +1,4 @@
-"""Records are built from HEARTS frames and audio samples."""
+"""HEARTS records built from data frames and audio samples."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -20,14 +20,14 @@ from timenet_connectors.time_axes import axis_for_offsets, offsets_from_origin
 
 
 class TimedRecord(NamedTuple):
-    """The source time at the start of a record is kept for alignment with its parent."""
+    """A record and its source time origin in microseconds, used for alignment."""
 
     record: Record
     origin_us: int
 
 
 def _load_values(path: Path, keys: tuple[str, ...], dtype: str) -> pa.Array:
-    """Only a file path and keys are retained between reads of a frame column or waveform."""
+    """Signal values are loaded from the case file when requested."""
     values = nested_value(load_payload(str(path)), keys)
     return pa.array(np.ascontiguousarray(values, dtype=np.dtype(dtype)))
 
@@ -39,7 +39,7 @@ class _Frame:
     columns: Mapping[str, TimeSeriesSpec]
 
     def source(self, path: Path, origin_us: int) -> Source:
-        """The same clock is used for every channel in a frame."""
+        """The channels in a frame are placed on a shared time axis."""
         offsets = offsets_from_origin(self.times.values_us, origin_us)
         axis = axis_for_offsets(offsets)
         signals = tuple(
@@ -58,20 +58,21 @@ class _Frame:
 
 @dataclass(frozen=True)
 class FrameLayout:
-    """The columns that can be read from a benchmark frame."""
+    """The time and signal columns expected in benchmark frames."""
 
     column_specs: Mapping[str, TimeSeriesSpec]
     time_columns: tuple[str, ...]
     ignored_columns: tuple[str, ...] = ()
 
     def read(self, keys: tuple[str, ...], frame: Any) -> _Frame:
-        """A clock and its channels are selected in source order.
+        """The time column and signal columns are selected from a frame.
 
         Returns:
-            The clock and channel specifications for one source.
+            The timestamps and signal definitions in the source column order.
 
         Raises:
-            TimeFFormatError: If a frame has an ambiguous clock or an unknown column.
+            TimeFFormatError: If there is no single time column, no signal columns,
+                or an unknown or repeated signal column.
         """
         clocks = [name for name in frame.columns if name in self.time_columns]
         if len(clocks) != 1:
@@ -104,13 +105,13 @@ def _record(case: Case, record_id: str, subject: str, sources: tuple[Source, ...
 def frame_record(
     case: Case, name: str | None, frames: Mapping[tuple[str, ...], Any], layout: FrameLayout, *, subject: str
 ) -> TimedRecord:
-    """Frames are aligned to their earliest sample without changing their order.
+    """Frames are aligned to the earliest start time in the record.
 
     Returns:
-        The record and its source time origin.
+        The record and its source time origin in microseconds.
 
     Raises:
-        TimeFFormatError: If the frames are absent or their clocks cannot be aligned.
+        TimeFFormatError: If there are no frames or local and elapsed times are mixed.
     """
     record_id = case.id if name is None else f"{case.id}-{name}"
     parts = [layout.read(keys, frame) for keys, frame in frames.items()]
@@ -137,7 +138,7 @@ def frame_record(
 
 
 def waveform_record(case: Case, waveform: Waveform, *, subject: str) -> Record:
-    """Audio samples are read on demand at the rate specified by the release."""
+    """Audio is read on demand at the sampling rate specified by the release."""
     rate = waveform.rate if isinstance(waveform.rate, int) else int(case.at(waveform.rate))
     signal = Signal.from_loader(
         spec=AUDIO,

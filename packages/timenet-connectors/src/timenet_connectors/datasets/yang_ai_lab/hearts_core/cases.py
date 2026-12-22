@@ -1,4 +1,4 @@
-"""Read HEARTS cases and describe their reusable record identities."""
+"""HEARTS test cases and identifiers for their tasks and records."""
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -17,7 +17,7 @@ from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import (
 
 @dataclass(frozen=True)
 class Case:
-    """One pinned test case and its task definition."""
+    """A HEARTS test case with its task definition and source values."""
 
     directory: str
     definition: TaskDef
@@ -27,27 +27,27 @@ class Case:
 
     @property
     def corpus(self) -> str:
-        """The top-level source corpus name."""
+        """The source dataset name, taken from the first part of the case's directory."""
         return self.directory.partition("/")[0]
 
     @property
     def task(self) -> str:
-        """The task directory within the corpus."""
+        """The task directory within the source dataset."""
         return self.directory.partition("/")[2]
 
     @property
     def id(self) -> str:
-        """The stable prefix used by this case's records and task."""
+        """The identifier used as a prefix for the task and its records."""
         return f"hearts-{self.corpus}-{self.task}-{self.index:02d}"
 
     def subject(self, key: str = "subject_id") -> str:
-        """The subject is read from the specified field of the source case.
+        """The subject identifier is read from the given field.
 
         Returns:
-            The original identifier.
+            The identifier as supplied in the test case.
 
         Raises:
-            TimeFFormatError: If the identifier is missing or blank.
+            TimeFFormatError: If the value is missing, blank, or not text.
         """
         value = self.payload.get(key)
         if not isinstance(value, str) or not value.strip():
@@ -55,12 +55,12 @@ class Case:
         return value
 
     def at(self, keys: tuple[str, ...]) -> Any:
-        """Return the payload value at a nested key path."""
+        """The value at the given sequence of keys is returned."""
         return nested_value(self.payload, keys)
 
 
 def nested_value(payload: dict[str, Any], keys: tuple[str, ...]) -> Any:
-    """The path is followed from the root of a case payload."""
+    """Keys are followed from the outer dictionary to the requested value."""
     value: Any = payload
     for key in keys:
         value = value[key]
@@ -68,17 +68,17 @@ def nested_value(payload: dict[str, Any], keys: tuple[str, ...]) -> Any:
 
 
 def iter_cases(root: Path, tasks: Mapping[str, TaskDef]) -> Iterator[Case]:
-    """Yield loaded cases in task-directory and numeric-file order.
+    """Cases are read in the order of ``tasks``, then by numeric file name.
 
     Args:
-        root: Root of the pinned HEARTS snapshot.
-        tasks: The connector's task definitions.
+        root: The directory of the HEARTS release.
+        tasks: Task definitions keyed by directory.
 
     Yields:
-        Each matching case.
+        The cases from each task directory.
 
     Raises:
-        TimeFFormatError: If an expected task directory is missing or empty.
+        TimeFFormatError: If a task directory is missing or contains no cases.
     """
     for directory, definition in tasks.items():
         folder = root / directory
@@ -92,20 +92,20 @@ def iter_cases(root: Path, tasks: Mapping[str, TaskDef]) -> Iterator[Case]:
 
 
 class FrameTimes(NamedTuple):
-    """The time origin is local for wall clocks and relative for elapsed times."""
+    """Timestamps in microseconds, marked as local clock times or elapsed times."""
 
     values_us: np.ndarray
     wall_clock: bool
 
 
 def frame_times_us(frame: Any, column: str) -> FrameTimes:
-    """Read a frame's time column as whole microseconds.
+    """Frame times are converted to integer microseconds.
 
     Returns:
-        One microsecond value per row, and whether the values are naive wall-clock datetimes.
+        One value per row and a flag for local clock times.
 
     Raises:
-        TimeFFormatError: If the time column is empty or contains a missing time.
+        TimeFFormatError: If the time column is empty or contains invalid or missing values.
     """
     values = frame[column].to_numpy()
     if not len(values):
@@ -127,10 +127,10 @@ def frame_times_us(frame: Any, column: str) -> FrameTimes:
 
 
 def local_timestamp_us(value: Any) -> int:
-    """A local date and time is read in microseconds without assigning a time zone.
+    """Local dates and times are read in microseconds without assigning a time zone.
 
     Returns:
-        Microseconds on the local calendar.
+        The local timestamp in microseconds.
 
     Raises:
         TimeFFormatError: If the timestamp is missing or invalid.

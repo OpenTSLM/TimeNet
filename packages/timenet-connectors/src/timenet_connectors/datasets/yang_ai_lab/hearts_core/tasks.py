@@ -1,4 +1,4 @@
-"""Construct task fields shared by the HEARTS children."""
+"""TimeF task fields shared by the HEARTS connectors."""
 
 from typing import TypedDict
 
@@ -11,7 +11,7 @@ from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import ANSWER_K
 
 
 class TaskFields(TypedDict):
-    """The shared constructor arguments are passed to each task with keyword unpacking."""
+    """The fields common to all TimeF task types."""
 
     prompt: str
     inputs: tuple[Record, ...]
@@ -20,10 +20,10 @@ class TaskFields(TypedDict):
 
 
 def task_fields(case: Case, inputs: tuple[Record, ...], prompt: str) -> TaskFields:
-    """Build a case's task identity, inputs, prompt, and metadata.
+    """Common task fields are filled from a HEARTS case.
 
     Returns:
-        Fields accepted by every TimeF task type.
+        The task's inputs, prompt, and identifying details.
     """
     return {
         "prompt": prompt,
@@ -41,13 +41,13 @@ def classification_task(
     *,
     label: str,
 ) -> ClassificationTask:
-    """Build a classification task and check its answer vocabulary.
+    """A classification task is built with a label from the task's label set.
 
     Returns:
-        The classification task.
+        The task with its expected label.
 
     Raises:
-        TimeFFormatError: If the answer is not an allowed label.
+        TimeFFormatError: If the answer is not in the label set.
     """
     if not isinstance(label, str) or label not in case.definition.options:
         raise TimeFFormatError(f"HEARTS {case.id} label {label!r} is not one of {list(case.definition.options)}")
@@ -57,10 +57,10 @@ def classification_task(
 def scalar_task(
     case: Case, inputs: tuple[Record, ...], prompt: str, *, unit: str | None = None
 ) -> ScalarPredictionTask:
-    """Flatten a scalar answer in the task definition's field order.
+    """Scalar answers are read in the field order of the task definition.
 
     Returns:
-        The scalar prediction task.
+        The task with numeric targets. List values are expanded in order.
     """
     answer = case.payload[ANSWER_KEY]
     parts = [answer[field] for field in case.definition.fields] if case.definition.fields else [answer]
