@@ -28,8 +28,9 @@ def _write(path, assistant, *, offset=0):
 
 def test_questions_share_parent_values_without_caption_or_answer_leakage(tmp_path, monkeypatch):
     parent = _write(tmp_path / "sensorcaps.jsonl", "The subject is seated.")
-    monkeypatch.setattr(SensorCapsConnector, "SOURCE_ROWS", {"hhar_v2": 1})
-    store_dataset(SensorCapsConnector().convert({"hhar_v2": parent}), tmp_path)
+    pamap2 = _write(tmp_path / "pamap2.jsonl", "The subject is lying down.", offset=2)
+    monkeypatch.setattr(SensorCapsConnector, "SOURCE_ROWS", {"hhar_v2": 1, "pamap2_v2": 1})
+    store_dataset(SensorCapsConnector().convert({"pamap2_v2": pamap2, "hhar_v2": parent}), tmp_path)
     files = {
         "hhar_v1": _write(
             tmp_path / "v1.jsonl",
@@ -52,12 +53,18 @@ def test_questions_share_parent_values_without_caption_or_answer_leakage(tmp_pat
         for name, path in files.items()
     }
     monkeypatch.setattr(connector, "_PARTS", parts)
+    # The release selection is restricted to the two corpora present in the test parent.
+    selected = {
+        name: path for name, path in OpenSqaConnector.SOURCE_FILES.items() if name.startswith(("hhar_", "pamap2_"))
+    }
+    monkeypatch.setattr(OpenSqaConnector, "SOURCE_FILES", selected)
     child = OpenSqaConnector()
     with open_parents(child.metadata(), LocalRegistry(tmp_path)) as context:
         release = store_dataset(child.compose(files, context), tmp_path)
     with TimeFReader(open_local_version(release)) as reader:
         dataset = reader.read()
         first, second = dataset.iter_tasks()
+        assert dataset.records == (first.inputs[0],)
         assert first.inputs[0] is second.inputs[0]
         assert first.split == second.split == Split.TRAIN
         assert first.input_annotations == second.input_annotations == ()
