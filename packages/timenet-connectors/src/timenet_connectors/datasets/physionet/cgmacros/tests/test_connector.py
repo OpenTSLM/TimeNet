@@ -7,7 +7,7 @@ import pytest
 
 from timenet.dataset import IrregularAxis
 from timenet.engine import store_dataset
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet.types import License
@@ -26,7 +26,7 @@ def source(tmp_path):
 
 
 def test_original_values_missingness_events_and_supplementary_columns(source):
-    dataset = CGMacrosConnector().convert([source])
+    dataset = CGMacrosConnector().convert(source)
     assert dataset.metadata.dataset_id == "physionet/cgmacros"
     assert dataset.metadata.license == License.OTHER
     assert dataset.metadata.license_url == "https://physionet.org/content/cgmacros/view-license/1.0.0/"
@@ -58,7 +58,7 @@ def test_roundtrip_and_photo(source, tmp_path):
     photos.mkdir()
     Image.new("RGB", (2, 3), (10, 20, 30)).save(photos / "meal.jpg")
     connector = CGMacrosConnector()
-    dataset = connector.convert([source])
+    dataset = connector.convert(source)
     assert len(dataset.records) == 2
     assert dataset.records[1].signals[0].spec.value_shape == (3, 2, 3)
     registry = tmp_path / "registry"
@@ -76,7 +76,7 @@ def test_roundtrip_and_photo(source, tmp_path):
 def test_bad_measurement_is_not_loaded_during_convert(source):
     path = source / "CGMacros-001/CGMacros-001.csv"
     path.write_text(path.read_text().replace(",98,", ",broken,"))
-    dataset = CGMacrosConnector().convert([source])
+    dataset = CGMacrosConnector().convert(source)
     with pytest.raises(ValueError, match="broken"):
         next(s for s in dataset.records[0].signals if s.name == "Libre GL").to_arrow()
 
@@ -87,19 +87,19 @@ def test_meal_validation_rejects_nonfinite_nutrients():
 
 
 def test_empty_archive_is_rejected(tmp_path):
-    with pytest.raises(TimeFFormatError, match="no participant"):
-        CGMacrosConnector().convert([tmp_path])
+    with pytest.raises(TimeNetConnectorError, match="no participant"):
+        CGMacrosConnector().convert(tmp_path)
 
 
 def test_missing_first_timestamp_cannot_set_the_record_origin(source):
     path = source / "CGMacros-001/CGMacros-001.csv"
     path.write_text(path.read_text().replace("2024-01-25 09:12:00", ""))
-    with pytest.raises(TimeFFormatError, match="Missing CGMacros timestamp"):
-        CGMacrosConnector().convert([source])
+    with pytest.raises(TimeNetConnectorError, match="Missing CGMacros timestamp"):
+        CGMacrosConnector().convert(source)
 
 
 def test_duplicate_supplementary_rows_cannot_overwrite_the_first(source):
     with (source / "bio.csv").open("a") as handle:
         handle.write("1,6.1,11:00,12:00\n")
-    with pytest.raises(TimeFFormatError, match="repeats participant 1"):
-        CGMacrosConnector().convert([source])
+    with pytest.raises(TimeNetConnectorError, match="repeats participant 1"):
+        CGMacrosConnector().convert(source)
