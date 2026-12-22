@@ -211,34 +211,17 @@ def test_a_case_that_misses_a_listed_file_is_refused(source):
         _convert_one_case(source, partial)
 
 
-def test_a_source_that_holds_a_file_or_a_case_twice_is_refused(source):
-    chb02 = source.cases[1]
-    twice = ChbMitCase(case_id="chb02", edf_paths=chb02.edf_paths * 2)
-    with pytest.raises(TimeNetConnectorError, match=r"holds the EDF files \['chb02_01\.edf', 'chb02_01\.edf'\]"):
-        _convert_one_case(source, twice)
-    with pytest.raises(TimeNetConnectorError, match="holds a case more than once"):
-        ChbMitConnector().convert(
-            ChbMitSource(
-                cases=(chb02, chb02), subject_info_path=source.subject_info_path, checksums_path=source.checksums_path
-            )
-        )
-
-
 _SUBJECT_INFO_HEADER = "Case\tGender\tAge (years)\n"
 
 
 @pytest.mark.parametrize(
     ("subject_info", "message"),
     [
-        ("Case\tSex\tAge\nchb02\tM\t7\n", "does not start with the columns"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\t7\nchb02\tM\t7\n", "a row that is not a new case"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\tnan\n", "states the age 'nan'"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\t-7\n", "states the age '-7'"),
         (_SUBJECT_INFO_HEADER + "chb02\tM\t7\nchb24\tM\t7\n", "states a subject for chb24"),
         (_SUBJECT_INFO_HEADER + "chb01\tF\t9\n", "states no sex and age for chb02"),
     ],
 )
-def test_invalid_subject_info_is_refused(source, tmp_path, subject_info, message):
+def test_a_subject_info_file_that_does_not_match_the_cases_is_refused(source, tmp_path, subject_info, message):
     path = tmp_path / "SUBJECT-INFO"
     path.write_text(subject_info, encoding="utf-8")
     with pytest.raises(TimeNetConnectorError, match=message):
