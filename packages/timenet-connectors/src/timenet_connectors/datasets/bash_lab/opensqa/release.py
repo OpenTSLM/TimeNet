@@ -1,18 +1,18 @@
-"""Describe the immutable OpenSQA source release converted by this connector."""
+"""The OpenSQA source revision, file list, and expected conversion counts."""
 
 from dataclasses import dataclass
 
 
 REPOSITORY = "BASH-Lab/OpenSQA"
-"""Hugging Face dataset repository."""
+"""The source dataset on Hugging Face."""
 
 REVISION = "ed16a14854a531ba9e71a6786e92a8f427b06b95"
-"""Immutable source revision."""
+"""The pinned commit of the OpenSQA source."""
 
 
 @dataclass(frozen=True, slots=True)
 class ReleaseFile:
-    """Expected contents of one OpenSQA training JSONL file."""
+    """The source version and expected contents of a training JSONL file."""
 
     path: str
     corpus: str
@@ -22,10 +22,10 @@ class ReleaseFile:
 
     @property
     def max_qa_pairs(self) -> int:
-        """The number of QA pairs requested for each source row.
+        """The number of question-answer pairs requested per row.
 
         Returns:
-            Ten pairs for v1 and five pairs for v2.
+            Ten for v1 rows and five for v2 rows.
         """
         return 10 if self.version == "v1" else 5
 
@@ -41,16 +41,16 @@ FILES = (
     ReleaseFile("data/train_uci_v1-00000-of-00001.jsonl", "uci", "v1", 2_088, 20_343),
     ReleaseFile("data/train_uci_v2-00000-of-00001.jsonl", "uci", "v2", 2_088, 10_440),
 )
-"""Training files in stable conversion order, with verified release counts."""
+"""Training files in conversion order, with their expected row counts."""
 
 RECORDS = 35_960
-"""Unique sensor windows after v1/v2 deduplication."""
+"""The total number of distinct sensor windows across the source versions."""
 
 CAPTION_TASKS = sum(source.rows for source in FILES)
-"""One embedded SensorCaps completion per source row."""
+"""The number of caption tasks, one per source row."""
 
 QA_TASKS = sum(source.qa_tasks for source in FILES)
-"""Complete question-answer pairs recoverable from the generated text."""
+"""The number of complete question-answer pairs in the generated text."""
 
 ANSWER_TASKS = CAPTION_TASKS + QA_TASKS
-"""Total caption and question-answer tasks in the converted release."""
+"""The combined count of caption and question-answer tasks."""

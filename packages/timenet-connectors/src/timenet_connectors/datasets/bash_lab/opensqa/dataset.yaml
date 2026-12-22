@@ -1,28 +1,21 @@
 # yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card.schema.json
+# Source v1 and v2 rows reuse the same sensor windows with different generated text.
+# Each distinct window is stored once and linked to its captions and questions.
 #
-# The release contains 62,248 generated training rows over 35,960 distinct
-# 6-second IMU windows. Its v1 and v2 rows repeat the same sensor windows with
-# different generated captions and questions. TimeF stores each window once and
-# lets all 497,426 recoverable AnswerTasks reference it.
+# The training files contain the sensor values. The tuning and wild-test files refer
+# to local NPY paths outside the published release.
 #
-# The Hub's tuning and wild-test JSON files refer to local .npy paths that the
-# public release does not contain. The connector therefore converts all and only
-# the tasks whose sensor inputs are recoverable from the published files.
-#
-# The v2 rows put twelve derived sensor features, such as moving averages and FFTs, as NumPy
-# text between the sensor values and the caption. The connector removes them from the caption,
-# because they repeat the signals and are not a part of the caption text.
-#
-# The README specifies 10 Hz. Generated prose gives inconsistent physical units
-# across source corpora, so signal value units remain unknown.
+# The twelve v2 feature arrays are removed before captions are stored. The original sensor
+# arrays are kept. Sampling is at the published 10 Hz. Physical units are left unset because
+# the generated text gives inconsistent units across the source corpora.
 yaml_schema_version: 1
 dataset_id: bash-lab/opensqa
 dataset_version: 1.1.0
 name: OpenSQA
 description: >-
-  OpenSQA's published training release as 35,960 shared six-second IMU windows with 435,178
-  sensor question-answer pairs and 62,248 embedded SensorCaps caption tasks. Each record has
-  three accelerometer and three gyroscope signals sampled at 10 Hz.
+  OpenSQA 1.1.0 contains 35,960 six-second motion-sensor windows shared by 435,178 question-answer
+  pairs and 62,248 SensorCaps captions. Each window has three accelerometer and three gyroscope
+  channels at 10 Hz. Matching v1 and v2 windows are stored once.
 license: OTHER
 license_url: >-
   https://firstdonoharm.dev/version/3/0/cl-eco-extr-ffd-law-media-mil-my-soc-sv-tal-usta.html

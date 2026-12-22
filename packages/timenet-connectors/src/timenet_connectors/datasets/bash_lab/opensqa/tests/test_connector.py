@@ -1,4 +1,4 @@
-"""Check OpenSQA deduplication, lazy signals, tasks, and storage."""
+"""Round-trip checks for shared OpenSQA windows, lazy sensor reads, and tasks."""
 
 import json
 from pathlib import Path

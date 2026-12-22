@@ -1,4 +1,4 @@
-"""Parse OpenSQA JSONL rows without retaining the two-gigabyte release."""
+"""Readers for the motion-sensor arrays and generated text in OpenSQA rows."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ _ANSWER_PREFIX = re.compile(
 
 @dataclass(frozen=True, slots=True)
 class OpenSqaFile:
-    """One local file and the release facts used to validate it."""
+    """A local JSONL file and the expected source details used to check it."""
 
     release: ReleaseFile
     path: Path
@@ -49,7 +49,7 @@ class OpenSqaFile:
 
 @dataclass(frozen=True, slots=True)
 class OpenSqaSource:
-    """The pinned OpenSQA training files downloaded as one source."""
+    """The set of local paths for the pinned OpenSQA training files."""
 
     files: tuple[OpenSqaFile, ...]
     revision: str
@@ -57,7 +57,7 @@ class OpenSqaSource:
 
 @dataclass(frozen=True, slots=True)
 class ParsedRow:
-    """One source row's sensor arrays and generated language."""
+    """Sensor values, caption, and generated question text from a source row."""
 
     summary: str
     gyroscope: tuple[tuple[float, float, float], ...]
@@ -67,18 +67,18 @@ class ParsedRow:
 
 
 def parse_row(line: bytes, *, path: Path, index: int) -> ParsedRow:
-    """Decode and validate one OpenSQA source row.
+    """One JSONL row is decoded and checked against the source layout.
 
     Args:
-        line: One JSONL line.
-        path: Source path used in validation messages.
-        index: Zero-based source row.
+        line: The JSONL line to decode.
+        path: The source path used in error messages.
+        index: The source row index, starting at zero.
 
     Returns:
-        The validated sensor arrays and generated text.
+        The parsed sensor arrays and generated text.
 
     Raises:
-        TimeFFormatError: If the row does not match the pinned release shape.
+        TimeFFormatError: If the row does not match the expected release layout.
     """
     location = f"{path}:{index + 1}"
     try:
@@ -110,10 +110,10 @@ def parse_row(line: bytes, *, path: Path, index: int) -> ParsedRow:
 
 
 def iter_rows(source: OpenSqaFile) -> Iterator[tuple[int, int, ParsedRow]]:
-    """Yield row index, byte offset, and parsed row from one JSONL file.
+    """Rows are parsed in file order with byte offsets for on-demand reads.
 
     Yields:
-        Each row with the byte offset used by lazy signal loaders.
+        The row index, byte offset, and parsed row.
     """
     with source.path.open("rb") as handle:
         index = 0
@@ -128,10 +128,10 @@ def iter_rows(source: OpenSqaFile) -> Iterator[tuple[int, int, ParsedRow]]:
 
 @lru_cache(maxsize=1)
 def row_at(path: Path, offset: int, index: int) -> ParsedRow:
-    """Read one row for its adjacent signal loaders.
+    """The row saved for a signal loader is read by byte offset.
 
     Returns:
-        The parsed row at the byte offset.
+        The parsed row.
 
     Raises:
         TimeFFormatError: If the offset does not identify a row.
@@ -145,19 +145,16 @@ def row_at(path: Path, offset: int, index: int) -> ParsedRow:
 
 
 def qa_pairs(text: str, *, maximum: int) -> tuple[tuple[str, str], ...]:
-    """Recover complete generated QA pairs while dropping truncated questions.
+    """Complete question-answer pairs are recovered from the generated Markdown.
 
-    OpenSQA has no structured QA columns. Its model generations use several
-    Markdown conventions and sometimes end after a question. Numbered lines
-    count as question starts only when they contain a question mark; this
-    avoids treating ordinary numbered answer lists as new questions.
+    Numbered lines are treated as questions only if they contain a question mark.
 
     Args:
-        text: Assistant completion from one source row.
-        maximum: Expected upper bound: ten for v1 and five for v2.
+        text: The generated answer text for one source row.
+        maximum: The maximum expected pair count for the source version.
 
     Returns:
-        Complete question-answer pairs in source order.
+        Complete pairs in the order they appear.
     """
     lines = text.splitlines()
     starts = [
@@ -219,19 +216,13 @@ def _parse_user(
 
 
 def _without_derived_features(text: str, location: str) -> str:
-    """Remove the derived sensor features that the v2 rows put before the caption.
-
-    The v2 rows give twelve features of the two sensors as NumPy text, such as the moving average
-    and the FFT. The features come from the same sensor values as the signals, and they are not a
-    part of the caption. The variance of the accelerometer is the last feature, and the caption
-    starts after its array.
+    """The twelve feature arrays before v2 captions are checked and removed.
 
     Returns:
-        The text after the features, or the same text if it does not start with the features.
+        The caption body, or the original text if it has no feature block.
 
     Raises:
-        TimeFFormatError: If the features are incomplete, out of order, or the last array is not
-            flat.
+        TimeFFormatError: If the feature block is incomplete or out of order, or the last array is not flat.
     """
     if not text.lstrip().startswith(_DERIVED_FEATURES[0]):
         return text

@@ -1,1 +1,1 @@
-"""Tests for the OpenSQA connector."""
+"""Tests for OpenSQA conversion."""

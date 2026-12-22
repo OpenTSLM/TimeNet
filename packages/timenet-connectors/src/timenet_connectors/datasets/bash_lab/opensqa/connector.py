@@ -1,4 +1,4 @@
-"""Convert OpenSQA into shared IMU records with caption and QA tasks."""
+"""TimeF conversion for OpenSQA motion-sensor training windows."""
 
 from __future__ import annotations
 
@@ -48,19 +48,16 @@ _AXES = ("x", "y", "z")
 
 
 class OpenSqaConnector(BaseConnector[list[OpenSqaSource]]):
-    """Connector for the pinned BASH Lab OpenSQA release."""
+    """Sensor windows are shared by captions and questions from the pinned OpenSQA release."""
 
     async def download_async(self, cache_dir: Path) -> list[OpenSqaSource]:  # ruff: ignore[no-self-use] - BaseConnector override
-        """Fetch the nine training JSONL files at the pinned revision.
-
-        Args:
-            cache_dir: Hugging Face cache directory.
+        """The nine training JSONL files are fetched at the pinned revision.
 
         Returns:
-            One source containing the validated release paths.
+            The validated source file paths for conversion.
 
         Raises:
-            TimeNetDownloadError: If the snapshot lacks an expected file.
+            TimeNetDownloadError: If an expected file is missing.
         """
         patterns = tuple(source.path for source in FILES)
         root = await hub_snapshot(REPOSITORY, REVISION, cache_dir, patterns)
@@ -71,16 +68,13 @@ class OpenSqaConnector(BaseConnector[list[OpenSqaSource]]):
         return [OpenSqaSource(files=files, revision=REVISION)]
 
     def convert(self, raw_refs: list[OpenSqaSource]) -> TimeFDataset:
-        """Build shared lazy sensor records and a rereadable AnswerTask stream.
-
-        Args:
-            raw_refs: The single pinned source returned by :meth:`download`.
+        """Matching sensor windows are stored once and linked to their captions and questions.
 
         Returns:
-            The populated OpenSQA dataset.
+            The dataset with lazy sensor values and streamed tasks.
 
         Raises:
-            TimeFValidationError: If the connector receives anything other than one source.
+            TimeFValidationError: If the number of sources differs from one.
             TimeFFormatError: If source row counts or paired sensor windows disagree.
         """
         if len(raw_refs) != 1:
