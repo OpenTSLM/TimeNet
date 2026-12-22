@@ -101,13 +101,23 @@ items follow the order of the targets in the task.
 | Task | Input and reply |
 | --- | --- |
 | Classification and answer | Each label or answer takes one line. A label with a line break raises `TimeFValidationError`. |
-| Scalar prediction | The input names the quantity and unit when available. The reply gives the values. |
-| Temporal localization | The reply gives points and half-open intervals in seconds or steps. Target annotations retain their keys and spans. |
+| Scalar prediction | `VerbosePromptRenderer` always names the quantity and unit when available. `BasicPromptRenderer` names them only if the task has no prompt. The reply gives the values. |
+| Temporal localization | The reply gives each point and half-open interval in seconds, such as `at 5 s` and `1-2 s`. A span of an ordinal Signal is given in steps, such as `at step 5` and `steps 0-12`. The names of the Signals of a span come first, such as `x: at 5 s`. |
 | Forecasting, editing and generation | The reply contains the expected signals. An input scope does not trim the reply. |
-| Correspondence | The input lists the candidate records in order. Each match gives a one-based candidate number and, for a signal, its channel. |
+| Correspondence | The input lists the candidate records in order, each with its selected annotations. Each match gives a one-based candidate number and, for a signal, its channel. |
+
+A scalar prediction, temporal localization, forecasting, editing or generation task can give its
+answer as target annotations. The reply then gives each annotation with its key, value, unit and
+span, such as `onset (at 1.5 s)`.
+
+A span is an answer only in a temporal localization task. A span target of another task type raises
+`TimeFValidationError`.
 
 A correspondence task needs an explicit candidate list. With a dataset-wide pool, the task
 alone cannot tell the renderer which choices to show, so rendering raises `TimeFValidationError`.
+A reply names a candidate by its number and a matched Signal by its name. Thus rendering also
+raises if a candidate is listed twice, or if two Signals of one candidate have the name of a
+matched Signal.
 
 The renderers are part of TimeNet, so the TimeNet version fixes their text. Log `repr(renderer)`,
 which shows the renderer's class and settings, and the installed TimeNet version with a training
@@ -140,13 +150,21 @@ seconds. A selected annotation outside the scope fails with a `TimeFValidationEr
 The view holds raw values only, so the renderer decides what to write and how, for example
 `age_band: 38-52`. The basic renderer does not write the span, and the verbose renderer does.
 
-A `ScalarInputView` adds `target_name` and `unit`. A `CorrespondenceInputView` adds `candidates`.
-A `ClassificationInputView` adds `label_set`. All three extend `TaskInputView`.
+Each task type has an input view of its own, which extends `TaskInputView`. A
+`ClassificationInputView` adds `label_set`. A `ScalarPredictionInputView` adds `target_name` and
+`unit`. A `TemporalLocalizationInputView` adds `mode`. A `TSCorrespondenceInputView` adds
+`candidates`. The `AnswerInputView`, `ForecastingInputView`, `TSEditingInputView` and
+`TSGenerationInputView` add no fields.
 
-The `TaskTargetView` holds the `input_view`, the `rationale` and the ordered reply `items`.
-Items can be text, numbers, annotations, locations, candidate matches, records or signals.
-Text renderers can continue to read `targets` for labels and answers. Reading that property
-on a structured reply raises `TimeFValidationError` so that a renderer cannot drop an item.
+The `TaskTargetView` holds the `input_view`, the `rationale` and the ordered `targets`. A target is
+text, a number, a Boolean, an `AnnotationView`, a `SpanTargetView`, a `CandidateMatch`, a
+`RecordView` or a `SignalView`. A `SpanTargetView` holds the `span` and the `channels` that the span
+applies to. A `CandidateMatch` holds the one-based `number` of the candidate and, for a matched
+Signal, its `channel`. The default renderers write a Boolean as `True` or `False`.
+
+A renderer that writes only labels and answers reads them with `text_targets_or_raise()`. This
+method raises `TimeFValidationError` if a target is not text, so that a renderer cannot drop a
+target.
 
 The view leaves out what a model must not see:
 
@@ -201,7 +219,8 @@ class Short(PromptRenderer):
     def render_target_prompt(
         self, task: TaskTargetView, ctx: RenderContext
     ) -> PromptBuilder:
-        return PromptBuilder().add_text(", ".join(task.targets))
+        targets = task.text_targets_or_raise()
+        return PromptBuilder().add_text(", ".join(targets))
 ```
 
 Pass an instance, such as `render(task, Short())`.
@@ -209,7 +228,8 @@ Pass an instance, such as `render(task, Short())`.
 `PromptBuilder` has two methods. Both return the builder, so calls can be chained:
 
 - `add_text(*lines)` adds lines of text. All lines between two Signals become one `TextPart`, joined
-  with line breaks and kept as written, blank lines and spaces too.
+  with line breaks and kept as written, blank lines and spaces too. A line that is not text raises
+  `TimeFValidationError`.
 - `add_signal(signal, caption=None)` adds the scoped data of a Signal of the view, its
   `scoped_signal`, as a `SignalPart` with the caption.
 
@@ -256,7 +276,8 @@ class KeyedPromptRenderer(PromptRenderer):
     ) -> PromptBuilder:
         assert isinstance(task.input_view, ClassificationInputView)
         keys = self.keys(task.input_view.label_set.labels, ctx)
-        return PromptBuilder().add_text(*(keys[t] for t in task.targets))
+        labels = task.text_targets_or_raise()
+        return PromptBuilder().add_text(*(keys[name] for name in labels))
 ```
 
 Follow these rules, so that the same seed always gives the same text:

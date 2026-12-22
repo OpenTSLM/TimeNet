@@ -31,15 +31,16 @@ from timenet.prompts.render import PromptBuilder, PromptRenderer, RenderContext
 from timenet.prompts.views import (
     AnnotationView,
     ClassificationInputView,
-    CorrespondenceInputView,
     LabelSetView,
     RecordView,
+    ScalarPredictionInputView,
     SignalView,
     SourceView,
     StepIntervalView,
     TaskInputView,
     TaskTargetView,
     TimeIntervalView,
+    TSCorrespondenceInputView,
 )
 from timenet.types._model import TimeFModel
 
@@ -100,10 +101,11 @@ class VerbosePromptRenderer(TimeFModel, PromptRenderer):
         for record_number, record in enumerate(task.input_records, start=1):
             prompt += render_record(record_number, record)
         prompt += render_dataset_annotations(task.dataset_annotations)
-        if isinstance(task, CorrespondenceInputView):
+        if isinstance(task, TSCorrespondenceInputView):
             for number, candidate in enumerate(task.candidates, start=1):
                 prompt += render_record(number, candidate, label="Candidate")
-        prompt += scalar_question(task)
+        if isinstance(task, ScalarPredictionInputView):
+            prompt += scalar_question(task)
         prompt += self._render_question(task, settings, ctx)
         return prompt
 
@@ -122,7 +124,7 @@ class VerbosePromptRenderer(TimeFModel, PromptRenderer):
         prompt = PromptBuilder()
         if task.rationale is not None:
             prompt.add_text(task.rationale, "")
-        return prompt.add_text(*(reply_line(target, markers, settings) for target in task.targets))
+        return prompt.add_text(*(reply_line(target, markers, settings) for target in task.text_targets_or_raise()))
 
     def _render_question(
         self, task: TaskInputView, option_settings: OptionSettings, ctx: RenderContext

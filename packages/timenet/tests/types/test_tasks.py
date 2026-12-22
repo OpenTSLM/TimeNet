@@ -303,6 +303,15 @@ def test_correspondence_record_targets_must_come_from_a_bounded_pool():
         TSCorrespondenceTask(candidate_records=(candidate,), targets=(outside,))
 
 
+def test_correspondence_signal_targets_must_come_from_a_bounded_pool():
+    candidate, outside = _record("candidate"), _record("outside")
+    [inside_signal], [outside_signal] = candidate.walk_signals(), outside.walk_signals()
+
+    TSCorrespondenceTask(candidate_records=(candidate,), targets=(inside_signal,))
+    with pytest.raises(TimeFValidationError, match=r"positions \[1\] are not in candidate_records"):
+        TSCorrespondenceTask(candidate_records=(candidate,), targets=(inside_signal, outside_signal))
+
+
 def test_registry_rejects_a_task_type_collision():
     # Task refuses subclasses from other modules, so a stand-in class claims the tag instead.
     duplicate = cast("type[Task]", type("DuplicateAnswer", (), {"task_type": TaskType.ANSWER}))
