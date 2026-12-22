@@ -1,3 +1,0 @@
-pandas>=2.2,<3
-soxr>=0.5
-huggingface_hub>=1.1
