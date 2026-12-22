@@ -1,4 +1,4 @@
-"""Convert HARESPOD ranking and pairing answers into tasks."""
+"""HARESPOD tasks with ranking and pairing answers."""
 
 import json
 
@@ -13,13 +13,13 @@ from timenet_connectors.datasets.yang_ai_lab.hearts_harespod.release import PROM
 
 
 def convert_case(case: Case, records: CaseRecords) -> Task:
-    """Build a HARESPOD task and validate its record references.
+    """Ranking and pairing answers are checked against the case's records.
 
     Returns:
-        The task, not yet registered.
+        The task with its ranking or ordered matches.
 
     Raises:
-        TimeFFormatError: If a ranking does not order all input records.
+        TimeFFormatError: If a ranking is not a full ordering or a pairing is not one-to-one.
     """
     inputs = tuple(built.record for built in records.inputs.values())
     shared = task_fields(case, inputs, PROMPTS[case.directory].substitute())

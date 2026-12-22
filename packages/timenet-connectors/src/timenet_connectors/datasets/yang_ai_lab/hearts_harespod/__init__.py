@@ -1,4 +1,4 @@
-"""HEARTS tasks derived from original HARESPOD continuous recordings."""
+"""The HARESPOD portion of the HEARTS benchmark."""
 
 from .connector import CONNECTOR, HeartsHarespodConnector
 
