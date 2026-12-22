@@ -228,6 +228,15 @@ def test_a_subject_info_file_that_does_not_match_the_cases_is_refused(source, tm
         ChbMitConnector().convert(replace(source, cases=(source.cases[1],), subject_info_path=path))
 
 
+def test_a_case_that_the_release_does_not_list_is_refused(source, tmp_path):
+    # Without the check, the case would fail at its start time with a bare ValueError.
+    checksums_path = tmp_path / "SHA256SUMS.txt"
+    checksums_path.write_text("", encoding="utf-8")
+    case = ChbMitCase(case_id="chb02", edf_paths=())
+    with pytest.raises(TimeNetConnectorError, match=r"chb02: SHA256SUMS\.txt lists no EDF file for the case"):
+        ChbMitConnector().convert(replace(source, cases=(case,), checksums_path=checksums_path))
+
+
 def test_a_missing_or_unlisted_seizures_file_is_refused(source, tmp_path):
     # chb01_02.edf has a listed .seizures file. Without it, its seizure would read as none.
     chb01_paths = tuple(Path(shutil.copy(path, tmp_path / path.name)) for path in source.cases[0].edf_paths)

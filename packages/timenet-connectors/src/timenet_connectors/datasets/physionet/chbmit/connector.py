@@ -172,6 +172,8 @@ def _check_case_holds_its_listed_files(case: ChbMitCase, checksums: dict[str, st
     listed_edf_names = [
         path.removeprefix(f"{case.case_id}/") for path in _iter_case_files(checksums, case.case_id, ".edf")
     ]
+    if not listed_edf_names:
+        raise TimeNetConnectorError(f"{case.case_id}: {_SHA256SUMS} lists no EDF file for the case")
     if edf_names != listed_edf_names:
         raise TimeNetConnectorError(
             f"{case.case_id}: the case holds the EDF files {edf_names}, and {_SHA256SUMS} lists "
