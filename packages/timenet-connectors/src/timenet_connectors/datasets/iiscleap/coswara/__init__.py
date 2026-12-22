@@ -1,4 +1,4 @@
-"""Original Coswara recordings and participant metadata."""
+"""Coswara speech and respiratory audio with participant metadata."""
 
 from timenet_connectors.datasets.iiscleap.coswara.connector import CONNECTOR, CoswaraConnector
 
