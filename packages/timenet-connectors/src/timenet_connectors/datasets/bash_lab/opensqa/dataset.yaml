@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: bash-lab/opensqa
+dataset_version: 2.0.0
+name: OpenSQA
+description: >-
+  OpenSQA training questions and generated answers for six-second wearable sensor windows
+  from HHAR, MotionSense, PAMAP2, Shoaib and UCI. The v1 and v2 questions share the
+  SensorCaps records. Caption tasks remain in SensorCaps. Incomplete answers, ambiguous
+  lists and questions naming the withheld narration, caption or summary are excluded.
+
+  Warning for PAMAP2 users. The inherited channel names identify the physical sensors,
+  including magnetometer X. The original questions and answers assume two XYZ triplets
+  and can misidentify sensors and axes. The published values also reflect upstream
+  processing of missing readings. No missingness mask is available.
+license: OTHER
+license_url: https://firstdonoharm.dev/version/3/0/cl-eco-extr-ffd-law-media-mil-my-soc-sv-tal-usta.html
+citation: >-
+  Imran, S. A., Khan, M. N. H., Biswas, S., and Islam, B. (2024). LLaSA: A Sensor-Aware LLM for
+  Natural Language Reasoning of Human Activity from IMU Data. https://arxiv.org/abs/2406.14498
+domains:
+  - activity
+  - motion
+tags:
+  - activity-recognition
+  - generated-supervision
+  - imu
+  - qa
+  - huggingface
+parents:
+  sensorcaps: bash-lab/sensorcaps@1.0.0
