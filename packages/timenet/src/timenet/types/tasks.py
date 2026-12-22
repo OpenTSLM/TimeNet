@@ -523,23 +523,42 @@ class TSCorrespondenceTask(Task):
     """Optional candidate pool. An empty tuple means the dataset-wide pool."""
 
     def __post_init__(self) -> None:
-        """Normalize common fields and validate Record targets against the candidate pool.
+        """Normalize common fields and validate Record and Signal targets against the candidate pool.
 
         Raises:
-            TimeFValidationError: If a Record target is outside the declared candidate pool.
-        """
+            TimeFValidationError: If a Record or Signal target is outside the declared candidate pool.
+        """  # ruff: ignore[docstring-extraneous-exception] (raised by check_targets)
         super().__post_init__()
+        self.check_targets()
+
+    def check_targets(self) -> None:
+        """Make sure that each Record or Signal target belongs to the candidate pool.
+
+        A Record target must be a candidate Record. A Signal target must be a Signal of a candidate
+        Record. A task with the dataset-wide pool has no rule.
+
+        The check runs when the task is built. The dataset runs it again when it adds or streams the
+        task, after the targets are final.
+
+        Raises:
+            TimeFValidationError: If a Record or Signal target is outside the declared candidate pool.
+        """
         if not self.candidate_records:
             return
+        targets = self.targets or ()
         candidates = {id(record) for record in self.candidate_records}
+        # The Signals of the candidates are read only if a target is a Signal, so that the check of a
+        # Record target does not walk the candidate Records.
+        if any(_is_signal(target) for target in targets):
+            candidates.update(id(signal) for record in self.candidate_records for signal in record.walk_signals())
         outside = [
             position
-            for position, target in enumerate(self.targets or ())
-            if _is_record(target) and id(target) not in candidates
+            for position, target in enumerate(targets)
+            if (_is_record(target) or _is_signal(target)) and id(target) not in candidates
         ]
         if outside:
             raise TimeFValidationError(
-                f"TSCorrespondenceTask Record targets at positions {outside} are not in candidate_records"
+                f"TSCorrespondenceTask Record or Signal targets at positions {outside} are not in candidate_records"
             )
 
     def named_records(self) -> tuple["Record", ...]:

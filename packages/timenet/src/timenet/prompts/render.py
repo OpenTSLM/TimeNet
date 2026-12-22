@@ -110,7 +110,17 @@ class PromptBuilder:
         return self
 
     def add_text(self, *lines: str) -> Self:
-        """Add lines of text to the prompt."""
+        """Add lines of text to the prompt.
+
+        Returns:
+            The builder, so that calls can be chained.
+
+        Raises:
+            TimeFValidationError: If a line is not text, such as a target of another kind.
+        """
+        for line in lines:
+            if not isinstance(line, str):
+                raise TimeFValidationError(f"add_text() takes text, got {type(line).__name__}")
         self._items.extend(lines)
         return self
 

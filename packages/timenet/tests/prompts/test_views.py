@@ -4,7 +4,7 @@ import pytest
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import OrdinalAxis
 from timenet.errors import TimeFValidationError
-from timenet.prompts import views
+from timenet.prompts import PromptBuilder, views
 from timenet.prompts.views import (
     AnnotationView,
     AnswerInputView,
@@ -124,10 +124,12 @@ def test_label_set_name_and_description_follow_the_convention(capture: Capture, 
 
 
 def test_text_only_renderer_cannot_silently_drop_a_numeric_reply(capture: Capture):
-    task = capture.add(ScalarPredictionTask(inputs=[capture.record], targets=[1.5]))
+    target_view = build_view(capture.add(ScalarPredictionTask(inputs=[capture.record], targets=[1.5]))).target_view
 
-    with pytest.raises(TimeFValidationError, match="text renderer"):
-        _ = build_view(task).target_view.targets
+    with pytest.raises(TimeFValidationError, match="target of type float"):
+        target_view.text_targets_or_raise()
+    with pytest.raises(TimeFValidationError, match="takes text, got float"):
+        PromptBuilder().add_text(*target_view.targets)  # ty: ignore[invalid-argument-type]
 
 
 def test_view_needs_a_task_in_a_dataset(capture: Capture):

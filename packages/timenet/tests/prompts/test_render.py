@@ -29,7 +29,7 @@ class _Question(PromptRenderer):
 
     @override
     def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
-        return PromptBuilder().add_text(*task.targets)
+        return PromptBuilder().add_text(*task.text_targets_or_raise())
 
 
 class _Style(PromptRenderer):

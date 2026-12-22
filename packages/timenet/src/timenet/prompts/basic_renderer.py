@@ -19,10 +19,11 @@ from timenet.prompts.render import PromptBuilder, PromptRenderer, RenderContext
 from timenet.prompts.views import (
     AnnotationView,
     ClassificationInputView,
-    CorrespondenceInputView,
     RecordView,
+    ScalarPredictionInputView,
     TaskInputView,
     TaskTargetView,
+    TSCorrespondenceInputView,
 )
 from timenet.types._model import TimeFModel
 
@@ -52,18 +53,13 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
         if self.shuffle_options and isinstance(task, ClassificationInputView):
             task = dataclasses.replace(task, label_set=shuffle_label_set(task.label_set, ctx.rng("options")))
         prompt = PromptBuilder()
-        for number, record in enumerate(task.input_records, start=1):
-            if isinstance(task, CorrespondenceInputView):
-                prompt.add_text(f"Record {number}:")
-            prompt += signals_prompt(record)
-            prompt += annotations_prompt(record.annotations)
-            prompt += annotations_prompt(source_annotations(record))
+        for record in task.input_records:
+            prompt += record_prompt(record)
         prompt += annotations_prompt(task.dataset_annotations)
-        if isinstance(task, CorrespondenceInputView):
+        if isinstance(task, TSCorrespondenceInputView):
             for number, candidate in enumerate(task.candidates, start=1):
                 prompt.add_text(f"Candidate {number}:")
-                prompt += signals_prompt(candidate)
-        prompt += scalar_question(task)
+                prompt += record_prompt(candidate)
         prompt += question_prompt(task, show_options=self.show_options)
         return prompt
 
@@ -71,6 +67,14 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
     def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
         """The expected values and signals are given in task order."""
         return target_prompt(task)
+
+
+def record_prompt(record: RecordView) -> PromptBuilder:
+    """Add the Signals of the Record, then the annotations of the Record and of its Sources."""
+    prompt = signals_prompt(record)
+    prompt += annotations_prompt(record.annotations)
+    prompt += annotations_prompt(source_annotations(record))
+    return prompt
 
 
 def signals_prompt(record: RecordView) -> PromptBuilder:
@@ -97,8 +101,10 @@ def question_prompt(task: TaskInputView, *, show_options: bool = True) -> Prompt
 
     Returns:
         The question. A classification task without a prompt asks which label matches, and an answer task without
-        one asks nothing beyond its input.
+        one asks nothing beyond its input. A scalar prediction task without a prompt asks for its quantity and unit.
     """
+    if isinstance(task, ScalarPredictionInputView) and task.prompt is None:
+        return scalar_question(task)
     if not isinstance(task, ClassificationInputView):
         return PromptBuilder() if task.prompt is None else PromptBuilder().add_text(task.prompt)
     question = task.prompt or "Which label matches the input?"
