@@ -46,7 +46,9 @@ class AnomalyDetectionRow:
 
     def add_records_and_task_to(self, dataset: TimeFDataset) -> ClassificationTask:
         """The printed series is stored and linked to its classification task."""
-        record = dataset.add_record(self.series.create_record(self.row.record_metadata("series_1")))
+        record = dataset.add_record(
+            self.series.create_record(self.row.record_metadata("series_1"), time_axis=self.row.time_axis)
+        )
         task = ClassificationTask(
             inputs=[record],
             prompt=self.row.question_with_series_placeholders((self.series,)),

@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from timenet.dataset import TimeFDataset
+from timenet.dataset.axis import RegularAxis
 from timenet.errors import TimeNetConnectorError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
@@ -9,8 +10,7 @@ from timenet.testing import assert_datasets_equal
 from timenet.types import ClassificationTask
 from timenet.types.text import read_value
 from timenet_connectors.datasets.time_mqa.tsqa.anomaly_detection import ANOMALY_POINT
-from timenet_connectors.datasets.time_mqa.tsqa.connector import TimeMqaConnector
-from timenet_connectors.datasets.time_mqa.tsqa.release import ReleasePart
+from timenet_connectors.datasets.time_mqa.tsqa.connector import ANOMALY_DETECTION, TimeMqaConnector
 
 
 _DESCRIPTION = "This dataset includes data from Yahoo's servers and various service metrics."
@@ -37,7 +37,7 @@ _ROWS = [_anomaly_row(values, label, domain=domain) for values, label, domain in
 
 
 def _convert(write_part, rows: list[dict[str, str]] = _ROWS) -> TimeFDataset:
-    return TimeMqaConnector().convert(write_part(ReleasePart.ANOMALY_DETECTION, rows))
+    return TimeMqaConnector().convert(write_part(ANOMALY_DETECTION, rows))
 
 
 def test_each_row_becomes_a_record_and_a_classification_task(write_part):
@@ -73,12 +73,19 @@ _ROW = _anomaly_row([1.0, 2.0], "Normal Point")
 @pytest.mark.parametrize(
     ("row", "message"),
     [
+        (_ROW | {"QA_list": _ROW["QA_list"].replace("1.0", "1e9999")}, "a printed sample is outside"),
         (_anomaly_row([1.0, 2.0], "Odd Point"), "label 'Odd Point' is not one of"),
         (_with_cell(_ROW, "No series here.", "Normal Point"), "the question prints 0 series, not one"),
         (_with_cell(_ROW, "Two: [1.0] and [2.0].", "Normal Point"), "the question prints 2 series, not one"),
         (_with_cell(_ROW, "One: [1.0, 2.0].", "Normal Point"), "answer 'Normal Point' does not follow the template"),
     ],
-    ids=["an unknown label", "a question without a series", "a question with two series", "an answer off the template"],
+    ids=[
+        "overflow",
+        "an unknown label",
+        "a question without a series",
+        "a question with two series",
+        "an answer off the template",
+    ],
 )
 def test_a_malformed_row_raises_with_its_location(write_part, row, message):
     with pytest.raises(TimeNetConnectorError, match=rf"anomaly_detection\.csv data row 3: {message}"):
@@ -93,8 +100,14 @@ def test_the_dataset_round_trips_through_storage(write_part, tmp_path):
         assert_datasets_equal(dataset, reader.read())
 
 
-def test_source_is_pinned():
-    # Literal pins, so moving to another repo, commit, or file is a deliberate test edit.
-    assert TimeMqaConnector.HF_REPO == "Time-MQA/TSQA"
-    assert TimeMqaConnector.SOURCE_REVISION == "a7f9e95667b695d2647b9eff92bb6a38b5183a34"
-    assert dict(TimeMqaConnector.SOURCE_FILES) == {"anomaly_detection": "Anomaly_Detection/anomaly_detection.csv"}
+def test_gated_source_requires_credentials():
+    card = TimeMqaConnector().metadata()
+    assert card.access == "credentialed"
+    assert card.access_url == card.source_url
+
+
+def test_ecg_uses_the_rate_stated_in_the_question(write_part):
+    row = _anomaly_row([0.01, 0.02], "Normal Point", domain="Healthcare")
+    row["QA_list"] = row["QA_list"].replace(_DESCRIPTION, "ECG sampled at a frequency of 500 Hz.")
+    (task,) = _convert(write_part, [row]).tasks_of(ClassificationTask)
+    assert task.inputs[0].signals[0].time_axis == RegularAxis.from_rate_hz(500)

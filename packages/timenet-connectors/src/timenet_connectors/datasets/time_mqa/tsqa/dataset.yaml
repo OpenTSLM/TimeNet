@@ -13,11 +13,17 @@ description: >-
 
   The anomaly file has 37,000 questions about series of 8 to 64 samples. Its 1,146 repeated
   question-answer pairs are included. Targets retain the released "Normal Point" and "Anomaly Point"
-  labels.
+  labels. The paper describes windows of up to 256 samples. The released maximum is 64.
+
+  The 10,057 ECG questions state a sampling rate of 500 Hz. This rate is used for their signals.
+  The original MIT-BIH Arrhythmia recordings were sampled at 360 Hz. The release does not explain
+  the difference.
 
   The Hugging Face files are gated. For a build, set HF_TOKEN for an account that has accepted the
   dataset terms.
 license: Apache-2.0
+access: credentialed
+access_url: https://huggingface.co/datasets/Time-MQA/TSQA
 source_url: https://huggingface.co/datasets/Time-MQA/TSQA
 citation: >-
   Kong, Y., Yang, Y., Hwang, Y., Du, W., Zohren, S., Wang, Z., Jin, M., & Wen, Q. (2025). Time-MQA:
