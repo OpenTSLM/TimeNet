@@ -8,7 +8,7 @@ from timenet.dataset import Record, RegularAxis, Signal, Source
 from timenet.engine import store_dataset
 from timenet.errors import TimeNetConnectorError
 from timenet.reader import TimeFReader
-from timenet.types import InputModality, TimeSeriesSpec, read_values
+from timenet.types import InputModality, TimeSeriesSpec, read_value, read_values
 from timenet.values_backends import ValuesBackend
 from timenet_connectors.datasets.yang_ai_lab.hearts.tests.original_releases import (
     corpus_composed_from_registry,
@@ -28,7 +28,7 @@ def _microphone_recording(microphone, values=None):
         else (Signal(name="audio", data=values, time_axis=RegularAxis.from_rate_hz(48000), spec=_SPEC),)
     )
     return Record(
-        metadata={"source_record_id": f"vctk-p225_001_{microphone}"},
+        metadata={"source_record_id": f"vctk-p225_001_{microphone}", "speaker": {"id": "p225", "accent": "English"}},
         sources=(Source(name=microphone, signals=signals),),
     )
 
@@ -58,6 +58,7 @@ def test_resampled_forward_and_reversed_copies_roundtrip(corpus_registry_and_cas
     corpus, registry, cases, expected = corpus_registry_and_cases
     with corpus_composed_from_registry(corpus, registry, cases) as child:
         assert [read_values(task.targets) for task in child.tasks] == [("forward",), ("reversed",)]
+        assert "Speaker: p225 (accent: English)." in (read_value(child.tasks[0].prompt) or "")
         np.testing.assert_array_equal(child.tasks[0].inputs[0].signals[0].to_numpy(), expected)
         np.testing.assert_array_equal(child.tasks[1].inputs[0].signals[0].to_numpy(), -expected[::-1])
         assert child.tasks[1].inputs[0].metadata["parent_record"] == "vctk-p225_001_mic2"
