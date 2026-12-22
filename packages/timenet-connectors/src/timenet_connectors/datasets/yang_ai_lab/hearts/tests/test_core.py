@@ -5,10 +5,12 @@ import pandas as pd
 import pytest
 
 from timenet.dataset import Record, RegularAxis, Signal, Source, TimeFDataset
-from timenet.errors import TimeNetConnectorError
+from timenet.errors import TimeFValidationError, TimeNetConnectorError
+from timenet.prompts import BasicPromptRenderer, render
+from timenet.testing import make_dataset
 from timenet.types import ClassificationTask, TimeSeriesSpec, read_value
 from timenet.types.references import DatasetRef
-from timenet_connectors.datasets.yang_ai_lab.hearts import HeartsConnector
+from timenet_connectors.datasets.yang_ai_lab.hearts import HeartsConnector, HeartsPromptRenderer
 from timenet_connectors.datasets.yang_ai_lab.hearts.cases import Case, iter_cases
 from timenet_connectors.datasets.yang_ai_lab.hearts.derived import (
     benchmark_signal_checked_against_original,
@@ -118,3 +120,10 @@ def test_comparison_windows_cannot_inherit_another_subject(tmp_path):
     )
     with pytest.raises(TimeNetConnectorError, match="B_subject"):
         case.subject("B_subject")
+
+
+def test_benchmark_renderer_rejects_a_task_from_another_dataset():
+    foreign_task = make_dataset().tasks[0]
+    renderer = HeartsPromptRenderer(signal_renderer=BasicPromptRenderer())
+    with pytest.raises(TimeFValidationError, match="HEARTS has no answer format"):
+        render(foreign_task, renderer)
