@@ -9,7 +9,7 @@ import pyarrow as pa
 
 from timenet.connectors import BaseConnector
 from timenet.dataset import IrregularAxis, Record, Signal, Source, TimeFDataset
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.types import TimeSeriesSpec, ureg
 from timenet_connectors.download import Artifact, download_files
 from timenet_connectors.time_axes import axis_for_offsets
@@ -20,10 +20,10 @@ SHA256 = "c4d52694fe8ee2c35e65e2e89d546cea63cf30caf569d661e4281f9d950ad419"
 CHANNELS = ("rsp", "hr", "spo", "spv", "prt")
 
 
-class HarespodConnector(BaseConnector[list[Path]]):
+class HarespodConnector(BaseConnector[Path]):
     """All five published channels are included for the 15 continuous recordings."""
 
-    def download(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
+    def download(self, cache_dir: Path) -> Path:  # ruff: ignore[no-self-use]
         """The continuous-data archive is verified by checksum and extracted.
 
         Returns:
@@ -38,20 +38,20 @@ class HarespodConnector(BaseConnector[list[Path]]):
             with py7zr.SevenZipFile(archive_path) as archive:
                 archive.extractall(cache_dir)
             marker.touch()
-        return [cache_dir / "Data_Cons"]
+        return cache_dir / "Data_Cons"
 
-    def convert(self, raw_refs: list[Path]) -> TimeFDataset:
+    def convert(self, root: Path) -> TimeFDataset:
         """The original normalized values, channel timestamps, and experiment notes are preserved.
 
         Returns:
             The dataset of continuous participant recordings.
 
         Raises:
-            TimeFFormatError: If no subjects are found or channel timestamps are invalid.
+            TimeNetConnectorError: If no subjects are found or channel timestamps are invalid.
         """
-        subjects = sorted(path for path in raw_refs[0].iterdir() if path.is_dir() and not path.name.startswith("."))
+        subjects = sorted(path for path in root.iterdir() if path.is_dir() and not path.name.startswith("."))
         if not subjects:
-            raise TimeFFormatError("HARESPOD continuous release contains no subjects")
+            raise TimeNetConnectorError("HARESPOD continuous release contains no subjects")
         dataset = TimeFDataset(metadata=self.metadata())
         for subject in subjects:
             dataset.add_record(record=_record(subject))
@@ -65,7 +65,7 @@ def _read_timestamps(path: Path) -> np.ndarray:
         A NumPy datetime array in sample order.
 
     Raises:
-        TimeFFormatError: If timestamps are missing, invalid, or not strictly increasing.
+        TimeNetConnectorError: If timestamps are missing, invalid, or not strictly increasing.
     """
     import pandas as pd  # ruff: ignore[import-outside-top-level] - connector dependency
 
@@ -73,9 +73,9 @@ def _read_timestamps(path: Path) -> np.ndarray:
         column = pd.read_csv(path, header=None, usecols=[0], skip_blank_lines=False)[0]
         times = pd.to_datetime(column).to_numpy(dtype="datetime64[us]")
     except ValueError as error:
-        raise TimeFFormatError(f"Invalid HARESPOD timestamps in {path}") from error
+        raise TimeNetConnectorError(f"Invalid HARESPOD timestamps in {path}") from error
     if len(times) == 0 or np.isnat(times).any() or np.any(np.diff(times.astype(np.int64)) <= 0):
-        raise TimeFFormatError(f"HARESPOD {path} has empty, missing, or unordered timestamps")
+        raise TimeNetConnectorError(f"HARESPOD {path} has empty, missing, or unordered timestamps")
     return times
 
 
@@ -123,7 +123,7 @@ def _values(path: Path) -> pa.Array:
 
     values = pd.read_csv(path, header=None, usecols=[1], skip_blank_lines=False)[1].to_numpy(dtype=np.float64)
     if not np.isfinite(values).all():
-        raise TimeFFormatError(f"HARESPOD {path} contains non-finite values")
+        raise TimeNetConnectorError(f"HARESPOD {path} contains non-finite values")
     return pa.array(values)
 
 

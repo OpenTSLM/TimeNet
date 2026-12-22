@@ -4,7 +4,7 @@ import pytest
 
 from timenet.dataset import RegularAxis
 from timenet.engine import store_dataset
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet_connectors.datasets.oca_john.harespod.connector import CHANNELS, HarespodConnector
@@ -25,7 +25,7 @@ def subject(tmp_path):
 
 def test_preserves_all_channels_and_original_clock(subject, tmp_path):
     registry = tmp_path / "registry"
-    dataset = HarespodConnector().convert([subject])
+    dataset = HarespodConnector().convert(subject)
     store_dataset(dataset, registry)
     with TimeFReader(open_local_version(registry / "oca-john/harespod/1.0.0")) as reader:
         (record,) = reader.iter_records()
@@ -40,19 +40,19 @@ def test_preserves_all_channels_and_original_clock(subject, tmp_path):
 
 def test_nonfinite_values_are_rejected_lazily(subject):
     (subject / "219a/rsp_5cut.csv").write_text("2023-02-19 08:56:34,inf\n")
-    dataset = HarespodConnector().convert([subject])
-    with pytest.raises(TimeFFormatError, match="non-finite"):
+    dataset = HarespodConnector().convert(subject)
+    with pytest.raises(TimeNetConnectorError, match="non-finite"):
         next(signal for signal in dataset.records[0].signals if signal.name == "rsp").to_arrow()
 
 
 def test_unordered_time_is_rejected(subject):
     (subject / "219a/rsp_5cut.csv").write_text("2023-02-19 08:56:34,0\n2023-02-19 08:56:34,1\n")
-    with pytest.raises(TimeFFormatError, match="unordered"):
-        HarespodConnector().convert([subject])
+    with pytest.raises(TimeNetConnectorError, match="unordered"):
+        HarespodConnector().convert(subject)
 
 
 def test_blank_sample_cannot_disappear_from_both_clock_and_channel(subject):
     path = subject / "219a/rsp_5cut.csv"
     path.write_text("2023-02-19 08:56:34,0\n\n2023-02-19 08:56:36,1\n")
-    with pytest.raises(TimeFFormatError, match="missing"):
-        HarespodConnector().convert([subject])
+    with pytest.raises(TimeNetConnectorError, match="missing"):
+        HarespodConnector().convert(subject)
