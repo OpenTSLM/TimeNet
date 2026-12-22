@@ -1,4 +1,4 @@
-"""Task definitions and prompts for HEARTS cgmacros."""
+"""Task definitions and prompt templates for HEARTS CGMacros."""
 
 from pathlib import Path
 

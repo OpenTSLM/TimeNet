@@ -1,4 +1,4 @@
-"""Build the input records selected by CGMacros benchmark cases."""
+"""Glucose windows and meal photographs selected for the HEARTS cases."""
 
 from dataclasses import dataclass
 
@@ -19,20 +19,20 @@ _LAYOUT = FrameLayout(COLUMN_SPECS, ("Timestamp", "Time (min)"), ("timestamp_min
 
 @dataclass(frozen=True)
 class GlucoseMask:
-    """The hidden rows and their times are shared by the input and its answer."""
+    """The positions and timestamps of the glucose readings to be hidden."""
 
     rows: np.ndarray
     offsets_us: np.ndarray
 
     @classmethod
     def from_case(cls, case: Case, origin_us: int) -> "GlucoseMask":
-        """The released row labels are mapped to positions in the input window.
+        """The mask bounds and row labels are checked against the input timestamps.
 
         Returns:
-            The 30 consecutive rows between the inclusive mask bounds.
+            The positions and times of the 30 rows, including both bounds.
 
         Raises:
-            TimeFFormatError: If the selected rows and the mask bounds disagree.
+            TimeFFormatError: If the bounds or row labels do not match the 30 selected readings.
         """
         payload = case.payload
         frame = payload["window_df"]
@@ -54,10 +54,10 @@ class GlucoseMask:
 
 
 def case_records(case: Case) -> tuple[TimedRecord, ...]:
-    """Comparison windows are kept separate. Forecast frames share one clock.
+    """Comparison windows are kept in separate records. Forecast frames share a time axis.
 
     Returns:
-        The input records and their local time origins.
+        The input records and their local time origins in microseconds.
 
     Raises:
         TimeFFormatError: If a frame key is invalid.
@@ -86,11 +86,7 @@ def _window(case: Case, keys: tuple[str, ...], *, name: str | None = None) -> Ti
 
 
 def _images_source(case: Case) -> Source:
-    """Build the Source holding the four meal photographs as image Signals.
-
-    Returns:
-        The image source.
-    """
+    """The four meal photographs are stored as image signals in one source."""
     mapping = case.payload["image_mapping"]
     signals = tuple(image_signal(mapping[name], name=name) for name in PHOTOGRAPHS)
     return Source(name="image_mapping", signals=signals)
