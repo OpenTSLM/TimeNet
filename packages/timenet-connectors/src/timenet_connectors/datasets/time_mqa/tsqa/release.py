@@ -113,7 +113,7 @@ class ReleaseRow:
     question: str
     answer: str
     question_format: str | None = None
-    """The question format for an open-ended row, or None for other rows."""
+    """The format supplied for open-ended questions. Other parts use ``None``."""
 
     @property
     def time_axis(self) -> RegularAxis | OrdinalAxis:
