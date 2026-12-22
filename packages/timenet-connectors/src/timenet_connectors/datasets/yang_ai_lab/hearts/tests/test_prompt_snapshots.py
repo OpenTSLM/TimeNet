@@ -17,6 +17,11 @@ def test_prompt_snapshots(check_prompt_snapshots):
             ),
             PromptSnapshot(
                 task_id=15,
+                description="The same task with the basic renderer, which lists the options after the question.",
+                renderer=BasicPromptRenderer(),
+            ),
+            PromptSnapshot(
+                task_id=15,
                 description=(
                     "The same task with the answer format of the benchmark. The reply is the JSON object that "
                     "the benchmark asks for."
@@ -26,6 +31,14 @@ def test_prompt_snapshots(check_prompt_snapshots):
             PromptSnapshot(
                 task_id=395,
                 description="An hour of glucose history is followed by thirty held-out readings in the reply.",
+            ),
+            PromptSnapshot(
+                task_id=395,
+                description=(
+                    "The same forecast with the basic renderer. The meal annotation is written as its key "
+                    "alone, without the time. The reply is the signal of the thirty readings."
+                ),
+                renderer=BasicPromptRenderer(),
             ),
             PromptSnapshot(
                 task_id=395,
