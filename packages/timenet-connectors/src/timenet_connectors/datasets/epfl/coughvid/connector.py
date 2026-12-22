@@ -24,6 +24,8 @@ if TYPE_CHECKING:
 
 URL = "https://zenodo.org/api/records/7024894/files/public_dataset_v3.zip/content"
 SHA256 = "37544c58ac5a7d79cb68af56fb3d0a690773b100bef8a03aac96570086fea335"
+# Zenodo refuses requests with the default client name of the HTTP library.
+REQUEST_HEADERS = {"User-Agent": "timenet-connectors"}
 
 
 class RecordingMetadata(BaseModel):
@@ -44,7 +46,9 @@ class CoughvidConnector(BaseConnector[Path]):
         Returns:
             The directory that holds the audio files and compiled metadata.
         """
-        root = asyncio.run(ensure_archive(URL, cache_dir, filename="public_dataset_v3.zip", sha256=SHA256))
+        root = asyncio.run(
+            ensure_archive(URL, cache_dir, filename="public_dataset_v3.zip", sha256=SHA256, headers=REQUEST_HEADERS)
+        )
         return find_dir_containing(root, "metadata_compiled.csv")
 
     def convert(self, root: Path) -> TimeFDataset:
