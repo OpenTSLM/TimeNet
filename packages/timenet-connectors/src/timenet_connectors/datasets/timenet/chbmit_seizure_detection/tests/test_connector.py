@@ -193,13 +193,22 @@ def test_the_prompt_of_a_window_task_does_not_give_its_seizure_overlap_away(chil
     assert seizure_overlap.description and seizure_overlap.description not in text
 
 
-def test_a_parent_seizure_that_does_not_start_on_a_whole_second_is_refused(tmp_path):
+@pytest.mark.parametrize(
+    ("spans", "message"),
+    [
+        # Half a second of seizure. Without the check, its window would be "seizure" with an overlap of 0 s.
+        ((TimeInterval.micros(16_500_000, 17 * US_PER_S),), "does not start and end on a whole second"),
+        # Without the check, the window from 11 s to 21 s would hold 13 s of seizure.
+        ((TimeInterval.seconds(11, 21), TimeInterval.seconds(16, 19)), "overlap"),
+    ],
+)
+def test_parent_seizures_that_the_windows_cannot_count_are_refused(tmp_path, spans, message):
     parent = _convert_parent(tmp_path, ("chb03",))
     (record,) = parent.records
-    # Half a second of seizure. Without the check, its window would be "seizure" with an overlap of 0 s.
-    record.annotate(Annotation("seizure", span=TimeInterval.micros(16_500_000, 17 * US_PER_S)))
+    for span in spans:
+        record.annotate(Annotation("seizure", span=span))
     with (
-        pytest.raises(TimeNetConnectorError, match="does not start and end on a whole second"),
+        pytest.raises(TimeNetConnectorError, match=message),
         _composed(parent, tmp_path / "registry"),
     ):
         pass

@@ -4,8 +4,9 @@ It adds windowed classification tasks, and assigns existing and new tasks to a s
 making sure subjects stay in one split only.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+import itertools
 from pathlib import Path
 
 from timenet.connectors import BaseConnector
@@ -123,7 +124,16 @@ def _read_recording(record: Record) -> _Recording:
                 f"{file_name}: a seizure of the parent does not start and end on a whole second, got {annotation.span!r}"
             )
         seizures.append(annotation.span)
+    _check_seizure_intervals_dont_overlap(file_name, seizures)
     return _Recording(record=record, file_name=file_name, recording_span=span, seizures=tuple(seizures), split=split)
+
+
+def _check_seizure_intervals_dont_overlap(file_name: str, seizures: Sequence[TimeInterval]) -> None:
+    """Refuse seizures of one recording that overlap, because a window would count their shared time twice."""
+    ordered = sorted(seizures, key=lambda seizure: seizure.start_us)
+    for earlier, later in itertools.pairwise(ordered):
+        if later.start_us < earlier.end_us:
+            raise TimeNetConnectorError(f"{file_name}: the parent seizures {earlier!r} and {later!r} overlap")
 
 
 def _iter_tasks(recordings: list[_Recording]) -> Iterator[Task]:
