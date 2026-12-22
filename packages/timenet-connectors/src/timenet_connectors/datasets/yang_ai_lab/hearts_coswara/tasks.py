@@ -1,4 +1,4 @@
-"""Attach Coswara symptom context to benchmark classification tasks."""
+"""Classification tasks with symptom data from the Coswara survey."""
 
 from pydantic import TypeAdapter
 
@@ -15,11 +15,7 @@ _SYMPTOMS_ADAPTER = TypeAdapter(dict[str, BooleanValue])
 
 
 def convert_case(case: Case, inputs: tuple[Record, ...], participant: Record) -> ClassificationTask:
-    """Build a Coswara task with symptoms on its input record or on the task itself.
-
-    Returns:
-        The classification task.
-    """
+    """Symptoms are attached to the input record or, for survey-only cases, to the task."""
     flags = []
     values = {}
     if "symptoms" in case.task:
@@ -44,13 +40,13 @@ def convert_case(case: Case, inputs: tuple[Record, ...], participant: Record) ->
 
 
 def _symptoms(case: Case, participant: Record) -> dict[str, bool]:
-    """The benchmark flags are checked against the original Coswara survey.
+    """Symptoms listed in the benchmark are compared with the Coswara survey.
 
     Returns:
-        Validated symptoms in source order.
+        Boolean symptom values in benchmark order.
 
     Raises:
-        TimeFFormatError: If a source field is missing, unknown or inconsistent.
+        TimeFFormatError: If a symptom is unknown, missing from the survey, or inconsistent.
     """
     symptoms = _SYMPTOMS_ADAPTER.validate_python(case.payload["symptoms"])
     for key, reported in symptoms.items():

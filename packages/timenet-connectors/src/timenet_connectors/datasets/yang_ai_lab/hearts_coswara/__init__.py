@@ -1,4 +1,4 @@
-"""HEARTS tasks derived from the original Coswara dataset."""
+"""The Coswara portion of the HEARTS benchmark."""
 
 from .connector import CONNECTOR, HeartsCoswaraConnector
 
