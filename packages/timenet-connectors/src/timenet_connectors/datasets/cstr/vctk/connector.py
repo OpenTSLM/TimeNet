@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, NonNegativeInt, StrictStr
 
 from timenet.connectors import BaseConnector
 from timenet.dataset import Record, Source, TimeFDataset
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.json import JsonMapping
 from timenet.values_backends import ValuesBackend
 from timenet_connectors.download import ensure_archive, find_dir_containing
@@ -29,34 +29,33 @@ class Speaker(BaseModel):
     notes: StrictStr = ""
 
 
-class VctkConnector(BaseConnector[list[Path]]):
+class VctkConnector(BaseConnector[Path]):
     """Recordings from each microphone are kept at their original sampling rate."""
 
     values_backend = ValuesBackend.ZARR
 
-    def download(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
+    def download(self, cache_dir: Path) -> Path:  # ruff: ignore[no-self-use]
         """The VCTK 0.92 archive is verified by checksum and extracted.
 
         Returns:
             The root directory of the extracted corpus.
         """
         root = asyncio.run(ensure_archive(URL, cache_dir, sha256=SHA256))
-        return [find_dir_containing(root, "speaker-info.txt")]
+        return find_dir_containing(root, "speaker-info.txt")
 
-    def convert(self, raw_refs: list[Path]) -> TimeFDataset:
+    def convert(self, root: Path) -> TimeFDataset:
         """Microphone files are stored as separate records with speaker data and available transcripts.
 
         Returns:
             The dataset of original microphone recordings.
 
         Raises:
-            TimeFFormatError: If no recordings are found or a speaker has no metadata.
+            TimeNetConnectorError: If no recordings are found or a speaker has no metadata.
         """
-        root = raw_refs[0]
         speakers = _read_speakers(root / "speaker-info.txt")
         recordings = sorted((root / "wav48_silence_trimmed").glob("*/*.flac"))
         if not recordings:
-            raise TimeFFormatError("VCTK contains no original FLAC recordings")
+            raise TimeNetConnectorError("VCTK contains no original FLAC recordings")
         dataset = TimeFDataset(metadata=self.metadata())
         for path in recordings:
             dataset.add_record(record=_record(root, path, speakers))
@@ -70,7 +69,7 @@ def _read_speakers(path: Path) -> dict[str, JsonMapping]:
         Validated metadata keyed by speaker ID.
 
     Raises:
-        TimeFFormatError: If a speaker ID is repeated.
+        TimeNetConnectorError: If a speaker ID is repeated.
     """
     speakers = {}
     for line in path.read_text(encoding="utf-8").splitlines()[1:]:
@@ -79,7 +78,7 @@ def _read_speakers(path: Path) -> dict[str, JsonMapping]:
         fields = dict(zip(("id", "age", "gender", "accent", "notes"), line.split(maxsplit=4), strict=False))
         speaker = Speaker.model_validate(fields)
         if speaker.id in speakers:
-            raise TimeFFormatError(f"VCTK has multiple entries for speaker {speaker.id}")
+            raise TimeNetConnectorError(f"VCTK has multiple entries for speaker {speaker.id}")
         speakers[speaker.id] = speaker.model_dump(mode="json")
     return speakers
 
@@ -91,14 +90,14 @@ def _record(root: Path, path: Path, speakers: dict[str, JsonMapping]) -> Record:
         The record for the microphone file.
 
     Raises:
-        TimeFFormatError: If the speaker or microphone cannot be identified.
+        TimeNetConnectorError: If the speaker or microphone cannot be identified.
     """
     speaker_id = path.parent.name
     if speaker_id not in speakers:
-        raise TimeFFormatError(f"VCTK recording {path.name} names an unknown speaker")
+        raise TimeNetConnectorError(f"VCTK recording {path.name} names an unknown speaker")
     utterance, _, microphone = path.stem.rpartition("_")
     if not utterance.startswith(f"{speaker_id}_") or microphone not in {"mic1", "mic2"}:
-        raise TimeFFormatError(f"Invalid VCTK recording {path.name} for speaker {speaker_id}")
+        raise TimeNetConnectorError(f"Invalid VCTK recording {path.name} for speaker {speaker_id}")
     record_id = f"vctk-{path.stem}"
     signal = audio_signal(path)
     transcript = root / "txt" / speaker_id / f"{utterance}.txt"
