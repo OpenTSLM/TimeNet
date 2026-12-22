@@ -4,9 +4,9 @@ dataset_version: 1.0.0
 source_revision: edinburgh-vctk-0.92
 name: VCTK
 description: >-
-  Original VCTK 0.92 microphone recordings at their native sample rates, with speaker metadata and
-  available transcripts. Both microphone versions remain separate. The connector uses the released
-  silence-trimmed FLAC files without further trimming, resampling, or reversal.
+  VCTK 0.92 speech recordings with speaker details and available transcripts. The published
+  silence-trimmed FLAC files from each microphone are stored separately at their original
+  sampling rates.
 license: CC-BY-4.0
 domains: [audio]
 tags: [speech, english, speakers, base-dataset]
