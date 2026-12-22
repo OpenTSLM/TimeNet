@@ -12,6 +12,7 @@ from timenet_connectors.datasets.yang_ai_lab.hearts.cgmacros.corpus import Cgmac
 from timenet_connectors.datasets.yang_ai_lab.hearts.corpus import HeartsCorpus
 from timenet_connectors.datasets.yang_ai_lab.hearts.coswara.corpus import CoswaraCorpus
 from timenet_connectors.datasets.yang_ai_lab.hearts.coughvid.corpus import CoughvidCorpus
+from timenet_connectors.datasets.yang_ai_lab.hearts.harespod.corpus import HarespodCorpus
 from timenet_connectors.datasets.yang_ai_lab.hearts.release import REPO, REVISION
 
 
@@ -22,6 +23,7 @@ CORPORA: tuple[HeartsCorpus[Any], ...] = (
     CgmacrosCorpus(),
     CoswaraCorpus(),
     CoughvidCorpus(),
+    HarespodCorpus(),
 )
 """The corpus folders of the release. Their order and the case order determine the task IDs."""
 

@@ -1,2 +1,0 @@
-pandas>=2.2,<3
-huggingface_hub>=1.1
