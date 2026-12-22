@@ -1,4 +1,4 @@
-"""Check that SLIP corpus rows and collection windows keep their captions, labels, facts, values, and splits."""
+"""Round-trip checks for SLIP captions, labels, signal values, and splits."""
 
 from fractions import Fraction
 from pathlib import Path

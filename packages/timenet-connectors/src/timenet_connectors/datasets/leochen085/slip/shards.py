@@ -1,4 +1,4 @@
-"""Walk the nested Parquet shards of the SLIP release, and load their series lazily."""
+"""Readers for SLIP Parquet rows and their nested signal values."""
 
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -18,20 +18,13 @@ _BATCH_ROWS = 2048  # rows decoded per batch while walking a shard
 
 @lru_cache(maxsize=1)
 def nested_row_group(shard: Path, group: int, column: str) -> pa.ChunkedArray:
-    """Read one nested column of one row group.
-
-    The writer reads signals in record order, so the one cached row group serves every signal of
-    its rows before the next group is read.
-
-    Returns:
-        The column's values for that row group.
-    """
+    """One nested column is read and cached by row group for nearby signal reads."""
     return pq.ParquetFile(shard).read_row_groups([group], columns=[column]).column(column)
 
 
 @dataclass(frozen=True)
 class SlipRow:
-    """One row of a shard: its scalar columns, and where its nested series sit."""
+    """Scalar metadata and the location of the series for a shard row."""
 
     scalars: dict[str, Any]  # every column but the nested one
     lengths: list[int]  # one per series of the nested column
@@ -41,15 +34,10 @@ class SlipRow:
     column: str  # the nested column
 
     def signals(self, *, spec: TimeSeriesSpec, time_axis: TimeAxis) -> tuple[Signal, ...]:
-        """Build one lazy Signal per series of the row.
-
-        The writer reads values sorted by spec, ``source_id``, name and id, so the record id is the
-        source id of every signal of the row. Record ids that sort in row order then keep the writer
-        walking the shards forward, one cached row group at a time.
+        """Each series is given a signal whose values are loaded on demand.
 
         Returns:
-            The signals, named ``s00``, ``s01``, ... in release order. A record lists its signals
-            sorted by name, and the release has rows of up to 21 series, so the number is padded.
+            Signals named ``s00``, ``s01``, and so on in release order.
         """
         signals = []
         for index, length in enumerate(self.lengths):
@@ -68,17 +56,14 @@ class SlipRow:
 
 
 def iter_rows(shard: Path, column: str) -> Iterator[SlipRow]:
-    """Walk one shard row by row.
-
-    The nested column is read for its list lengths only. Its values are loaded later, by the
-    Signals a row builds.
+    """Row metadata and series lengths are read before any signal values are requested.
 
     Args:
         shard: The Parquet file.
-        column: The nested list-of-lists column holding the row's series.
+        column: The nested column that holds the row's series.
 
     Yields:
-        One row at a time, in file order.
+        Shard rows in file order.
     """
     reader = pq.ParquetFile(shard)
     scalars = [name for name in reader.schema_arrow.names if name != column]

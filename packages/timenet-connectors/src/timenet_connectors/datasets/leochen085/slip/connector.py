@@ -1,4 +1,4 @@
-"""Convert the SLIP release: its pretraining corpus and its eleven evaluation collections."""
+"""TimeF conversion for the SLIP corpus and its eleven evaluation collections."""
 
 from __future__ import annotations
 
@@ -82,7 +82,7 @@ WINDOW = TimeSeriesSpec(spec_type="slip_eval_series", name="SLIP evaluation seri
 
 @dataclass(frozen=True)
 class SlipSource:
-    """What ``download`` hands ``convert``: paths, and no rows."""
+    """Paths to the downloaded corpus shards, evaluation shards, and metadata table."""
 
     corpus: tuple[Path, ...]  # the data/*.parquet shards, in path order
     collections: tuple[Path, ...]  # the shards of every evaluation folder, in path order
@@ -90,29 +90,23 @@ class SlipSource:
 
 
 class SlipConnector(BaseConnector[list[SlipSource]]):
-    """Connector for the SLIP release (Hub repo ``LeoChen085/SlipDataset``)."""
+    """Connector for the ``LeoChen085/SlipDataset`` release on Hugging Face."""
 
     async def download_async(self, cache_dir: Path) -> list[SlipSource]:  # ruff: ignore[no-self-use] - BaseConnector override
-        """Fetch the corpus shards, ``meta.csv``, and the shards of every evaluation folder.
-
-        Args:
-            cache_dir: Directory where the connector caches Hub files.
+        """The corpus shards, evaluation shards, and ``meta.csv`` are fetched at the pinned revision.
 
         Returns:
-            One handle naming every shard and the table beside them.
+            The paths needed for conversion.
         """
         patterns = (_META, *(f"{folder}/*.parquet" for folder in (CORPUS, *COLLECTIONS)))
         root = await hub_snapshot(REPO, REVISION, cache_dir, patterns)
         return [_discover_source(root)]
 
     def convert(self, raw_refs: list[SlipSource]) -> TimeFDataset:
-        """Build one record per corpus row and per collection window, and stream their tasks.
-
-        Args:
-            raw_refs: The single handle :meth:`download` gave back.
+        """Each pretraining row and evaluation window is stored as a separate record.
 
         Returns:
-            The populated dataset.
+            The dataset with caption and classification tasks.
         """
         source = raw_refs[0]
         dataset = TimeFDataset(metadata=self.metadata())
@@ -128,13 +122,13 @@ class SlipConnector(BaseConnector[list[SlipSource]]):
 
 
 def _discover_source(root: Path) -> SlipSource:
-    """Find every required SLIP artifact below a downloaded release root.
+    """The required source files are located under the downloaded release root.
 
     Returns:
-        Paths to the pretraining shards, evaluation shards, and corpus metadata table.
+        The paths to the shards and corpus metadata.
 
     Raises:
-        TimeNetDownloadError: If the release has no pretraining or evaluation shards.
+        TimeNetDownloadError: If pretraining or evaluation shards are missing.
     """
     corpus = tuple(sorted((root / CORPUS).glob("*.parquet")))
     collections = tuple(sorted(path for folder in COLLECTIONS for path in (root / folder).glob("*.parquet")))
@@ -144,13 +138,13 @@ def _discover_source(root: Path) -> SlipSource:
 
 
 def _add_corpus_records(dataset: TimeFDataset, source: SlipSource) -> list[tuple[Record, Split]]:
-    """Add the captioned pretraining records and return each record with its task split.
+    """Pretraining records are stored with caption and provenance annotations.
 
     Returns:
-        The added records paired with the split of their caption tasks.
+        The records paired with the split of their caption tasks.
 
     Raises:
-        TimeNetConnectorError: If no non-empty caption is supplied for a row.
+        TimeNetConnectorError: If a row has no nonempty caption.
     """
     corpus_metadata = _read_corpus_metadata(source.meta_csv)
     captioned_records: list[tuple[Record, Split]] = []
@@ -168,11 +162,7 @@ def _add_corpus_records(dataset: TimeFDataset, source: SlipSource) -> list[tuple
 
 
 def _corpus_annotations(row: SlipRow, metadata: dict[str, str]) -> list[Annotation]:
-    """Build one pretraining record's provenance and caption annotations.
-
-    Returns:
-        The annotations to attach to the record.
-    """
+    """Pretraining captions and original dataset details are stored as record annotations."""
     annotations = [
         Annotation(key="source_dataset", value=row.scalars["dataset"]),
         Annotation(key="domain", value=row.scalars["category"]),
@@ -191,11 +181,7 @@ def _corpus_annotations(row: SlipRow, metadata: dict[str, str]) -> list[Annotati
 
 
 def _add_evaluation_records(dataset: TimeFDataset, source: SlipSource) -> list[ClassificationTask]:
-    """Add the labeled evaluation records and return their classification tasks.
-
-    Returns:
-        One classification task per added evaluation record.
-    """
+    """Each labeled evaluation window is registered with its classification task."""
     # Each collection is evaluated against its own labels across all splits.
     label_sets = {}
     for folder, shards in groupby(source.collections, key=lambda path: path.parent.name):
@@ -224,11 +210,7 @@ def _add_evaluation_records(dataset: TimeFDataset, source: SlipSource) -> list[C
 
 
 def _evaluation_annotations(folder: str, row: SlipRow) -> list[Annotation]:
-    """Build one evaluation record's dataset, retrieval-template, label, and participant facts.
-
-    Returns:
-        The annotations to attach to the record.
-    """
+    """The collection, label, retrieval template, and participant details are stored as annotations."""
     annotations = [
         Annotation(key="source_dataset", value=folder),
         # The prompt column is the sentence template SLIP fills with each class name for
@@ -247,19 +229,14 @@ def _evaluation_annotations(folder: str, row: SlipRow) -> list[Annotation]:
 
 
 def _walk(shards: Sequence[Path], column: str) -> Iterator[tuple[str, Split, str, SlipRow]]:
-    """Walk the rows of the shards, one folder subset at a time.
-
-    The shards are in path order, so a subset's shards are adjacent and its rows number on from one
-    shard to the next. The release ships no row id, so a record is named by its folder, its subset,
-    and its row index within that subset, padded so that ids sort in row order, which is the order
-    the writer reads in.
+    """Rows are read in shard order and numbered within each folder and subset.
 
     Args:
-        shards: Parquet files at ``<folder>/<subset>-NNNNN-of-NNNNN.parquet``, in path order.
-        column: The nested column holding each row's series.
+        shards: Parquet files in path order.
+        column: The nested column that contains the signal values.
 
     Yields:
-        Each row with its folder, the split its subset is, and its record id.
+        Rows with their collection folders, splits, and record IDs.
     """
     for (folder, subset), group in groupby(shards, key=_folder_and_subset):
         rows = chain.from_iterable(iter_rows(shard, column) for shard in group)
@@ -268,25 +245,18 @@ def _walk(shards: Sequence[Path], column: str) -> Iterator[tuple[str, Split, str
 
 
 def _folder_and_subset(shard: Path) -> tuple[str, str]:
-    """Read a shard's folder and subset off its path, ``<folder>/<subset>-NNNNN-of-NNNNN.parquet``.
-
-    Returns:
-        The folder name and the subset name.
-    """
+    """The collection folder and subset prefix are read from the shard path."""
     return shard.parent.name, shard.stem.split("-", maxsplit=1)[0]
 
 
 def _record(record_id: str, dataset_name: str, row: SlipRow, spec: TimeSeriesSpec, time_axis: TimeAxis) -> Record:
-    """Build the record of one row, with the dataset the row was cut from as its one source.
-
-    The release states which dataset a row was cut from and nothing finer, so that dataset is the
-    one source every signal of the row has.
+    """Each row is stored with its original dataset as the signal source.
 
     Returns:
-        The record, with its signals and no annotations yet.
+        The record containing the row's channels.
 
     Raises:
-        TimeNetConnectorError: If the row has no channels or a channel has no samples.
+        TimeNetConnectorError: If there are no channels or a channel is empty.
     """
     if not row.lengths or not all(row.lengths):
         raise TimeNetConnectorError(f"{record_id} has an empty time series")
@@ -302,34 +272,17 @@ def _record(record_id: str, dataset_name: str, row: SlipRow, spec: TimeSeriesSpe
 
 
 def _read_corpus_metadata(path: Path) -> dict[str, dict[str, str]]:
-    """Read ``meta.csv`` into one row per corpus.
-
-    Args:
-        path: The table's path.
-
-    Returns:
-        Each row keyed by the name a shard's ``dataset`` column holds, header names as the file
-        writes them, cells stripped of the stray spaces the file has.
-    """
+    """Metadata from ``meta.csv`` is indexed by the dataset name used in the shards."""
     with path.open(encoding="utf-8", newline="") as handle:
         rows = ({column: cell.strip() for column, cell in row.items()} for row in csv.DictReader(handle))
         return {row["Dataset"]: row for row in rows}
 
 
 def _caption_tasks(captioned: Sequence[tuple[Record, Split]]) -> Iterator[AnswerTask]:
-    """Yield one unprompted :class:`AnswerTask` per distinct caption of every corpus record.
-
-    The captions are annotations of the record, so a task answers by reference to the occurrence the
-    record carries and the stream reads no shard again. A caption column that repeats an earlier one
-    of the same row adds no task: the ChatTS rows of the release hold one text in all four columns.
-
-    Args:
-        captioned: The corpus records with their split, in the order :meth:`SlipConnector.convert`
-            built them.
+    """Caption tasks reference the captions already stored on each record.
 
     Yields:
-        One task per distinct caption of each record, in column order, named after the first column
-        holding that caption.
+        One task per distinct caption of each record, in the order of the caption columns.
     """
     for record, split in captioned:
         distinct: dict[object, Annotation] = {}

@@ -1,1 +1,1 @@
-"""SLIP connector tests."""
+"""Tests for SLIP conversion."""
