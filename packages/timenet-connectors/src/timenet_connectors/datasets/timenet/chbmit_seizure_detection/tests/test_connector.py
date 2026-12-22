@@ -39,7 +39,7 @@ _FILE_SECONDS = 40
 _LABELS = ("FP1-F7", "T8-P8")
 
 # The seizures of each file that has any, in seconds from the file start.
-_SEIZURES_S = {"chb21_01.edf": ((16, 19), (36, 38))}
+_SEIZURES_S = {"chb21_01.edf": ((16, 19), (36, 38)), "chb21_02.edf": ((1, 3),)}
 
 # The files of each case, with the clock that each header states.
 _FILE_STARTS = {
@@ -156,13 +156,13 @@ def test_each_record_gets_its_localization_task_again_with_the_targets_of_the_pa
 
 # The windows of each 40 s file, in seconds on the timeline of its case, with the seconds a seizure
 # covers. The seizures of chb21_01 are [16, 19) and [36, 38): [7, 16) and [19, 29) only touch the
-# first. chb21_02 starts at 60 s and has none.
+# first. chb21_02 starts at 60 s, so its seizure from 1 s to 3 s lies at [61, 63) on the case timeline.
 _EXPECTED_WINDOWS = {
     "chb21_01.edf": [
         (0, 7, 0), (3, 11, 0), (7, 16, 0), (11, 21, 3), (16, 22, 3), (19, 29, 0), (24, 34, 0), (29, 38, 2),
     ],
     "chb21_02.edf": [
-        (60, 66, 0), (63, 73, 0), (68, 74, 0), (71, 79, 0), (75, 81, 0), (78, 85, 0), (81, 90, 0), (85, 93, 0),
+        (60, 66, 2), (63, 73, 0), (68, 74, 0), (71, 79, 0), (75, 81, 0), (78, 85, 0), (81, 90, 0), (85, 93, 0),
         (89, 99, 0),
     ],
 }  # fmt: skip
