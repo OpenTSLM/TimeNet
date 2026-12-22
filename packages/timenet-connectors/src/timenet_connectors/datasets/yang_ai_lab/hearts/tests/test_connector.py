@@ -1,4 +1,4 @@
-"""The aggregate is read back through real parent payloads."""
+"""Round-trip tests for HEARTS records and their references to parent signal data."""
 
 import numpy as np
 
