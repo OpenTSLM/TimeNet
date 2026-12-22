@@ -10,7 +10,6 @@ clocks give. Each record gets one exhaustive localization task with its seizures
 out, and chb24 has no subject (see README.md).
 """
 
-from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import timedelta
 import math
@@ -154,9 +153,9 @@ def _read_subject_info(path: Path) -> dict[str, _Subject]:
     return subject_of_case
 
 
-def _iter_case_files(checksums: dict[str, str], case_id: str, suffix: str) -> Iterator[str]:
-    """Give the release path of each file of a case with a suffix, in name order, except the left-out EDF files."""
-    yield from sorted(
+def _list_case_files(checksums: dict[str, str], case_id: str, suffix: str) -> list[str]:
+    """Return the release path of each file of a case with a suffix, in name order, except the left-out EDF files."""
+    return sorted(
         path
         for path in checksums
         if path.startswith(f"{case_id}/")
@@ -165,12 +164,17 @@ def _iter_case_files(checksums: dict[str, str], case_id: str, suffix: str) -> It
     )
 
 
+def _release_artifact(root: Path, release_path: str, checksums: dict[str, str]) -> Artifact:
+    """Return the download of one release file to its place under ``root``, pinned by its listed digest."""
+    return Artifact(url=f"{_BUCKET_ROOT}/{release_path}", dest=root / release_path, sha256=checksums[release_path])
+
+
 def _check_case_holds_its_listed_files(case: ChbMitCase, checksums: dict[str, str]) -> None:
     """Refuse a case that does not hold each EDF file that ``SHA256SUMS.txt`` lists for it, once."""
     # The case start is the earliest file, so a case that misses a file could start too late.
     edf_names = sorted(path.name for path in case.edf_paths)
     listed_edf_names = [
-        path.removeprefix(f"{case.case_id}/") for path in _iter_case_files(checksums, case.case_id, ".edf")
+        path.removeprefix(f"{case.case_id}/") for path in _list_case_files(checksums, case.case_id, ".edf")
     ]
     if not listed_edf_names:
         raise TimeNetConnectorError(f"{case.case_id}: {_SHA256SUMS} lists no EDF file for the case")
@@ -259,23 +263,12 @@ class ChbMitConnector(BaseConnector[ChbMitSource]):
         checksums = _parse_checksums(checksums_path)
 
         cases: list[ChbMitCase] = []
-        artifacts = [
-            Artifact(url=f"{_BUCKET_ROOT}/{release_path}", dest=root / release_path, sha256=checksums[release_path])
-            for release_path in (_SUBJECT_INFO,)
-        ]
+        artifacts = [_release_artifact(root, _SUBJECT_INFO, checksums)]
         for case_id in CASES:
-            edf_files = tuple(_iter_case_files(checksums, case_id, ".edf"))
-            seizures_files = tuple(_iter_case_files(checksums, case_id, f".edf{SEIZURES_SUFFIX}"))
-            for release_path in (*edf_files, *seizures_files):
-                artifacts.append(
-                    Artifact(
-                        url=f"{_BUCKET_ROOT}/{release_path}", dest=root / release_path, sha256=checksums[release_path]
-                    )
-                )
-
-            cases.append(
-                ChbMitCase(case_id=case_id, edf_paths=tuple(root / release_path for release_path in edf_files))
-            )
+            edf_files = _list_case_files(checksums, case_id, ".edf")
+            seizures_files = _list_case_files(checksums, case_id, f".edf{SEIZURES_SUFFIX}")
+            artifacts += [_release_artifact(root, path, checksums) for path in (*edf_files, *seizures_files)]
+            cases.append(ChbMitCase(case_id=case_id, edf_paths=tuple(root / path for path in edf_files)))
 
         await download_files(artifacts)
         return ChbMitSource(cases=tuple(cases), subject_info_path=root / _SUBJECT_INFO, checksums_path=checksums_path)
