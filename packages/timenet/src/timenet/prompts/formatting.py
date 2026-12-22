@@ -3,7 +3,9 @@
 from collections.abc import Callable, Iterable, Mapping
 import dataclasses
 from decimal import Decimal
+from itertools import count
 import random
+from typing import assert_never
 
 import pint
 
@@ -14,11 +16,12 @@ from timenet.prompts.views import (
     CandidateMatch,
     ClassificationInputView,
     LabelSetView,
-    LocationView,
     RecordView,
-    ScalarInputView,
+    ScalarPredictionInputView,
     SignalView,
-    TaskInputView,
+    SpanTargetView,
+    SpanView,
+    StepPointView,
     TaskTargetView,
     TimeIntervalView,
     TimePointView,
@@ -89,11 +92,22 @@ def shuffle_label_set(label_set: LabelSetView, rng: random.Random) -> LabelSetVi
     return dataclasses.replace(label_set, labels=tuple(labels))
 
 
-def describe_span(span: TimePointView | TimeIntervalView) -> str:
-    """Write a span in seconds since the Record's origin, such as ``1-2 s`` or ``at 5 s``."""
+def describe_span(span: SpanView) -> str:
+    """Write a span in seconds since the Record's origin, such as ``1-2 s`` or ``at 5 s``.
+
+    A span of an ordinal Signal is written in steps, such as ``steps 0-12`` or ``at step 5``. The end of a
+    range is exclusive.
+
+    Returns:
+        The span as text.
+    """
     if isinstance(span, TimePointView):
         return f"at {render_seconds(span.at_us)} s"
-    return f"{render_seconds(span.start_us)}-{render_seconds(span.end_us)} s"
+    if isinstance(span, TimeIntervalView):
+        return f"{render_seconds(span.start_us)}-{render_seconds(span.end_us)} s"
+    if isinstance(span, StepPointView):
+        return f"at step {span.at}"
+    return f"steps {span.start}-{span.stop}"
 
 
 def describe_annotation(item: AnnotationView) -> str:
@@ -117,22 +131,22 @@ def describe_annotation(item: AnnotationView) -> str:
     return head + rest
 
 
-def scalar_question(task: TaskInputView) -> PromptBuilder:
-    """The requested quantity and unit are shown even for tasks without a question."""
+def scalar_question(task: ScalarPredictionInputView) -> PromptBuilder:
+    """The requested quantity and unit are written as one sentence, such as ``Predict speed (m/s).``.
+
+    Returns:
+        The sentence, or nothing if the task has no quantity name and no unit.
+    """
     prompt = PromptBuilder()
-    if isinstance(task, ScalarInputView):
-        symbol = render_unit_symbol(task.unit)
-        if task.target_name or symbol:
-            prompt.add_text(f"Predict {task.target_name or 'the value'}" + (f" ({symbol})" if symbol else "") + ".")
+    symbol = render_unit_symbol(task.unit)
+    if task.target_name or symbol:
+        prompt.add_text(f"Predict {task.target_name or 'the value'}" + (f" ({symbol})" if symbol else "") + ".")
     return prompt
 
 
-def _location(item: LocationView) -> str:
+def _span_target(item: SpanTargetView) -> str:
     prefix = ", ".join(item.channels) + ": " if item.channels else ""
-    if item.frame == "steps":
-        return prefix + (f"step {item.start}" if item.end is None else f"steps [{item.start}, {item.end})")
-    start = render_seconds(item.start)
-    return prefix + (f"{start} s" if item.end is None else f"[{start}, {render_seconds(item.end)}) s")
+    return prefix + describe_span(item.span)
 
 
 def _plain_record(_number: int, record: RecordView) -> PromptBuilder:
@@ -157,17 +171,22 @@ def target_prompt(
         validate_label_set(task.input_view.label_set)
     if task.rationale is not None:
         prompt.add_text(task.rationale, "")
-    for number, item in enumerate(task.items, start=1):
+    record_numbers = count(1)
+    for item in task.targets:
         if isinstance(item, RecordView):
-            prompt += record_prompt(number, item)
+            prompt += record_prompt(next(record_numbers), item)
         elif isinstance(item, SignalView):
             prompt += signal_prompt(item)
         elif isinstance(item, AnnotationView):
             prompt.add_text(describe_annotation(item))
         elif isinstance(item, CandidateMatch):
             prompt.add_text(f"Candidate {item.number}" + (f", channel {item.channel}" if item.channel else ""))
-        elif isinstance(item, LocationView):
-            prompt.add_text(_location(item))
-        else:
+        elif isinstance(item, SpanTargetView):
+            prompt.add_text(_span_target(item))
+        elif isinstance(item, str):
+            prompt.add_text(item)
+        elif isinstance(item, bool | int | float):
             prompt.add_text(str(item))
+        else:
+            assert_never(item)
     return prompt
