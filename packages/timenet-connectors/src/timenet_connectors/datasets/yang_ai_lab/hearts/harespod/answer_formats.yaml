@@ -1,0 +1,20 @@
+# Answer formats of the pinned HEARTS reference harness, used by HeartsPromptRenderer.
+# A format is found by the name of the label set, by the name of the scalar target, or by the task type.
+# The instructions keep the wording of the benchmark.
+
+# The format of the answer tasks, which rank segments.
+altitude_ranking:
+  keys: [ranking]
+  instruction: |-
+    Output your ranking as a list of labels in JSON format:
+    {
+        "ranking": ["label from highest altitude", "label from mid altitude", "label from lowest altitude"]
+    }
+# The format of the correspondence tasks.
+pairing:
+  keys: [pairing]
+  instruction: |-
+    Output your pairing as a dictionary in JSON format without any other text, for example:
+    {
+        "pairing": {"A": "1", "B": "2"} # or {"A": "2", "B": "1"}
+    }

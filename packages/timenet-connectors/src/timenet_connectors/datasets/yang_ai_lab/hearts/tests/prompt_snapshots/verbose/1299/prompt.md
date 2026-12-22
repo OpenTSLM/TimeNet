@@ -1,6 +1,6 @@
 # Task 1299
 
-The altitude ranking follows three oxygen saturation windows.
+The altitude ranking follows three oxygen saturation windows, which the annotation 'segment' names.
 
 `yang-ai-lab/hearts@1.1.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
@@ -8,6 +8,8 @@ The altitude ranking follows three oxygen saturation windows.
 
 ```text
 Record 1:
+  segment (The name of the segment in the question.):
+    A
   Source: segment_dfs.A
 ```
 
@@ -20,6 +22,8 @@ Record 1:
 
 ```text
 Record 2:
+  segment (The name of the segment in the question.):
+    B
   Source: segment_dfs.B
 ```
 
@@ -32,6 +36,8 @@ Record 2:
 
 ```text
 Record 3:
+  segment (The name of the segment in the question.):
+    C
   Source: segment_dfs.C
 ```
 
@@ -43,7 +49,7 @@ Record 3:
 ```
 
 ```text
-You are given 5-minute segments of SpO2 (oxygen saturation) signals as the records A, B and C, each holding the signal 'spo' with its timestamps. Each segment corresponds to one of the altitude ranges provided below:
+You are given three 5-minute segments of SpO2 (oxygen saturation) signals. The annotation 'segment' names the segments A, B and C. Each segment corresponds to one of the altitude ranges provided below:
 
 - 1.5k-2k meters
 - 2k-2.5k meters
@@ -52,15 +58,10 @@ You are given 5-minute segments of SpO2 (oxygen saturation) signals as the recor
 - 3.5k-4k meters
 
 Your task is to analyze the SpO2 signals and rank the segments from highest altitude to lowest altitude.
-
-Output your ranking as a list of labels in JSON format:
-{
-    "ranking": ["label from highest altitude", "label from mid altitude", "label from lowest altitude"]
-}
 ```
 
 ## Target
 
 ```text
-["A", "B", "C"]
+A, B, C
 ```

@@ -1,3 +1,4 @@
+import json
 import pickle
 
 import numpy as np
@@ -7,8 +8,10 @@ import pytest
 from timenet.dataset import Record, RegularAxis, Signal, Source
 from timenet.engine import store_dataset
 from timenet.errors import TimeNetConnectorError
+from timenet.prompts import BasicPromptRenderer, TextPart, render
 from timenet.reader import TimeFReader
 from timenet.types import TimeSeriesSpec, read_values
+from timenet_connectors.datasets.yang_ai_lab.hearts import HeartsPromptRenderer
 from timenet_connectors.datasets.yang_ai_lab.hearts.cases import Case
 from timenet_connectors.datasets.yang_ai_lab.hearts.harespod.corpus import (
     SELECTED_BY_TIMESTAMP,
@@ -47,6 +50,13 @@ def _write_case(cases, directory, payload):
     (folder / "0.pkl").write_bytes(pickle.dumps(payload))
 
 
+def _benchmark_reply(task):
+    rendered = render(task, HeartsPromptRenderer(signal_renderer=BasicPromptRenderer()))
+    (reply,) = rendered.target
+    assert isinstance(reply, TextPart)
+    return json.loads(reply.text)
+
+
 def test_timestamp_windows_roundtrip(tmp_path):
     directory = "harespod/altitude_ranking_respiration"
     corpus = HarespodCorpus({directory: TASKS[directory]})
@@ -62,7 +72,8 @@ def test_timestamp_windows_roundtrip(tmp_path):
     }
     _write_case(tmp_path / "cases", directory, payload)
     with corpus_composed_from_registry(corpus, registry, tmp_path / "cases") as child:
-        assert read_values(child.tasks[0].targets) == ('["C", "A", "B"]',)
+        assert read_values(child.tasks[0].targets) == ("C, A, B",)
+        assert _benchmark_reply(child.tasks[0]) == {"ranking": ["C", "A", "B"]}
         window_b = child.tasks[0].inputs[1].signals[0]
         np.testing.assert_allclose(window_b.to_numpy(), np.arange(5, 10) / 15)
         assert window_b.metadata["selection"] == SELECTED_BY_TIMESTAMP
