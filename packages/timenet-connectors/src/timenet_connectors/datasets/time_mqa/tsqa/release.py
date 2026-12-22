@@ -1,8 +1,6 @@
-"""Read TSQA release files, question-and-answer rows, and printed series.
+"""CSV files, question text, and printed series from the TSQA release.
 
-A ``QA_list`` cell holds ``"question": "<text>", "answer": "<text>"`` with both texts as they are.
-A quote or a line break in a text makes the cell invalid JSON, so this module reads it with its
-own pattern. A question prints each series as a bracketed list of decimal numbers.
+Quotes and line breaks inside ``QA_list`` are preserved by reading its question and answer fields as text.
 """
 
 from collections.abc import Iterator, Mapping, Sequence
@@ -26,40 +24,40 @@ SERIES = TimeSeriesSpec(spec_type="series", name="Series", unit_value=None, dtyp
 
 @unique
 class TaskFamily(StrEnum):
-    """The release task families, named by their ``task_type`` values."""
+    """Question families used to select the row parser."""
 
     ANOMALY_DETECTION = "anomaly detection"
 
 
 @unique
 class ReleasePart(StrEnum):
-    """The CSV file parts of the release."""
+    """CSV files in the release."""
 
     ANOMALY_DETECTION = "anomaly_detection"
 
     @property
     def filename(self) -> str:
-        """The file path in the Hub repository."""
+        """The path of the CSV file in the source repository."""
         return _FILENAMES[self]
 
     @property
     def columns(self) -> tuple[str, ...]:
-        """The header of the file."""
+        """The expected CSV header for the part."""
         return _COLUMNS
 
     @property
     def families(self) -> frozenset[TaskFamily]:
-        """The task families in the file."""
+        """The question families accepted in this file."""
         return _FAMILIES[self]
 
     def family_of_task_type(self, task_type: str) -> TaskFamily:
-        """Return the task family for a ``task_type`` value in this file.
+        """The source task type is matched to a family allowed in the part.
 
         Returns:
-            The task family.
+            The task family used to parse the row.
 
         Raises:
-            TimeNetConnectorError: If the task type is invalid for this file.
+            TimeNetConnectorError: If the source task type is invalid for this file.
         """
         try:
             family = TaskFamily(task_type)
@@ -78,7 +76,7 @@ _FAMILIES: Mapping[ReleasePart, frozenset[TaskFamily]] = {
 }
 _COLUMNS = ("application_domain", "task_type", "QA_list")
 SOURCE_FILES: Mapping[str, str] = {part.value: part.filename for part in ReleasePart}
-"""The Hub file path for each release part."""
+"""Source CSV paths keyed by release part."""
 
 # The cell writes the two texts as they are, so the question runs up to the one separator.
 _QUESTION_AND_ANSWER = re.compile(r'"question": "(?P<question>.*?)", "answer": "(?P<answer>.*)"', re.DOTALL)
@@ -88,32 +86,21 @@ _DECIMAL_NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 
 @dataclass(frozen=True)
 class PrintedSeries:
-    """A series represented as a bracketed list of decimal numbers in text."""
+    """Numeric samples and the character offsets of their bracketed list."""
 
     start: int
     end: int
-    """The character span of the list in the text, including brackets."""
+    """The exclusive character offset after the closing bracket."""
     values: tuple[float, ...]
 
     def create_record(self, metadata: JsonMapping) -> Record:
-        """Create the Record of the series: one float64 Signal on an ordinal axis.
-
-        Returns:
-            The Record, not yet added to a dataset.
-        """
+        """The samples are stored as one float64 signal indexed by sample position."""
         signal = Signal.from_values(self.values, spec=SERIES, name="series", time_axis=OrdinalAxis())
         return Record(sources=[Source(name="TSQA", signals=[signal])], metadata=dict(metadata))
 
 
 def find_printed_series(text: str) -> tuple[PrintedSeries, ...]:
-    """Find each bracketed list of decimal numbers in a text, in text order.
-
-    A bracketed list counts only if it is nonempty and each item is a decimal number. Any other
-    bracketed text, such as ``[?, ?, ?]`` or a citation, stays text.
-
-    Returns:
-        The printed series.
-    """
+    """Nonempty bracketed lists of numbers are read in text order."""
     found = []
     for match in _BRACKETED_LIST.finditer(text):
         items = [item.strip() for item in match[1].split(",")]
@@ -123,11 +110,7 @@ def find_printed_series(text: str) -> tuple[PrintedSeries, ...]:
 
 
 def replace_printed_series_with_placeholders(text: str, series: Sequence[PrintedSeries]) -> str:
-    """Replace each supplied series with ``<series N>``, numbered from 1 in sequence order.
-
-    Returns:
-        The text with placeholders.
-    """
+    """The supplied series are replaced by ``<series N>`` in order, starting at 1."""
     pieces = []
     cursor = 0
     for number, printed in enumerate(series, start=1):
@@ -140,11 +123,11 @@ def replace_printed_series_with_placeholders(text: str, series: Sequence[Printed
 
 @dataclass(frozen=True)
 class ReleaseRow:
-    """A question-and-answer row from a release file."""
+    """Question and answer text with its CSV location and source labels."""
 
     part: ReleasePart
     number: int
-    """The data row number in the file, starting at 1."""
+    """The row number after the header, starting at 1."""
     application_domain: str
     task_type: str
     question: str
@@ -152,7 +135,10 @@ class ReleaseRow:
 
     @property
     def family(self) -> TaskFamily:
-        """The task family of the row.
+        """The question family is determined from the source file and the task type.
+
+        Returns:
+            The family used to parse the question.
 
         Raises:
             TimeNetConnectorError: If the task type is invalid for the file.
@@ -163,19 +149,11 @@ class ReleaseRow:
             raise self.malformed(str(exc)) from exc
 
     def malformed(self, message: str) -> TimeNetConnectorError:
-        """Create an error with the file name and data row number.
-
-        Returns:
-            The error.
-        """
+        """An error is built with the source file and data row number."""
         return TimeNetConnectorError(f"{Path(self.part.filename).name} data row {self.number}: {message}")
 
     def task_metadata(self) -> JsonMapping:
-        """Return the file, row number, and release columns as task metadata.
-
-        Returns:
-            The metadata.
-        """
+        """The task metadata is built from the CSV location and source classification fields."""
         return {
             "file": self.part.value,
             "row": self.number,
@@ -184,21 +162,17 @@ class ReleaseRow:
         }
 
     def record_metadata(self, role: str) -> JsonMapping:
-        """Return the file, row number, and record role as metadata.
-
-        Returns:
-            The metadata.
-        """
+        """The record metadata is built from the CSV location and the record's role."""
         return {"file": self.part.value, "row": self.number, "role": role}
 
     def only_printed_series_of_question(self) -> PrintedSeries:
-        """Return the single series in the question.
+        """Exactly one series is expected in the question text.
 
         Returns:
-            The printed series.
+            The parsed series.
 
         Raises:
-            TimeNetConnectorError: If the question does not contain exactly one series.
+            TimeNetConnectorError: If the question contains zero or multiple series.
         """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
         series = find_printed_series(self.question)
         if len(series) != 1:
@@ -206,21 +180,17 @@ class ReleaseRow:
         return series[0]
 
     def question_with_series_placeholders(self, series: Sequence[PrintedSeries]) -> str:
-        """Replace each supplied series in the question with a ``<series N>`` placeholder.
-
-        Returns:
-            The prompt.
-        """
+        """The selected series are replaced in question order by numbered placeholders."""
         return replace_printed_series_with_placeholders(self.question, series)
 
     def label_of_answer(self, template: re.Pattern[str], label_set: LabelSet) -> str:
-        """Return the answer label from the pattern's ``label`` group.
+        """The answer label is read from the template's ``label`` group.
 
         Returns:
-            The label.
+            The label from the declared label set.
 
         Raises:
-            TimeNetConnectorError: If the answer does not match the pattern or the label is not in the set.
+            TimeNetConnectorError: If the answer does not match the template or the label is outside the set.
         """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
         match = template.fullmatch(self.answer)
         if match is None:
@@ -231,29 +201,25 @@ class ReleaseRow:
 
 
 class TaskRow(Protocol):
-    """A parsed row that can add its records and task to a dataset."""
+    """A parsed question row that can be added to a TimeF dataset."""
 
     def add_records_and_task_to(self, dataset: TimeFDataset) -> Task:
-        """Add the row's records and task to the dataset.
-
-        Returns:
-            The added task.
-        """
+        """The row's records and task are registered with the dataset."""
         ...
 
 
 @dataclass(frozen=True)
 class ReleaseFile:
-    """A release CSV file downloaded from the pinned revision."""
+    """A local CSV file from the pinned release."""
 
     part: ReleasePart
     path: Path
 
     def read_rows(self) -> Iterator[ReleaseRow]:
-        """Read question-and-answer rows in file order, skipping empty ``QA_list`` cells.
+        """Rows with question and answer text are read in file order.
 
         Yields:
-            Each row.
+            The rows with nonempty ``QA_list`` cells.
 
         Raises:
             TimeNetConnectorError: If the header or a nonempty ``QA_list`` cell has an invalid format.

@@ -1,4 +1,4 @@
-"""Parse anomaly detection questions and create classification tasks."""
+"""Classification tasks for TSQA anomaly labels."""
 
 from dataclasses import dataclass
 import re
@@ -22,7 +22,7 @@ _ANSWER = re.compile(r"Based on the given information, this time series includes
 
 @dataclass(frozen=True)
 class AnomalyDetectionRow:
-    """An anomaly detection row with its series and answer label."""
+    """One printed series paired with its anomaly label."""
 
     row: ReleaseRow
     series: PrintedSeries
@@ -30,13 +30,13 @@ class AnomalyDetectionRow:
 
     @classmethod
     def from_release_row(cls, row: ReleaseRow) -> Self:
-        """Parse an anomaly detection row.
+        """The series and released label are read from the row.
 
         Returns:
-            The parsed row.
+            The parsed anomaly row.
 
         Raises:
-            TimeNetConnectorError: If the question lacks one series or the answer has an invalid label.
+            TimeNetConnectorError: If the question does not contain one series or the label is not allowed.
         """  # ruff: ignore[docstring-extraneous-exception] - raised by the ReleaseRow methods
         return cls(
             row=row,
@@ -45,11 +45,7 @@ class AnomalyDetectionRow:
         )
 
     def add_records_and_task_to(self, dataset: TimeFDataset) -> ClassificationTask:
-        """Add the series record and anomaly classification task to the dataset.
-
-        Returns:
-            The added task.
-        """
+        """The printed series is stored and linked to its classification task."""
         record = dataset.add_record(self.series.create_record(self.row.record_metadata("series_1")))
         task = ClassificationTask(
             inputs=[record],
