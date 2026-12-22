@@ -1,4 +1,4 @@
-"""Lazy, lossless decoding of original waveform files."""
+"""Readers for audio files at their original sample rates."""
 
 from pathlib import Path
 
@@ -11,11 +11,11 @@ from timenet.types import InputModality, TimeSeriesSpec, ureg
 
 
 def audio_signal(path: Path, *, name: str = "audio") -> Signal | None:
-    """Keep the file's native rate and channels, decoding samples only on read.
+    """Audio samples are decoded on demand at the file's sampling rate.
 
     Returns:
-        A float32 audio signal, or ``None`` for an empty recording. Multichannel files
-        have an explicit channel dimension.
+        A float32 signal, or ``None`` for an empty recording. Multichannel samples
+        have one value per channel at each step.
 
     Raises:
         TimeFFormatError: If the file contains no channels.

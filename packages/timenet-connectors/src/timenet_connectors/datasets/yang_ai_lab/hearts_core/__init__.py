@@ -1,1 +1,1 @@
-"""Shared pinned-source model used by the independent HEARTS dataset layers."""
+"""Shared readers and task definitions for the HEARTS benchmark connectors."""

@@ -1,4 +1,4 @@
-"""Common definitions for the pinned HEARTS release."""
+"""Shared field definitions and prompt templates for the HEARTS release."""
 
 from collections.abc import Mapping
 from pathlib import Path
@@ -24,7 +24,7 @@ US_PER_MINUTE = 60_000_000
 BooleanValue = Annotated[
     StrictBool, BeforeValidator(lambda value: value.item() if isinstance(value, np.bool_) else value)
 ]
-"""A strict boolean that also accepts NumPy booleans from source pickles."""
+"""Boolean values accepted from Python and NumPy."""
 
 AUDIO = TimeSeriesSpec(
     spec_type="audio",
@@ -37,7 +37,7 @@ AUDIO = TimeSeriesSpec(
 
 @dataclass(frozen=True)
 class Waveform:
-    """The key path and sampling rate of a benchmark waveform."""
+    """The data keys and sampling rate for an audio waveform."""
 
     keys: tuple[str, ...]
     rate: tuple[str, ...] | int
@@ -45,7 +45,7 @@ class Waveform:
 
 @dataclass(frozen=True)
 class TaskDef:
-    """A task's input keys, answer vocabulary, and scalar fields."""
+    """The task type, inputs, and allowed answers or scalar fields for a case."""
 
     task_type: type[Task]
     inputs: tuple[str | tuple[str, ...] | Waveform, ...] = ()
@@ -55,7 +55,7 @@ class TaskDef:
 
 
 def load_prompts(path: Path) -> dict[str, Template]:
-    """Read a connector's prompt templates.
+    """Prompt templates are read from a connector's YAML file.
 
     Returns:
         Templates keyed by task directory.
@@ -65,7 +65,7 @@ def load_prompts(path: Path) -> dict[str, Template]:
 
 
 def vocabularies(tasks: Mapping[str, TaskDef]) -> dict[str, LabelSet]:
-    """Build the reusable classification vocabularies.
+    """Classification labels are grouped into label sets.
 
     Returns:
         Label sets keyed by task directory.

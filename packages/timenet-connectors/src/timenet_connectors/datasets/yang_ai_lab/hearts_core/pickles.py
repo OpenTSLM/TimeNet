@@ -1,4 +1,4 @@
-"""Read pinned HEARTS pickles through an allowlist of pandas and NumPy globals."""
+"""Reader for the pickled test cases in the HEARTS release."""
 
 import functools
 from pathlib import Path
@@ -29,22 +29,22 @@ _ALLOWED_GLOBALS: frozenset[tuple[str, str]] = frozenset(
         ("pandas.core.internals.managers", "BlockManager"),
     }
 )
-"""Every global the pinned release names. A pickle can run code as it loads, so any other is refused."""
+"""Python objects that may be loaded from the released pickle files."""
 
 _PAYLOAD_ADAPTER = TypeAdapter(dict[str, Any])
 
 
 class _RestrictedUnpickler(pickle.Unpickler):  # ruff: ignore[suspicious-pickle-usage] - this class is the guard S301 asks for
-    """Resolve only the globals in the allowlist."""
+    """Pickle references are resolved using an allowlist."""
 
     def find_class(self, module: str, name: str) -> Any:
-        """Return the requested global, or refuse it by name.
+        """The named Python object is resolved if it is in the allowlist.
 
         Returns:
-            The resolved global.
+            The object named by the module and name.
 
         Raises:
-            TimeFFormatError: If the pair is not in the allowlist.
+            TimeFFormatError: If the module and name are outside the allowlist.
         """
         if (module, name) not in _ALLOWED_GLOBALS:
             raise TimeFFormatError(
@@ -56,16 +56,13 @@ class _RestrictedUnpickler(pickle.Unpickler):  # ruff: ignore[suspicious-pickle-
 
 @functools.lru_cache(maxsize=2)
 def load_payload(path: str) -> dict[str, Any]:
-    """Read one test case, keeping the two read last.
-
-    The writer reads values sorted by spec and then by source id, so the frames of one case that
-    share a spec are read together, and the cache serves them from one read of the file.
+    """Test cases are read from disk. The two most recent reads are cached.
 
     Returns:
-        The test case's dictionary.
+        The dictionary stored in the case file.
 
     Raises:
-        ImportError: If pandas, which the pickled frames need, is not installed.
+        ImportError: If a package required to read the case is missing.
     """
     try:
         with Path(path).open("rb") as handle:
