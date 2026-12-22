@@ -19,6 +19,7 @@ from pathlib import Path
 from timenet.dataset import Record, Source, TimeFDataset
 from timenet.errors import TimeNetConnectorError
 from timenet.types import (
+    US_PER_S,
     Annotation,
     LocalizationMode,
     TemporalLocalizationTask,
@@ -191,6 +192,16 @@ def _check_sampling_rate(file: reader.EdfFile) -> None:
         )
 
 
+def _check_seizures_inside_edf_file(seizures_path: Path, seizures: tuple[TimeInterval, ...], duration_us: int) -> None:
+    """Refuse a ``.seizures`` file that ends a seizure after its EDF file ends."""
+    last_end_us = max((seizure.end_us for seizure in seizures), default=0)
+    if last_end_us > duration_us:
+        raise TimeNetConnectorError(
+            f"{seizures_path}: ends a seizure at {last_end_us / US_PER_S:g} s, after the EDF file ends at "
+            f"{duration_us / US_PER_S} s"
+        )
+
+
 def _add_case_records_and_tasks(
     dataset: TimeFDataset, case: ChbMitCase, sex_and_age: _SexAndAge | None, listed_edf_names: list[str]
 ) -> None:
@@ -219,11 +230,11 @@ def _add_case_records_and_tasks(
         # An EDF file with no .seizures file has no seizure (see README.md). A .seizures file
         # states each seizure from the start of its EDF file.
         seizures_path = file.path.with_name(f"{file.path.name}{SEIZURES_SUFFIX}")
+        seizures_in_file = read_seizure_intervals(seizures_path, _SAMPLING_RATE_HZ) if seizures_path.exists() else ()
+        _check_seizures_inside_edf_file(seizures_path, seizures_in_file, duration_us)
         seizures = [
             TimeInterval.micros(offset_us + seizure.start_us, offset_us + seizure.end_us)
-            for seizure in (
-                read_seizure_intervals(seizures_path, _SAMPLING_RATE_HZ, duration_us) if seizures_path.exists() else ()
-            )
+            for seizure in seizures_in_file
         ]
         record = Record(
             sources=[Source(_SOURCE_NAME, signals=series)],

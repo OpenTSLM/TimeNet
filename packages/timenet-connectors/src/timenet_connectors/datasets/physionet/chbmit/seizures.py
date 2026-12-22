@@ -8,7 +8,7 @@ mark of the release is at a whole second. ``wfdb`` decodes the file.
 from pathlib import Path
 
 from timenet.errors import TimeNetConnectorError
-from timenet.types import US_PER_S, TimeInterval
+from timenet.types import TimeInterval
 
 
 SEIZURES_SUFFIX = ".seizures"
@@ -17,20 +17,19 @@ _ONSET_SYMBOL = "["
 _END_SYMBOL = "]"
 
 
-def read_seizure_intervals(path: Path, sampling_rate_hz: int, duration_us: int) -> tuple[TimeInterval, ...]:
+def read_seizure_intervals(path: Path, sampling_rate_hz: int) -> tuple[TimeInterval, ...]:
     """Read the seizures of one EDF file as intervals from the file start, in onset order.
 
     Args:
         path: The ``.seizures`` file.
         sampling_rate_hz: The sampling rate that the header of the EDF file states.
-        duration_us: The length of the EDF file.
 
     Returns:
         One interval for each seizure. None of them overlap.
 
     Raises:
         TimeNetConnectorError: If ``wfdb`` cannot decode the file, it states another rate than the EDF file, or its
-            marks are not pairs of an onset and a later end at whole seconds inside the file.
+            marks are not pairs of an onset and a later end at whole seconds, in order.
     """
     # timenet/chbmit-seizure-detection imports this package for SEIZURE_KEY and builds without wfdb.
     import wfdb  # ruff: ignore[import-outside-top-level]
@@ -67,10 +66,5 @@ def read_seizure_intervals(path: Path, sampling_rate_hz: int, duration_us: int) 
 
         seizures.append(TimeInterval.seconds(onset_s, end_s))
         last_end_s = end_s
-
-    if last_end_s * US_PER_S > duration_us:
-        raise TimeNetConnectorError(
-            f"{path}: ends a seizure at {last_end_s} s, after the EDF file ends at {duration_us / US_PER_S} s"
-        )
 
     return tuple(seizures)
