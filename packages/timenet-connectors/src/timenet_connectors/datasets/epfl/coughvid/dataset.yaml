@@ -11,3 +11,7 @@ license: CC-BY-4.0
 domains: [health, respiratory, audio]
 tags: [cough, covid-19, base-dataset]
 source_url: https://zenodo.org/records/7024894
+citation: >-
+  Lara Orlandic, Tomas Teijeiro, and David Atienza (2021). The COUGHVID crowdsourcing dataset:
+  A corpus for the study of large-scale cough analysis algorithms (3.0). Zenodo.
+  https://doi.org/10.5281/zenodo.7024894
