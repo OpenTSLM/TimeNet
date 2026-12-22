@@ -23,7 +23,7 @@ from timenet.types import (
     TimeInterval,
     read_value,
 )
-from timenet_connectors.datasets.physionet.chbmit.connector import CASES, ChbMitCase, ChbMitConnector, ChbMitSource
+from timenet_connectors.datasets.physionet.chbmit.connector import ChbMitCase, ChbMitConnector, ChbMitSource
 from timenet_connectors.datasets.timenet.chbmit_seizure_detection.connector import (
     SUBJECT_SPLITS,
     ChbMitSeizureDetectionConnector,
@@ -215,10 +215,9 @@ def test_parent_seizures_that_the_windows_cannot_count_are_refused(tmp_path, spa
         pass
 
 
-def test_every_case_of_the_parent_belongs_to_a_subject_with_a_split():
-    subjects = {ChbMitCase(case_id=case_id, edf_paths=()).subject_id for case_id in CASES}
-    # chb24 names no subject, and is left out.
-    assert subjects == {*SUBJECT_SPLITS, None}
+def test_every_subject_of_the_parent_has_a_split():
+    # The parent names a subject for chb01 to chb23, and chb21 is chb01. chb24 names none, and is left out.
+    assert set(SUBJECT_SPLITS) == {f"chb{number:02d}" for number in range(1, 24)} - {"chb21"}
 
 
 def test_a_window_that_ends_with_its_recording_is_kept():
