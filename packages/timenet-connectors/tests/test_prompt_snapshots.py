@@ -4,17 +4,18 @@ import shutil
 import pytest
 
 from timenet.errors import TimeFValidationError
+from timenet.prompts import BasicPromptRenderer
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
-from timenet.testing import SNAPSHOT_RENDERERS, make_dataset
+from timenet.testing import make_dataset
 from timenet.types.references import DatasetRef
 from timenet.writer import TimeFWriter
 from timenet_connectors.discovery import connector_dir
-from timenet_connectors.prompt_snapshots import assert_connector_prompt_snapshots
+from timenet_connectors.prompt_snapshots import PromptSnapshot, assert_connector_prompt_snapshots
 
 
-_RENDERER_NAME = next(iter(SNAPSHOT_RENDERERS))
-"""The folder of one snapshot renderer, whichever renderers SNAPSHOT_RENDERERS holds."""
+_RENDERER_NAME = "verbose"
+"""The snapshot folder of the default renderer."""
 
 
 def _described(task_ids: list[int]) -> dict[int, str]:
@@ -67,7 +68,7 @@ def test_a_refresh_imports_the_fixture_from_the_release_and_writes_the_snapshots
         assert reader.read_task_table().num_rows == 2
     snapshot_dir = directory / "tests" / "prompt_snapshots"
     assert sorted(path.relative_to(snapshot_dir).as_posix() for path in snapshot_dir.glob("*/*")) == sorted(
-        f"{renderer_name}/{task_id}" for renderer_name in SNAPSHOT_RENDERERS for task_id in (1, 5)
+        f"{_RENDERER_NAME}/{task_id}" for task_id in (1, 5)
     )
     prompt = (snapshot_dir / _RENDERER_NAME / "5" / "prompt.md").read_text()
     assert prompt.startswith("# Task 5\n")
@@ -173,6 +174,37 @@ def test_the_listed_tasks_need_a_description(tmp_path: Path, descriptions: dict[
     with pytest.raises(TimeFValidationError, match=message):
         assert_connector_prompt_snapshots(
             _hello_world_connector(tmp_path), descriptions, update=False, refresh_from=None
+        )
+
+
+class _ShortQAPromptRenderer(BasicPromptRenderer):
+    pass
+
+
+def test_each_snapshot_goes_into_the_folder_of_its_renderer_class(tmp_path: Path):
+    directory = _hello_world_connector(tmp_path)
+    prompt_snapshots = [
+        PromptSnapshot(1, "Verbose."),
+        PromptSnapshot(1, "Basic.", BasicPromptRenderer()),
+        PromptSnapshot(1, "Basic without options.", BasicPromptRenderer(show_options=False)),
+        PromptSnapshot(5, "Short QA.", _ShortQAPromptRenderer()),
+    ]
+    assert_connector_prompt_snapshots(
+        directory, prompt_snapshots, update=False, refresh_from=_registry_with_a_build(tmp_path)
+    )
+
+    snapshot_dir = directory / "tests" / "prompt_snapshots"
+    assert sorted(path.relative_to(snapshot_dir).as_posix() for path in snapshot_dir.glob("*/*")) == [
+        "basic/1",
+        "basic/1_02",
+        "short_qa/5",
+        "verbose/1",
+    ]
+    assert "show_options=False" in (snapshot_dir / "basic" / "1_02" / "prompt.md").read_text()
+    assert_connector_prompt_snapshots(directory, prompt_snapshots, update=False, refresh_from=None)
+    with pytest.raises(AssertionError, match=r"'basic/1', 'basic/1_02'"):
+        assert_connector_prompt_snapshots(
+            directory, prompt_snapshots[:1] + prompt_snapshots[3:], update=False, refresh_from=None
         )
 
 

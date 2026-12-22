@@ -300,6 +300,37 @@ After a change to a renderer, run the test with `--update-prompt-snapshots`. It 
 again from the fixture, without a build, and removes the snapshots of tasks that are no longer
 listed.
 
+A renderer turns a task into the prompt that a model reads, see [Render tasks into
+prompts](prompts.md). The snapshots above use the verbose renderer. It writes every field of a
+task, so a reviewer can check that no prompt gives away the answer. A connector can also ship its
+own renderer, for example one that reproduces the prompt of a published benchmark. To snapshot
+tasks with such a renderer, pass a list of `PromptSnapshot` entries instead of the mapping. Each
+entry names a task by its ID in the release, says what it shows, and can name a renderer. An entry
+without a renderer uses the verbose one. A task can have several entries, so a reviewer can compare
+its prompts:
+
+```python
+from timenet_connectors.prompt_snapshots import PromptSnapshot
+
+
+def test_prompt_snapshots(check_prompt_snapshots):
+    check_prompt_snapshots(
+        [
+            PromptSnapshot(task_id=12, description="A short window."),
+            PromptSnapshot(
+                task_id=12,
+                description="The same task in the exam prompt.",
+                renderer=ExamPromptRenderer(
+                    signal_renderer=BasicPromptRenderer()
+                ),
+            ),
+        ]
+    )
+```
+
+Each snapshot goes into `tests/prompt_snapshots/<renderer>/<task id>/`. `<renderer>` is the class
+name of the renderer in snake case without `PromptRenderer`, such as `verbose` or `exam` above.
+
 ## Dependencies and credentials
 
 A connector declares the libraries its source needs in a `requirements.txt` beside its

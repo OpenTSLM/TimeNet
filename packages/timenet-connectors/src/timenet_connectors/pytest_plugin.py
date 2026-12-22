@@ -5,13 +5,13 @@ It adds the flag ``--refresh-prompt-fixture`` and the fixture ``check_prompt_sna
 entry point of ``timenet-connectors``, so a connector package outside the TimeNet repository gets it too.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 import pytest
 
 from timenet.client import default_local_registry
-from timenet_connectors.prompt_snapshots import REFRESH_FLAG, assert_connector_prompt_snapshots
+from timenet_connectors.prompt_snapshots import REFRESH_FLAG, PromptSnapshot, assert_connector_prompt_snapshots
 
 
 pytest_plugins = ["timenet.testing.pytest_plugin"]
@@ -39,21 +39,21 @@ def pytest_configure(config: pytest.Config) -> None:
 @pytest.fixture
 def check_prompt_snapshots(
     request: pytest.FixtureRequest, update_prompt_snapshots: bool
-) -> Callable[[Mapping[int, str]], None]:
+) -> Callable[[Mapping[int, str] | Sequence[PromptSnapshot]], None]:
     """Give a test a function that checks the prompt fixture and the prompt snapshots of the listed tasks.
 
     Returns:
-        A function of the description of each listed task, by the task's ID in the connector's release. It
-        checks the connector whose ``tests/`` folder holds the test file, as
+        A function of the listed :class:`~timenet_connectors.prompt_snapshots.PromptSnapshot` entries, or of the
+        description of each task by its ID in the connector's release for verbose snapshots. It checks the connector whose ``tests/`` folder holds the test file, as
         :func:`~timenet_connectors.prompt_snapshots.assert_connector_prompt_snapshots` does, with the flags of
         the run.
     """
     connector_dir = request.path.parent.parent
     registry = request.config.stash[_PROMPT_FIXTURE_REGISTRY]
 
-    def check(descriptions: Mapping[int, str]) -> None:
+    def check(prompt_snapshots: Mapping[int, str] | Sequence[PromptSnapshot]) -> None:
         assert_connector_prompt_snapshots(
-            connector_dir, descriptions, update=update_prompt_snapshots, refresh_from=registry
+            connector_dir, prompt_snapshots, update=update_prompt_snapshots, refresh_from=registry
         )
 
     return check
