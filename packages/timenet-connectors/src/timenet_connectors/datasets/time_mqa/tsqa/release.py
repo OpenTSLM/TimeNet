@@ -34,7 +34,7 @@ SERIES_WITH_GAPS = TimeSeriesSpec(
     ),
 )
 GAP_MARKER = "'X'"
-"""The marker for a missing value in an imputation question."""
+"""The source token used for masked values in imputation questions."""
 
 
 # The cell writes the two texts as they are, so the question runs up to the one separator.
@@ -51,32 +51,30 @@ class PrintedSeries:
     end: int
     """The exclusive character offset after the closing bracket."""
     values: tuple[float | None, ...]
-    """The values, with None for each gap marker."""
+    """Samples in printed order, with ``None`` for masked values."""
 
     @property
     def has_gaps(self) -> bool:
-        """Whether the series contains a gap marker."""
+        """Whether any value is masked in the printed list."""
         return any(value is None for value in self.values)
 
     def create_record(self, metadata: JsonMapping, *, time_axis: RegularAxis | OrdinalAxis) -> Record:
-        """Create a record with one float64 signal on an ordinal axis, nullable if the series has gaps.
-
-        Returns:
-            The record, which is not yet in a dataset.
-        """
+        """Samples are stored as float64 on the supplied time axis, with nulls where values are masked."""
         spec = SERIES_WITH_GAPS if self.has_gaps else SERIES
         signal = Signal.from_values(self.values, spec=spec, name="series", time_axis=time_axis)
         return Record(sources=[Source(name="TSQA", signals=[signal])], metadata=dict(metadata))
 
 
 def find_printed_series(text: str, *, with_gaps: bool = False) -> tuple[PrintedSeries, ...]:
-    """Find nonempty bracketed lists of decimal numbers in text order.
+    """Nonempty bracketed lists of numbers are read in text order.
 
-    When ``with_gaps`` is true, a list can also contain gap markers. Other bracketed text, such as
-    ``[?, ?, ?]`` or a citation, stays text.
+    If ``with_gaps`` is set, the imputation gap marker is accepted as a missing value.
 
     Returns:
-        The printed series.
+        The parsed series and their character offsets.
+
+    Raises:
+        TimeNetConnectorError: If a sample overflows float64.
     """
     found = []
     for match in _BRACKETED_LIST.finditer(text):
@@ -167,13 +165,13 @@ class ReleaseRow:
         return self._only_printed_series("question", self.question, with_gaps=with_gaps)
 
     def only_printed_series_of_answer(self) -> PrintedSeries:
-        """Return the single series in the answer.
+        """Exactly one series is expected in the answer text.
 
         Returns:
-            The printed series.
+            The parsed series.
 
         Raises:
-            TimeNetConnectorError: If the answer does not contain exactly one series.
+            TimeNetConnectorError: If the answer contains zero or multiple series.
         """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
         return self._only_printed_series("answer", self.answer, with_gaps=False)
 
@@ -188,13 +186,13 @@ class ReleaseRow:
         return replace_printed_series_with_placeholders(self.question, series)
 
     def match_of_answer_template(self, template: re.Pattern[str]) -> re.Match[str]:
-        """Match the whole answer against a pattern.
+        """The entire answer is matched against the family template.
 
         Returns:
-            The match.
+            The match, including its captured fields.
 
         Raises:
-            TimeNetConnectorError: If the answer does not match the pattern.
+            TimeNetConnectorError: If the answer does not match the template.
         """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
         match = template.fullmatch(self.answer)
         if match is None:

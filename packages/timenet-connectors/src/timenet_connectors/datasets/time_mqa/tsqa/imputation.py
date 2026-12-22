@@ -1,4 +1,4 @@
-"""Parse questions about missing series values and create editing tasks."""
+"""Editing tasks for series with values masked in the question."""
 
 from dataclasses import dataclass
 import re
@@ -16,7 +16,7 @@ _IMPUTED = re.compile(
 
 @dataclass(frozen=True)
 class ImputationRow:
-    """An imputation row with a series that has gaps and a complete series."""
+    """An incomplete input series paired with the released complete answer."""
 
     row: ReleaseRow
     with_gaps: PrintedSeries
@@ -24,13 +24,13 @@ class ImputationRow:
 
     @classmethod
     def from_release_row(cls, row: ReleaseRow) -> Self:
-        """Parse an imputation row.
+        """The input and answer are compared at all observed positions.
 
         Returns:
-            The parsed row.
+            The validated imputation row.
 
         Raises:
-            TimeNetConnectorError: If either series is invalid or the answer changes values outside the gaps.
+            TimeNetConnectorError: If either series is invalid or the answer changes the length or an observed value.
         """  # ruff: ignore[docstring-extraneous-exception] - raised through the ReleaseRow methods
         with_gaps = row.only_printed_series_of_question(with_gaps=True)
         if not with_gaps.has_gaps:
@@ -42,13 +42,13 @@ class ImputationRow:
         return cls(row=row, with_gaps=with_gaps, complete=complete)
 
     def add_records_and_task_to(self, dataset: TimeFDataset) -> TSEditingTask:
-        """Add the incomplete and complete records and the editing task to the dataset.
-
-        Returns:
-            The added task.
-        """
-        with_gaps = dataset.add_record(self.with_gaps.create_record(self.row.record_metadata("with_gaps")), time_axis=self.row.time_axis)
-        complete = dataset.add_record(self.complete.create_record(self.row.record_metadata("complete")), time_axis=self.row.time_axis)
+        """The input with gaps and the complete answer are linked by an editing task."""
+        with_gaps = dataset.add_record(
+            self.with_gaps.create_record(self.row.record_metadata("with_gaps"), time_axis=self.row.time_axis)
+        )
+        complete = dataset.add_record(
+            self.complete.create_record(self.row.record_metadata("complete"), time_axis=self.row.time_axis)
+        )
         task = TSEditingTask(
             inputs=[with_gaps],
             targets=[complete],
@@ -60,7 +60,7 @@ class ImputationRow:
 
 
 def _fills_the_gaps_of(with_gaps: PrintedSeries, complete: PrintedSeries) -> bool:
-    """Return whether the complete series fills the gaps without changing other values."""
+    """Series lengths and observed values are compared to validate the completed answer."""
     if len(complete.values) != len(with_gaps.values):
         return False
     return all(known is None or known == value for known, value in zip(with_gaps.values, complete.values, strict=True))

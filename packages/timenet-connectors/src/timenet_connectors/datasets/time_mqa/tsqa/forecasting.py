@@ -1,9 +1,4 @@
-"""Parse forecasting questions and create series forecasting or free-answer tasks.
-
-A question that asks for the next values of its printed series becomes a forecasting task from a
-history record to a future record. A Time-MMD question, which asks for a prediction in words,
-becomes a free-answer task.
-"""
+"""TSQA forecasts as numeric prediction tasks or free-text answers."""
 
 from dataclasses import dataclass
 import re
@@ -20,10 +15,10 @@ _PREDICTIONS = re.compile(r"Based on the given information, the predictions are 
 
 
 def parse_forecasting_row(row: ReleaseRow) -> TaskRow:
-    """Parse a forecasting row as a series forecast or a free-answer row.
+    """Rows asking for the next values are parsed as numeric forecasts. Other forecasts are parsed as free text.
 
     Returns:
-        The parsed row.
+        The task row selected by the question format.
     """
     if _HORIZON.search(row.question):
         return SeriesForecastingRow.from_release_row(row)
@@ -32,7 +27,7 @@ def parse_forecasting_row(row: ReleaseRow) -> TaskRow:
 
 @dataclass(frozen=True)
 class SeriesForecastingRow:
-    """A forecasting row with a series and its future values."""
+    """Historical readings and the expected future values from one forecasting row."""
 
     row: ReleaseRow
     history: PrintedSeries
@@ -40,13 +35,13 @@ class SeriesForecastingRow:
 
     @classmethod
     def from_release_row(cls, row: ReleaseRow) -> Self:
-        """Parse a row that asks for the next values of a series.
+        """History and future values are read from the question and answer.
 
         Returns:
-            The parsed row.
+            The parsed series forecast.
 
         Raises:
-            TimeNetConnectorError: If the series or predictions are invalid, or the prediction count is wrong.
+            TimeNetConnectorError: If a series is invalid or the prediction count differs from the requested horizon.
         """  # ruff: ignore[docstring-extraneous-exception] - raised through the ReleaseRow methods
         history = row.only_printed_series_of_question()
         row.match_of_answer_template(_PREDICTIONS)
@@ -57,13 +52,13 @@ class SeriesForecastingRow:
         return cls(row=row, history=history, future=future)
 
     def add_records_and_task_to(self, dataset: TimeFDataset) -> ForecastingTask:
-        """Add the history and future records and the forecasting task to the dataset.
-
-        Returns:
-            The added task.
-        """
-        history = dataset.add_record(self.history.create_record(self.row.record_metadata("history")), time_axis=self.row.time_axis)
-        future = dataset.add_record(self.future.create_record(self.row.record_metadata("future")), time_axis=self.row.time_axis)
+        """History and future values are stored separately and linked by a forecasting task."""
+        history = dataset.add_record(
+            self.history.create_record(self.row.record_metadata("history"), time_axis=self.row.time_axis)
+        )
+        future = dataset.add_record(
+            self.future.create_record(self.row.record_metadata("future"), time_axis=self.row.time_axis)
+        )
         task = ForecastingTask(
             inputs=[history],
             targets=[future],
@@ -75,13 +70,13 @@ class SeriesForecastingRow:
 
 
 def _horizon_of_question(row: ReleaseRow) -> int:
-    """Return the number of future values requested by the question.
+    """The forecast length is read from the question.
 
     Returns:
-        The number of values.
+        The requested number of future samples.
 
     Raises:
-        TimeNetConnectorError: If the question does not ask for the next values.
+        TimeNetConnectorError: If the question does not specify a forecast length.
     """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
     match = _HORIZON.search(row.question)
     if match is None:
