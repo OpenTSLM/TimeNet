@@ -1,4 +1,4 @@
-"""Task definitions and prompts for HEARTS harespod."""
+"""Task definitions and prompt templates for HEARTS HARESPOD."""
 
 from pathlib import Path
 

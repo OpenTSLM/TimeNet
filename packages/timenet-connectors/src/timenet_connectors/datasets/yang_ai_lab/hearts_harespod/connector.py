@@ -1,4 +1,4 @@
-"""Select HARESPOD benchmark windows from complete original recordings."""
+"""HEARTS tasks built from windows of continuous HARESPOD recordings."""
 
 from pathlib import Path
 
@@ -25,22 +25,21 @@ from timenet_connectors.sources.huggingface_hub import hub_snapshot
 
 
 class HeartsHarespodConnector(BaseConnector[list[Path]]):
-    """Four ranking and pairing tasks, with windows owned by the child."""
+    """Source windows are selected for altitude ranking and signal pairing."""
 
     async def download_async(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
-        """Fetch pinned benchmark windows and annotations.
+        """The HARESPOD cases are downloaded from the fixed HEARTS revision.
 
         Returns:
-            The frozen release root.
+            Paths to the downloaded release roots.
         """
         return [await hub_snapshot(REPO, REVISION, cache_dir, ("harespod/*/*.pkl",))]
 
     def compose(self, raw_refs: list[Path], context: BuildContext) -> TimeFDataset:
-        """Select timestamped windows or uniquely match windows with reset clocks.
+        """Ranking windows are matched by time. Pairing windows with reset clocks are matched by sample values.
 
         Returns:
-            The four HARESPOD benchmark task types over child-owned windows.
-
+            The HEARTS HARESPOD task dataset with the selected windows.
         """
         parents = parent_records(context)
         dataset = TimeFDataset(metadata=self.metadata())
@@ -55,7 +54,7 @@ class HeartsHarespodConnector(BaseConnector[list[Path]]):
 
 
 def _derive_record(built: TimedRecord, original: Record, *, reset_clock: bool) -> None:
-    """Replace a benchmark record's signals with checked source windows."""
+    """Benchmark signal values are replaced with matching samples from the original recording."""
     original_signals = {signal.name: signal for signal in original.signals}
     parent_origin = local_timestamp_us(original.metadata["recording_start_local"])
     for source in built.record.sources:
@@ -87,13 +86,13 @@ def _window(expected: Signal, original: Signal, child_origin: int, parent_origin
 
 
 def _match_window(expected: Signal, original: Signal, values: pa.Array) -> pa.Array:
-    """Find a unique source window and verify its sampling clock.
+    """A single source window is matched by its values and checked for the same sample timing.
 
     Returns:
-        The matching source samples.
+        The samples from the matching window.
 
     Raises:
-        TimeFFormatError: If the window is absent, ambiguous, or uses a different clock.
+        TimeFFormatError: If there is no unique match or the sample timing differs.
     """
     reference = expected.to_numpy()
     actual = values.to_numpy()
