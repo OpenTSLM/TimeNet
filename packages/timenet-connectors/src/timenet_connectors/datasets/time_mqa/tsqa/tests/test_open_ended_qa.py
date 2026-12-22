@@ -1,7 +1,13 @@
-import numpy as np
+from hashlib import sha256
+import json
 
+import numpy as np
+import pytest
+
+from timenet.errors import TimeNetConnectorError
 from timenet.types import AnswerTask
 from timenet.types.text import read_value
+from timenet_connectors.datasets.time_mqa.tsqa import open_ended
 from timenet_connectors.datasets.time_mqa.tsqa.connector import OPEN_ENDED_QA, TimeMqaConnector
 
 
@@ -23,7 +29,6 @@ _ROWS = [
         f"Identify any anomalies within the data set [{', '.join(str(value) for value in _SERIES)}].",
         "The sequence '0.0, 0.0, 0.0' is an anomaly considering the surrounding higher values.",
     ),
-    _row("statistical property", "multiple_choice", "", ""),
     _row(
         "volatility analysis",
         "multiple_choice",
@@ -64,7 +69,6 @@ def test_each_question_becomes_an_answer_task_with_a_record_per_printed_series(w
         "question_format": "open_ended_question",
     }
 
-    # The empty cell of data row 2 holds no question, so the next task comes from data row 3.
     assert [input.signals[0].to_numpy().tolist() for input in choices.inputs] == [list(choice) for choice in _CHOICES]
     assert [input.metadata["role"] for input in choices.inputs] == ["series_1", "series_2", "series_3"]
     assert (
@@ -77,7 +81,7 @@ def test_each_question_becomes_an_answer_task_with_a_record_per_printed_series(w
         read_value(choices.targets[0])
         == "C) [-27.34, -28.16, -29.41]. This section shows a wide range of high variance."
     )
-    assert choices.metadata["row"] == 3
+    assert choices.metadata["row"] == 2
 
     assert no_series.inputs == ()
     assert read_value(no_series.prompt) == (
@@ -85,4 +89,39 @@ def test_each_question_becomes_an_answer_task_with_a_record_per_printed_series(w
     )
     assert no_series.targets is not None
     assert read_value(no_series.targets[0]) == "False"
-    assert (no_series.metadata["row"], no_series.metadata["question_format"]) == (4, "true/false")
+    assert (no_series.metadata["row"], no_series.metadata["question_format"]) == (3, "true/false")
+
+
+def test_comparison_keeps_labels_and_gap_positions(write_part):
+    question = "Compare [Data Set A: 1, null, 2, NaN, 3] with [Data Set B: 4, NA, 5, ?, 6]."
+    files = write_part(OPEN_ENDED_QA, [_row("comparison", "open_ended_question", question, "A")])
+    (task,) = TimeMqaConnector().convert(files).tasks_of(AnswerTask)
+    assert read_value(task.prompt) == "Compare [Data Set A: <series 1>] with [Data Set B: <series 2>]."
+    assert [record.signals[0].to_arrow().to_pylist() for record in task.inputs] == [
+        [1, None, 2, None, 3],
+        [4, None, 5, None, 6],
+    ]
+
+
+def test_removal_requires_an_exact_blocklist_match(write_part, tmp_path, monkeypatch):
+    question = "Find the break in [0.52, 0.0.31, 0.32]."
+    bad = _row("trend", "multiple_choice", question, "A")
+    blocklist = tmp_path / "malformed.json"
+    blocklist.write_text(
+        json.dumps({"1": {"token": "0.0.31", "question_sha256": sha256(question.encode()).hexdigest()}})
+    )
+    monkeypatch.setattr(open_ended, "_BLOCKLIST", blocklist)
+    monkeypatch.delenv("TIMENET_TSQA_REMOVE_MALFORMED", raising=False)
+    connector = TimeMqaConnector()
+    files = write_part(OPEN_ENDED_QA, [bad, _ROWS[0]])
+    with pytest.raises(TimeNetConnectorError, match=r"open_ended_QA\.csv data row 1: .*0\.0\.31"):
+        connector.convert(files)
+    (task,) = connector.convert(files, remove_malformed=True).tasks_of(AnswerTask)
+    assert task.metadata["row"] == 2
+
+    monkeypatch.setenv("TIMENET_TSQA_REMOVE_MALFORMED", "1")
+    changed = _row("trend", "multiple_choice", "Changed: " + question, "A")
+    with pytest.raises(TimeNetConnectorError, match="data row 1"):
+        connector.convert(write_part(OPEN_ENDED_QA, [changed]))
+    with pytest.raises(TimeNetConnectorError, match="data row 2"):
+        connector.convert(write_part(OPEN_ENDED_QA, [bad, bad]))

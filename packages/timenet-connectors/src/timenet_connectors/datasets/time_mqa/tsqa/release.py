@@ -30,7 +30,7 @@ SERIES_WITH_GAPS = TimeSeriesSpec(
     dtype="float64",
     missing=MissingValues(
         reason=MissingReason.REDACTED,
-        description="The question prints the gap marker in place of the value and asks for the value.",
+        description="A gap marker is printed instead of a value in the question.",
     ),
 )
 GAP_MARKER = "'X'"
@@ -53,6 +53,23 @@ class PrintedSeries:
     values: tuple[float | None, ...]
     """Samples in printed order, with ``None`` for masked values."""
 
+    @staticmethod
+    def parse_sample(token: str) -> float:
+        """One printed sample is read as a finite float64 value.
+
+        Returns:
+            The numeric value.
+
+        Raises:
+            TimeNetConnectorError: If the token is malformed or out of range.
+        """
+        if not _DECIMAL_NUMBER.fullmatch(token):
+            raise TimeNetConnectorError(f"malformed numerical sample {token!r}")
+        value = float(token)
+        if not math.isfinite(value):
+            raise TimeNetConnectorError(f"a printed sample is outside the finite float64 range: {token!r}")
+        return value
+
     @property
     def has_gaps(self) -> bool:
         """Whether any value is masked in the printed list."""
@@ -66,7 +83,7 @@ class PrintedSeries:
 
 
 def find_printed_series(text: str, *, with_gaps: bool = False) -> tuple[PrintedSeries, ...]:
-    """Nonempty bracketed lists of numbers are read in text order.
+    """Every nonempty list in a numeric template is read as a series.
 
     If ``with_gaps`` is set, the imputation gap marker is accepted as a missing value.
 
@@ -74,18 +91,15 @@ def find_printed_series(text: str, *, with_gaps: bool = False) -> tuple[PrintedS
         The parsed series and their character offsets.
 
     Raises:
-        TimeNetConnectorError: If a sample overflows float64.
-    """
+        TimeNetConnectorError: If a sample is malformed or out of range.
+    """  # ruff: ignore[docstring-extraneous-exception] - raised by parse_sample
     found = []
     for match in _BRACKETED_LIST.finditer(text):
-        items = [item.strip() for item in match[1].split(",")]
-        if match[1].strip() and all(
-            _DECIMAL_NUMBER.fullmatch(item) or (with_gaps and item == GAP_MARKER) for item in items
-        ):
-            values = tuple(None if item == GAP_MARKER else float(item) for item in items)
-            if any(value is not None and not math.isfinite(value) for value in values):
-                raise TimeNetConnectorError("a printed sample is outside the finite float64 range")
-            found.append(PrintedSeries(match.start(), match.end(), values))
+        if not match[1].strip():
+            continue
+        items = (item.strip() for item in match[1].split(","))
+        values = tuple(None if with_gaps and item == GAP_MARKER else PrintedSeries.parse_sample(item) for item in items)
+        found.append(PrintedSeries(match.start(), match.end(), values))
     return tuple(found)
 
 
