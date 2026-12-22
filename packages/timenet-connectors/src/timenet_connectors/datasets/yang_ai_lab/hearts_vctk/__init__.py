@@ -1,4 +1,4 @@
-"""HEARTS direction-detection tasks derived from original VCTK recordings."""
+"""The VCTK portion of the HEARTS benchmark."""
 
 from .connector import CONNECTOR, HeartsVctkConnector
 

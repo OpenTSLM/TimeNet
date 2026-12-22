@@ -1,4 +1,4 @@
-"""Task definitions and prompts for HEARTS vctk."""
+"""Task definitions and prompt templates for HEARTS VCTK."""
 
 from pathlib import Path
 
