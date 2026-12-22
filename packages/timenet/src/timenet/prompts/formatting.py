@@ -93,13 +93,12 @@ def shuffle_label_set(label_set: LabelSetView, rng: random.Random) -> LabelSetVi
 
 
 def describe_span(span: SpanView) -> str:
-    """Write a span in seconds since the Record's origin, such as ``1-2 s`` or ``at 5 s``.
+    """Spans are written in seconds from the record origin or in sample steps.
 
-    A span of an ordinal Signal is written in steps, such as ``steps 0-12`` or ``at step 5``. The end of a
-    range is exclusive.
+    Points are shown as ``at 5 s`` or ``at step 5``. Range ends are excluded.
 
     Returns:
-        The span as text.
+        Text such as ``1-2 s`` or ``steps 0-12``.
     """
     if isinstance(span, TimePointView):
         return f"at {render_seconds(span.at_us)} s"
@@ -111,13 +110,12 @@ def describe_span(span: SpanView) -> str:
 
 
 def describe_annotation(item: AnnotationView) -> str:
-    """Write an annotation with its description and span after the key.
+    """Annotation descriptions and spans are shown after their keys.
 
-    Examples: ``spike (1-2 s): big``, ``stimulus (at 5 s)``, and ``placement (Where it was worn.):`` with the value on
-    the next line. A description moves the value to the next line, as a text list's items already are.
+    If a description is present, the value is placed on the next line.
 
     Returns:
-        The annotation as text.
+        Text such as ``spike (1-2 s): big``.
     """
     head = item.key
     if item.description:
@@ -132,10 +130,11 @@ def describe_annotation(item: AnnotationView) -> str:
 
 
 def scalar_question(task: ScalarPredictionInputView) -> PromptBuilder:
-    """The requested quantity and unit are written as one sentence, such as ``Predict speed (m/s).``.
+    """Scalar questions are built from the requested quantity and unit.
 
     Returns:
-        The sentence, or nothing if the task has no quantity name and no unit.
+        A builder with text such as ``Predict speed (m/s).``. If both fields
+        are absent, an empty builder is returned.
     """
     prompt = PromptBuilder()
     symbol = render_unit_symbol(task.unit)
@@ -165,7 +164,7 @@ def target_prompt(
     record_prompt: Callable[[int, RecordView], PromptBuilder] = _plain_record,
     signal_prompt: Callable[[SignalView], PromptBuilder] = _plain_signal,
 ) -> PromptBuilder:
-    """The rationale is followed by the reply items in their original order."""
+    """Reply items are rendered in task order after any rationale."""
     prompt = PromptBuilder()
     if isinstance(task.input_view, ClassificationInputView):
         validate_label_set(task.input_view.label_set)

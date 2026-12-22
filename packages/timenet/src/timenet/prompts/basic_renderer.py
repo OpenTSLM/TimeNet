@@ -1,4 +1,4 @@
-"""The basic prompt renderer for TimeNet tasks."""
+"""Basic prompts with task questions and signal data."""
 
 from collections.abc import Iterable
 import dataclasses
@@ -65,12 +65,12 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
 
     @override
     def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
-        """The expected values and signals are given in task order."""
+        """Targets are rendered in task order."""
         return target_prompt(task)
 
 
 def record_prompt(record: RecordView) -> PromptBuilder:
-    """Add the Signals of the Record, then the annotations of the Record and of its Sources."""
+    """Signals are shown before annotations on records and sources."""
     prompt = signals_prompt(record)
     prompt += annotations_prompt(record.annotations)
     prompt += annotations_prompt(source_annotations(record))
@@ -97,11 +97,13 @@ def source_annotations(record: RecordView) -> list[AnnotationView]:
 
 
 def question_prompt(task: TaskInputView, *, show_options: bool = True) -> PromptBuilder:
-    """Ask the task's own prompt as it is, then list the options of a classification task, one per line.
+    """Task questions are rendered with classification options on separate lines.
+
+    If no prompt is set, classification questions are supplied by default.
+    Scalar questions are built from the quantity and unit where available.
 
     Returns:
-        The question. A classification task without a prompt asks which label matches, and an answer task without
-        one asks nothing beyond its input. A scalar prediction task without a prompt asks for its quantity and unit.
+        The question and any classification options.
     """
     if isinstance(task, ScalarPredictionInputView) and task.prompt is None:
         return scalar_question(task)

@@ -1,4 +1,4 @@
-"""A verbose prompt renderer for TimeNet tasks."""
+"""Detailed prompts with signal descriptions and selected annotations."""
 
 from collections.abc import Iterable, Sequence
 import dataclasses

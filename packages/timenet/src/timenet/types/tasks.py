@@ -523,25 +523,21 @@ class TSCorrespondenceTask(Task):
     """Optional candidate pool. An empty tuple means the dataset-wide pool."""
 
     def __post_init__(self) -> None:
-        """Normalize common fields and validate Record and Signal targets against the candidate pool.
+        """Common fields are normalized and target membership is checked.
 
         Raises:
-            TimeFValidationError: If a Record or Signal target is outside the declared candidate pool.
+            TimeFValidationError: If a record or signal target is outside the explicit candidates.
         """  # ruff: ignore[docstring-extraneous-exception] (raised by check_targets)
         super().__post_init__()
         self.check_targets()
 
     def check_targets(self) -> None:
-        """Make sure that each Record or Signal target belongs to the candidate pool.
+        """Record and signal targets are checked against the explicit candidates, if provided.
 
-        A Record target must be a candidate Record. A Signal target must be a Signal of a candidate
-        Record. A task with the dataset-wide pool has no rule.
-
-        The check runs when the task is built. The dataset runs it again when it adds or streams the
-        task, after the targets are final.
+        Signals can be matched anywhere in a candidate record.
 
         Raises:
-            TimeFValidationError: If a Record or Signal target is outside the declared candidate pool.
+            TimeFValidationError: If a record or signal target is outside the explicit candidates.
         """
         if not self.candidate_records:
             return
