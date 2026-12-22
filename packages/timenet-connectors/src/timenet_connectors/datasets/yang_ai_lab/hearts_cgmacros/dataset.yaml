@@ -7,9 +7,9 @@ parents:
   original: physionet/cgmacros@1.0.0
 name: HEARTS CGMacros
 description: >-
-  HEARTS CGMacros tasks built from original CGMacros recordings. The benchmark release supplies
-  the exact case selection, prompts, answers, and photographic task assets. Child-owned records
-  select source timestamps and apply the published imputation masks without changing the parent.
+  HEARTS tasks based on CGMacros glucose recordings and meal data. Prompts, answers, and meal
+  photographs come from the HEARTS release. Input windows are selected by timestamp. For
+  imputation tasks, the published masks are applied to the selected glucose readings.
 # The pinned HEARTS release does not declare a benchmark license.
 # Original CGMacros recordings are CC-BY-NC-SA-4.0.
 license: OTHER

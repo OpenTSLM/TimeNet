@@ -1,4 +1,4 @@
-"""Derive HEARTS CGMacros inputs from the pinned original CGMacros parent."""
+"""HEARTS glucose tasks built from CGMacros recordings."""
 
 from pathlib import Path
 from typing import cast
@@ -28,24 +28,23 @@ from timenet_connectors.sources.huggingface_hub import hub_snapshot
 
 
 class HeartsCgmacrosConnector(BaseConnector[list[Path]]):
-    """The CGMacros sub-benchmark, independently buildable and usable."""
+    """Glucose windows and meal data are assembled for the HEARTS cases."""
 
     values_backend = ValuesBackend.ZARR
 
     async def download_async(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
-        """Fetch the pinned case selection and benchmark annotations.
+        """The CGMacros cases are downloaded from the fixed HEARTS revision.
 
         Returns:
-            The frozen release root.
+            Paths to the downloaded release roots.
         """
         return [await hub_snapshot(REPO, REVISION, cache_dir, ("cgmacros/*/*.pkl",))]
 
     def compose(self, raw_refs: list[Path], context: BuildContext) -> TimeFDataset:
-        """Select and transform parent recordings, then attach HEARTS tasks.
+        """Source windows are selected and glucose readings are masked for imputation tasks.
 
         Returns:
-            A child dataset with independent transformed values.
-
+            The HEARTS CGMacros task dataset with its derived signals.
         """
         parents = parent_records(context)
         release = str(context.references[ParentAlias("original")])
@@ -71,7 +70,7 @@ class HeartsCgmacrosConnector(BaseConnector[list[Path]]):
 def _derive_target(
     case: Case, built: TimedRecord, task: ForecastingTask | TSEditingTask, parents: dict[str, Record]
 ) -> Record:
-    """Return the target with values derived from the unmasked parent recording."""
+    """Expected readings are derived from the source recording before masking."""
     target = cast("tuple[Record, ...]", task.targets)[0]
     parent = parents[str(built.record.metadata["parent_record"])]
     target.sources[0].signals = tuple(_signal(case, built, signal, parent) for signal in target.signals)

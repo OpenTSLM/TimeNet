@@ -1,4 +1,4 @@
-"""Convert CGMacros benchmark answers, meals, and masks into tasks."""
+"""HEARTS CGMacros tasks with meal context and expected glucose readings."""
 
 from collections.abc import Mapping
 from typing import Annotated, Any
@@ -43,11 +43,7 @@ _READINGS_ADAPTER = TypeAdapter(
 
 
 def create_task(case: Case, records: tuple[TimedRecord, ...], mask: GlucoseMask | None) -> Task:
-    """Build a CGMacros task with its held-out answer record, if present.
-
-    Returns:
-        The task, not yet registered.
-    """
+    """The case is converted to the TimeF task type specified by the benchmark."""
     inputs = tuple(built.record for built in records)
     prompt = _meal_prompt(case)
     definition = case.definition
@@ -68,11 +64,7 @@ def create_task(case: Case, records: tuple[TimedRecord, ...], mask: GlucoseMask 
 
 
 def _meal_prompt(case: Case) -> str:
-    """Fill the meal and mask placeholders.
-
-    Returns:
-        The case's prompt.
-    """
+    """Meal and mask values are inserted into the prompt template."""
     payload = case.payload
     values = {key: str(payload[key]) for key in ("meal_time", "mask_start", "mask_end") if key in payload}
     if case.task.endswith("_meal_info"):
@@ -81,7 +73,7 @@ def _meal_prompt(case: Case) -> str:
 
 
 def _classification(case: Case, records: tuple[TimedRecord, ...], prompt: str) -> ClassificationTask:
-    """Resolve comparison answers and attach the meal marker for image tasks.
+    """Comparison labels are matched to input windows. Image tasks are given a meal marker.
 
     Returns:
         The classification task.
@@ -113,10 +105,10 @@ def _classification(case: Case, records: tuple[TimedRecord, ...], prompt: str) -
 
 
 def _forecast(case: Case, built: TimedRecord) -> tuple[tuple[Annotation, ...], Record]:
-    """Place the meals the model may see on the input's clock and build the held-out answer record.
+    """Visible meals and expected glucose readings are placed on the input timeline.
 
     Returns:
-        The task's context annotations, and the answer record.
+        The meal annotations and the answer record.
     """
     payload, (record, origin_us) = case.payload, built
     meal_us = local_timestamp_us(payload["meal_time"]) - origin_us
@@ -150,21 +142,12 @@ def _imputation(case: Case, built: TimedRecord, hidden: GlucoseMask) -> tuple[An
 
 
 def _readings(case: Case) -> np.ndarray:
-    """Read the thirty held-out readings of a forecast or imputation answer.
-
-    Returns:
-        The readings as float64.
-
-    """
+    """The 30 expected glucose readings are returned as float64 values."""
     return np.asarray(_READINGS_ADAPTER.validate_python(case.payload[ANSWER_KEY]), dtype=np.float64)
 
 
 def _answer_record(case: Case, built: TimedRecord, offsets: np.ndarray, values: np.ndarray) -> Record:
-    """Build the child-owned answer Record for a forecast or imputation task.
-
-    Returns:
-        The answer record on the imported input's clock.
-    """
+    """Expected readings are stored in a separate record on the input timeline."""
     record_id = f"{case.id}-GT"
     axis = axis_for_offsets(offsets)
     if isinstance(axis, IrregularAxis):
@@ -185,11 +168,7 @@ def _answer_record(case: Case, built: TimedRecord, offsets: np.ndarray, values: 
 
 
 def _meal_annotations(meal: Mapping[str, Any], at_us: int) -> list[Annotation]:
-    """Describe one meal at its position on a record's timeline.
-
-    Returns:
-        The meal's type and content, one annotation each.
-    """
+    """Meal type and content are stored as separate annotations at the meal time."""
     point = TimePoint.micros(at_us)
     annotations = []
     for column, key, unit in MEAL_COLUMNS:
