@@ -1,7 +1,6 @@
-"""Convert VerbalTS windows and captions to TimeF records and generation tasks.
+"""TimeF conversion for VerbalTS windows and their captions.
 
-Each window becomes a record. Each caption becomes a task in the window's split. Values stay in
-memory-mapped arrays until they are read, and tasks are streamed from the caption arrays.
+Each window is stored as a record. Each caption is used as the prompt for a generation task in the window's split.
 """
 
 from collections.abc import Iterator, Sequence
@@ -24,26 +23,26 @@ from timenet_connectors.download import download_files
 
 
 class VerbalTsKey(StrEnum):
-    """Keys for window provenance annotations."""
+    """Names for annotations that identify the source of a window."""
 
     COMPONENT = "component"
-    """The component name used by the release."""
+    """The name of the source component in the release."""
 
 
 class VerbalTsConnector(BaseConnector[list[VerbalTsComponent]]):
-    """Convert the six VerbalTS components from Google Drive."""
+    """Connector for the six VerbalTS components stored on Google Drive."""
 
     async def download_async(self, cache_dir: Path) -> list[VerbalTsComponent]:  # ruff: ignore[no-self-use] - BaseConnector override
-        """Download the pinned files of every component, and return the components."""
+        """The pinned files are downloaded and checked against their recorded checksums."""
         components = components_in(cache_dir)
         await download_files([artifact for component in components for artifact in component.pinned_artifacts()])
         return components
 
     def convert(self, raw_refs: list[VerbalTsComponent]) -> TimeFDataset:
-        """Build a record for each window, and stream one generation task for each caption.
+        """Window records are built with lazy values. Generation tasks are streamed from the caption arrays.
 
         Returns:
-            The converted dataset.
+            The dataset with one record per window.
         """
         dataset = TimeFDataset(metadata=self.metadata())
         all_split_windows: list[SplitWindows] = []
@@ -65,11 +64,7 @@ class VerbalTsConnector(BaseConnector[list[VerbalTsComponent]]):
 
 
 class ComponentAnnotations:
-    """The annotation objects that the windows of one component share.
-
-    One annotation object is made for each attribute value. All windows with that value share it,
-    so the writer stores each value once.
-    """
+    """Window annotations shared by all windows with the same attribute value."""
 
     def __init__(self, component: VerbalTsComponent) -> None:
         self.component = Annotation(key=VerbalTsKey.COMPONENT, value=component.name)
@@ -78,10 +73,13 @@ class ComponentAnnotations:
         }
 
     def annotations_of_window_codes(self, codes: Sequence[int], window_id: str) -> dict[str, Annotation]:
-        """Return a window's attribute annotations by ``meta.json`` column, in column order.
+        """Attribute codes are matched to annotations in ``meta.json`` column order.
+
+        Returns:
+            The selected annotations keyed by their source column names.
 
         Raises:
-            TimeFFormatError: If ``release.yaml`` gives no value for a code.
+            TimeFFormatError: If a code has no value in ``release.yaml``.
         """
         annotations: dict[str, Annotation] = {}
         for (column, annotations_by_code), code in zip(self._by_column_and_code.items(), codes, strict=True):
@@ -95,22 +93,22 @@ class ComponentAnnotations:
 
 @dataclass(frozen=True)
 class SplitWindows:
-    """The window records of one split, and the captions that describe them."""
+    """The records and their captions for a single source split."""
 
     split: VerbalTsSplit
     records: tuple[Record, ...]
-    """One record for each window, in source row order."""
+    """One record per window, in source row order."""
     captions: np.ndarray
-    """Captions shaped (windows, captions per window), in source row order."""
+    """The caption array with shape ``(windows, captions per window)``."""
 
     @classmethod
     def read_from_component(
         cls, component: VerbalTsComponent, split: VerbalTsSplit, annotations: ComponentAnnotations
     ) -> Self:
-        """Read the windows of one split, and build a record with lazy signals for each.
+        """Window records are built from the memory-mapped arrays of a split.
 
         Returns:
-            The records and the captions of the split.
+            Records and captions in source row order.
         """
         arrays = component.open_split(split)
         config = component.config
@@ -139,7 +137,7 @@ class SplitWindows:
         return cls(split=split, records=tuple(records), captions=arrays.captions)
 
     def iter_generation_tasks(self) -> Iterator[TSGenerationTask]:
-        """Yield one text-to-series task for each caption, in row and caption order."""
+        """Generation tasks are yielded in window order, then caption order."""
         timenet_split = self.split.timenet_split
         for record, window_captions in zip(self.records, self.captions, strict=True):
             for caption in window_captions:
@@ -149,7 +147,7 @@ class SplitWindows:
 def _window_signals(
     arrays: SplitArrays, row: int, channel_names: tuple[str, ...], spec: TimeSeriesSpec, axis: TimeAxis
 ) -> tuple[Signal, ...]:
-    """Return one lazy signal for each channel of a window, in array order."""
+    """A lazy signal is created for each channel in array order."""
     return tuple(
         Signal.from_loader(
             spec=spec,

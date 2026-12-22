@@ -1,62 +1,44 @@
 # yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card.schema.json
-# VerbalTS has six components. Each has train, valid, and test splits.
-# Each split provides float64 windows, int64 attribute codes, and captions
-# in three NPY files. A meta.json file names the attributes and their code counts.
-# release.yaml pins all 60 files by Google Drive ID and SHA-256.
+# Each split provides aligned NPY arrays of float64 samples, int64 attribute codes, and
+# captions. The meta.json file names the attributes and their option counts. The file IDs
+# and checksums for all 60 source files are pinned in release.yaml.
 #
-# Component         windows train/valid/test   steps x channels   axis
-# synthetic_u       24000 / 4000 / 4000        128 x 1            ordinal
-# synthetic_m       24000 / 4000 / 4000        128 x 2            ordinal
-# Weather           10192 / 1460 / 1448         36 x 21           10 min
-# BlindWays           823 /  103 /  103        600 x 72           ordinal
-# ETTm1             13013 / 1631 / 1631        120 x 1            15 min
-# istanbul_traffic   8178 / 1023 / 1023        144 x 1            10 min
+# Component         train / valid / test     steps x channels   sampling
+# synthetic_u       24000 / 4000 / 4000      128 x 1            by step
+# synthetic_m       24000 / 4000 / 4000      128 x 2            by step
+# Weather           10192 / 1460 / 1448       36 x 21           10 min
+# BlindWays           823 /  103 /  103      600 x 72           by step
+# ETTm1             13013 / 1631 / 1631      120 x 1            15 min
+# istanbul_traffic   8178 / 1023 / 1023      144 x 1            10 min
 #
-# The paper states 2,400 valid and 2,400 test windows for the synthetic
-# components. The release holds 4,000 each, a 6:1:1 split of 32,000.
+# The synthetic components use 4,000 windows per validation and test split in the release.
+# The paper lists 2,400 per split.
 #
-# Each window becomes one record with one signal per channel and one annotation
-# per attribute. Each caption becomes a text-to-series task for that window.
-# Tasks have no input record and use the split of their files. Weather has three
-# captions per window. The other components have one. The original code draws
-# one caption at random for each window, in training and in evaluation. Here,
-# each caption is a task, so a Weather window counts three times in a score.
+# One generation task is created per caption. Weather has three captions per window.
+# The original evaluation draws one caption per window, so the converted task count
+# gives Weather windows three times the weight of the other windows.
 #
-# release.yaml maps attribute codes to labels from the paper's appendix. For
-# example, trend_type codes 0 to 3 mean linear, quadratic, exponential, and
-# logistic. Record annotations store these labels. season_cycles and
-# season_code keep integer values instead.
-# Each component has a dataset-level <component>_<key>_labels list. It includes
-# labels that do not occur in a split. The list follows code order, and its
-# values are strings. For zero-based codes, a list index is the code.
-# season_code starts at -1, so its list index differs from its code.
+# Attribute codes are mapped to labels from the paper's appendix. season_cycles and
+# season_code keep their integer values. Dataset-level vocabulary annotations list every
+# valid value in code order, as text. For season_code, code -1 is the first entry.
 #
-# ETTm1 and Istanbul use the variable label as the channel name. Weather uses
-# Jena station column names. BlindWays uses joint positions because the release
-# gives no joint order. Synthetic channels are variable 1 and variable 2.
-# The converted signals have no physical unit. The real-world values are
-# normalized, and the synthetic release gives no instrument unit.
+# ETTm1 and Istanbul channels are named by variable. Weather channels use Jena station
+# names. BlindWays channels identify joint positions, and synthetic channels use variable
+# numbers. Real-world values are normalized. The source datasets have separate licenses.
 #
-# ETTm1 and Istanbul windows share a timeline within each split. The connector
-# checks their overlap and places them at their source steps. The release gives
-# no absolute time for these windows. In each split, the last window of each
-# variable occurs four times, with equal values and codes. Only the sentence
-# order of their captions differs. Consecutive splits share one time step: the
-# first window of a split starts at the last step of the previous split.
-# Weather days are shuffled within a split.
-# BlindWays has no known sample rate, so its axis uses step numbers only.
-#
-# The source datasets have separate license terms. Check the upstream sources
-# before redistributing converted data.
+# Overlapping ETTm1 and Istanbul windows are placed on a shared timeline within each split.
+# The timeline is relative to the split. The final window of each variable occurs four
+# times with different caption sentence order. Consecutive splits share one time step.
+# Weather days are shuffled within each split.
 yaml_schema_version: 1
 dataset_id: seqml/verbalts
 dataset_version: 1.0.0
 name: VerbalTS
 description: >-
-  VerbalTS (ICML 2025) has six time-series sets with captions: two synthetic sets, Jena weather,
-  Istanbul traffic, ETTm1 electricity, and BlindWays motion capture. Each record is one window.
-  Its annotations hold attribute labels. Its signals use source channel names when known. Each
-  caption is a generation task for its window. The task uses the release's train, valid, or test split.
+  VerbalTS pairs time-series windows with captions from two synthetic sets, Jena weather, Istanbul
+  traffic, ETTm1 electricity, and BlindWays motion capture. Each caption is used as the prompt for a
+  generation task. Window attributes are stored as annotations, and the published train, validation,
+  and test partitions are kept.
 license: OTHER
 license_url: https://github.com/seqml/VerbalTS
 domains:

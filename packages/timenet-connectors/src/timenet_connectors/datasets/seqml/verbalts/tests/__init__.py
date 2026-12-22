@@ -1,1 +1,1 @@
-"""VerbalTS connector tests."""
+"""Tests for VerbalTS conversion."""

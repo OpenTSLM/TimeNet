@@ -1,8 +1,4 @@
-"""Load the pinned facts of the VerbalTS release from ``release.yaml``.
-
-The models check the file once, when this module is imported. Each component config also owns
-the rules of its window layout: how its channels are named and where its windows start.
-"""
+"""Pinned files, attributes, and window layouts from the packaged ``release.yaml``."""
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
@@ -24,7 +20,7 @@ from timenet_connectors.download import Artifact
 
 
 class VerbalTsSplit(Enum):
-    """A split of the release. The value is the prefix of the split's file names."""
+    """Source splits identified by the prefix in their file names."""
 
     TRAIN = "train"
     VALID = "valid"
@@ -32,7 +28,7 @@ class VerbalTsSplit(Enum):
 
     @property
     def timenet_split(self) -> Split:
-        """The TimeF split of the tasks from this split."""
+        """The split assigned to TimeF tasks from this source split."""
         return _TIMENET_SPLITS[self]
 
 
@@ -44,71 +40,71 @@ _TIMENET_SPLITS = {
 
 
 class SplitArray(Enum):
-    """One of the three NPY files of a split. The value is the suffix of the file name."""
+    """Array roles identified by the suffix in the file name."""
 
     VALUES = "ts"
-    """Window values, shaped (windows, steps, channels)."""
+    """The sample array with shape ``(windows, steps, channels)``."""
     ATTRIBUTE_CODES = "attrs_idx"
-    """Attribute codes, shaped (windows, attributes)."""
+    """The attribute-code array with shape ``(windows, attributes)``."""
     CAPTIONS = "text_caps"
-    """Captions, shaped (windows, captions per window)."""
+    """The text array with shape ``(windows, captions per window)``."""
 
     def file_name(self, split: VerbalTsSplit) -> str:
-        """Return the name of this array's file in ``split``."""
+        """The source file name is formed from the split and array role."""
         return f"{split.value}_{self.value}.npy"
 
 
 META_FILE_NAME = "meta.json"
-"""The component file that names the attribute columns and their option counts."""
+"""The source file with attribute column names and option counts."""
 
 COMPONENT_FILE_NAMES = frozenset(
     {META_FILE_NAME} | {array.file_name(split) for split in VerbalTsSplit for array in SplitArray}
 )
-"""The ten files of each component."""
+"""The ten expected file names for each component."""
 
 
 class _ReleaseModel(BaseModel):
-    """An immutable part of ``release.yaml``. Unknown fields are rejected."""
+    """A validated, immutable section of ``release.yaml``."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class PinnedDriveFile(_ReleaseModel):
-    """A Google Drive file, pinned by its SHA-256 hash."""
+    """A Google Drive file ID and the SHA-256 checksum expected after download."""
 
     drive_id: str
     sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
     def to_artifact(self, dest: Path) -> Artifact:
-        """Return the download of this file to ``dest``."""
+        """A download is specified by its Drive ID, checksum, and destination."""
         return Artifact.from_google_drive(self.drive_id, dest, sha256=self.sha256)
 
 
 class _AttributeBase(_ReleaseModel, ABC):
-    """An attribute column: its annotation key, its description, and its value for each code."""
+    """An annotation definition and its mapping from source codes to values."""
 
     key: str
-    """Annotation key. Components that give the attribute the same meaning share it."""
+    """The annotation key shared by components that use the same attribute."""
     description: str
-    """Description stored in the dataset schema."""
+    """The description used for the annotation in the dataset schema."""
 
     _vocabulary_order: ClassVar[str]
-    """How the vocabulary list relates to the codes, for the vocabulary annotation."""
+    """How code order is described in the vocabulary annotation."""
 
     @property
     @abstractmethod
     def values_by_code(self) -> dict[int, str | int]:
-        """The annotation value of each valid code, in the release's code order."""
+        """Annotation values keyed by their source codes in release order."""
 
     def annotations_by_code(self) -> dict[int, Annotation]:
-        """Return a new annotation for each valid code. All windows with that code share it."""
+        """One shared annotation is created for each valid code."""
         return {
             code: Annotation(key=self.key, value=value, description=self.description)
             for code, value in self.values_by_code.items()
         }
 
     def vocabulary_annotation(self, component_name: str) -> Annotation:
-        """Return a dataset annotation that lists every value of this attribute as a string."""
+        """Allowed values are listed as text in a dataset-level annotation."""
         return Annotation(
             key=f"{component_name.lower()}_{self.key}_labels",
             value=[str(value) for value in self.values_by_code.values()],
@@ -121,7 +117,7 @@ class _AttributeBase(_ReleaseModel, ABC):
 
 
 class LabeledAttribute(_AttributeBase):
-    """An attribute whose codes index a list of labels. Code 0 is the first label."""
+    """Integer codes used as zero-based indices into a label list."""
 
     labels: tuple[str | int, ...]
 
@@ -134,17 +130,17 @@ class LabeledAttribute(_AttributeBase):
 
     @property
     def meta_option_count(self) -> int:
-        """The option count that ``meta.json`` must state: one for each label."""
+        """The number of labels expected in the source metadata."""
         return len(self.labels)
 
 
 class CodedAttribute(_AttributeBase):
-    """An attribute that keeps its integer codes as its values."""
+    """Integer codes kept as the annotation values."""
 
     codes: tuple[int, ...]
-    """The valid codes, in the release's order."""
+    """Allowed integer codes in source order."""
     meta_option_count: NonNegativeInt
-    """The option count that ``meta.json`` states. It can differ from the number of codes."""
+    """The option count declared in ``meta.json`` for this attribute."""
 
     _vocabulary_order: ClassVar[str] = ". The values are the codes"
 
@@ -158,7 +154,7 @@ Attribute = LabeledAttribute | CodedAttribute
 
 
 class SignalSpecConfig(_ReleaseModel):
-    """The signal spec of a component's channels."""
+    """The signal type, units, and value type for a component's channels."""
 
     type: str
     name: str
@@ -166,33 +162,32 @@ class SignalSpecConfig(_ReleaseModel):
     dtype: Literal["float64"]
 
     def to_time_series_spec(self) -> TimeSeriesSpec:
-        """Return the TimeF spec."""
+        """The signal specification is constructed from the component settings."""
         return TimeSeriesSpec(spec_type=self.type, name=self.name, unit_value=ureg.Unit(self.unit), dtype=self.dtype)
 
 
 class _AxisConfig(_ReleaseModel, ABC):
-    """The time axis of a component's windows."""
+    """The time axis used by windows from a component."""
 
     @abstractmethod
     def time_axis_at_step(self, start_step: int) -> TimeAxis:
-        """Return the axis of a window that starts at ``start_step``."""
+        """The axis is placed at the window's starting sample."""
 
 
 class OrdinalAxisConfig(_AxisConfig):
-    """Steps in order, with no known cadence."""
+    """A sample index axis for independent windows."""
 
     kind: Literal["ordinal"]
 
     @override
     def time_axis_at_step(self, start_step: int) -> TimeAxis:
-        """Return an ordinal axis for a window that starts at step 0.
+        """An ordinal axis is used for windows that start at step zero.
 
         Returns:
-            An ordinal axis.
+            The ordinal axis for the window.
 
         Raises:
-            TimeFFormatError: If the window starts at a later step. An ordinal axis has no cadence
-                to place a later start on.
+            TimeFFormatError: If the window starts at a later step.
         """
         if start_step != 0:
             raise TimeFFormatError(f"a window on an ordinal axis cannot start at step {start_step}")
@@ -200,7 +195,7 @@ class OrdinalAxisConfig(_AxisConfig):
 
 
 class RegularAxisConfig(_AxisConfig):
-    """A constant cadence, given as the seconds from one step to the next."""
+    """A regular sampling interval specified in seconds per step."""
 
     kind: Literal["regular"]
     period_seconds: PositiveInt
@@ -212,21 +207,21 @@ class RegularAxisConfig(_AxisConfig):
 
 @dataclass(frozen=True)
 class WindowPlacement:
-    """The place of a window: the origin of its record and its first step on that timeline."""
+    """The time origin and first sample index of a window."""
 
     origin: TimeOrigin
     start_step: int
 
 
 class _ComponentConfig(_ReleaseModel, ABC):
-    """The release facts of one component and the rules of its window layout."""
+    """The file definitions and window layout for one source component."""
 
     spec: SignalSpecConfig
     axis: Annotated[OrdinalAxisConfig | RegularAxisConfig, Field(discriminator="kind")]
     attributes: dict[str, Attribute]
-    """Attributes by their ``meta.json`` name, in column order."""
+    """Attributes keyed by ``meta.json`` column name, in source order."""
     files: dict[str, PinnedDriveFile]
-    """The pinned files by file name."""
+    """The pinned downloads keyed by file name."""
 
     @model_validator(mode="after")
     def _check_every_file_is_pinned(self) -> Self:
@@ -236,43 +231,43 @@ class _ComponentConfig(_ReleaseModel, ABC):
 
     @property
     def meta_option_counts(self) -> list[tuple[str, int]]:
-        """The attribute columns and option counts that ``meta.json`` must state, in column order."""
+        """The ordered column names and option counts expected in ``meta.json``."""
         return [(column, attribute.meta_option_count) for column, attribute in self.attributes.items()]
 
     @property
     @abstractmethod
     def channel_count(self) -> int:
-        """The number of channels in each window."""
+        """The expected channel count per window."""
 
     @abstractmethod
     def channel_names_of_window(
         self, window_annotations: Mapping[str, Annotation], caption: str, window_id: str
     ) -> tuple[str, ...]:
-        """Return the channel names of one window in array order.
+        """Names are supplied in the order of the channels in the values array.
 
         Args:
-            window_annotations: The window's attribute annotations by ``meta.json`` column.
-            caption: The window's first caption.
-            window_id: The window's ID, for error messages.
+            window_annotations: Annotations keyed by ``meta.json`` column name.
+            caption: The first caption for the window.
+            window_id: The ID used to locate the window in error messages.
         """
 
     @abstractmethod
     def place_windows(self, values: np.ndarray, codes: np.ndarray, source_name: str) -> tuple[WindowPlacement, ...]:
-        """Return the place of each window of a split, in row order.
+        """Window origins and starting steps are supplied in source row order.
 
         Args:
-            values: Window values, shaped (windows, steps, channels).
-            codes: Attribute codes, shaped (windows, attributes).
-            source_name: The name of the values file, for error messages.
+            values: The sample array with shape ``(windows, steps, channels)``.
+            codes: The attribute array with shape ``(windows, attributes)``.
+            source_name: The file name used in error messages.
         """
 
 
 class IndependentWindowsConfig(_ComponentConfig):
-    """A component whose windows have fixed channels and no known place on a shared timeline."""
+    """Windows with fixed channel names and independent time origins."""
 
     windows: Literal["independent"]
     channels: tuple[str, ...]
-    """Channel names in array order."""
+    """The channel names in the order stored in the array."""
 
     @property
     @override
@@ -291,17 +286,16 @@ class IndependentWindowsConfig(_ComponentConfig):
 
 
 class SlidingWindowsConfig(_ComponentConfig):
-    """A component whose windows each hold one source variable and slide over its series.
+    """Overlapping windows of individual variables on a shared timeline for each split.
 
-    The windows of one variable overlap on a timeline of the split. The release gives no absolute
-    time for that timeline.
+    Window positions are expressed relative to that split's origin.
     """
 
     windows: Literal["sliding"]
     variable: str
-    """The attribute column that holds each window's variable. Its value names the one channel."""
+    """The attribute column whose value is used as the channel name."""
     stride: PositiveInt
-    """Steps from one window of a variable to the next."""
+    """The usual separation between consecutive windows of a variable, measured in samples."""
 
     @model_validator(mode="after")
     def _check_variable_is_an_attribute(self) -> Self:
@@ -318,13 +312,13 @@ class SlidingWindowsConfig(_ComponentConfig):
     def channel_names_of_window(
         self, window_annotations: Mapping[str, Annotation], caption: str, window_id: str
     ) -> tuple[str, ...]:
-        """Name the one channel after the window's variable. The caption's first line must name it too.
+        """The channel is named from the variable code and checked against the first caption line.
 
         Returns:
-            The variable, as the one channel name.
+            A tuple containing the variable name.
 
         Raises:
-            TimeFFormatError: If the caption's first line names another variable.
+            TimeFFormatError: If the first caption line does not name that variable.
         """
         variable = str(read_value(window_annotations[self.variable].value))
         first_line = caption.split("\n", 1)[0]
@@ -336,13 +330,10 @@ class SlidingWindowsConfig(_ComponentConfig):
 
     @override
     def place_windows(self, values: np.ndarray, codes: np.ndarray, source_name: str) -> tuple[WindowPlacement, ...]:
-        """Place the windows of each variable on one shared timeline of the split.
-
-        A window starts at most one stride after the previous window of its variable. The last
-        windows of a variable can start fewer steps later or repeat.
+        """Windows are aligned by matching the overlap with the previous window of the variable.
 
         Returns:
-            One placement for each window, with the origin that all windows of the split share.
+            Window positions in source row order, with a shared origin for the split.
         """
         split_origin = TimeOrigin()
         variable_column = list(self.attributes).index(self.variable)
@@ -360,10 +351,13 @@ class SlidingWindowsConfig(_ComponentConfig):
         return tuple(placements)
 
     def _shift_from_previous_window(self, values: np.ndarray, previous_row: int, row: int, source_name: str) -> int:
-        """Return the largest shift up to one stride at which the window continues the previous one.
+        """The largest matching shift up to one stride is selected, including zero for repeats.
+
+        Returns:
+            The number of steps between the window starts.
 
         Raises:
-            TimeFFormatError: If no shift up to one stride lets the two windows overlap.
+            TimeFFormatError: If no shift produces an exact overlap.
         """
         n_steps = values.shape[1]
         for shift in range(self.stride, -1, -1):
@@ -379,19 +373,19 @@ ComponentConfig = Annotated[IndependentWindowsConfig | SlidingWindowsConfig, Fie
 
 
 class VerbalTsRelease(_ReleaseModel):
-    """The pinned facts of the six VerbalTS components."""
+    """Validated file and attribute definitions for the six VerbalTS components."""
 
     attributes: dict[str, Attribute]
-    """Attribute definitions. The components share them through YAML aliases."""
+    """Named attribute definitions that can be shared across components."""
     components: dict[str, ComponentConfig]
-    """Component configs in the paper's order."""
+    """Component configurations in the order used in the paper."""
 
     @classmethod
     def load_from_package(cls) -> Self:
-        """Load ``release.yaml``, which ships next to this module."""
+        """The packaged ``release.yaml`` is read and validated."""
         path = Path(__file__).with_name("release.yaml")
         return cls.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
 RELEASE = VerbalTsRelease.load_from_package()
-"""The pinned release that the connector converts."""
+"""The validated release definition used by the connector."""

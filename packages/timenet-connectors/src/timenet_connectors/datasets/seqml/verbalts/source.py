@@ -1,4 +1,4 @@
-"""Read the downloaded files of one VerbalTS component."""
+"""Readers for the downloaded files of a VerbalTS component."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -26,7 +26,7 @@ _TABLE_DIMS = 2
 
 
 class VerbalTsMeta(BaseModel):
-    """The attribute columns and option counts that a component's ``meta.json`` states."""
+    """Attribute column names and option counts from the source ``meta.json``."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -41,39 +41,39 @@ class VerbalTsMeta(BaseModel):
 
     @property
     def option_counts(self) -> list[tuple[str, int]]:
-        """The attribute columns and their option counts, in column order."""
+        """Column names and option counts in metadata order."""
         return list(zip(self.attr_list, self.attr_n_ops, strict=True))
 
 
 @dataclass(frozen=True)
 class SplitArrays:
-    """The memory-mapped arrays of one split. All three hold the same windows in the same order."""
+    """Memory-mapped values, attribute codes, and captions with matching window order."""
 
     values: np.ndarray
-    """Window values, shaped (windows, steps, channels)."""
+    """The sample array with shape ``(windows, steps, channels)``."""
     codes: np.ndarray
-    """Attribute codes, shaped (windows, attributes)."""
+    """The attribute-code array with shape ``(windows, attributes)``."""
     captions: np.ndarray
-    """Captions, shaped (windows, captions per window)."""
+    """The caption array with shape ``(windows, captions per window)``."""
 
     @property
     def n_steps(self) -> int:
-        """The number of steps in each window."""
+        """The number of samples in each window."""
         return self.values.shape[1]
 
     def channel_values_loader(self, row: int, channel: int) -> Callable[[], pa.Array]:
-        """Return a loader that reads one channel of one window when it is called."""
+        """A loader is bound to the selected window and channel."""
         return functools.partial(_read_channel_values, self.values, row, channel)
 
 
 def _read_channel_values(values: np.ndarray, row: int, channel: int) -> pa.Array:
-    """Read one channel of one window into an Arrow array."""
+    """One channel of one window is read into an Arrow array."""
     return pa.array(np.ascontiguousarray(values[row, :, channel]))
 
 
 @dataclass(frozen=True)
 class VerbalTsComponent:
-    """One component of the release and the folder that holds its downloaded files."""
+    """A source component and the local directory of its files."""
 
     name: str
     config: ComponentConfig
@@ -81,26 +81,26 @@ class VerbalTsComponent:
 
     @classmethod
     def from_release(cls, name: str, folder: Path) -> Self:
-        """Return the component ``name`` of the pinned release, with its files in ``folder``."""
+        """The named component is paired with its local download directory."""
         return cls(name=name, config=RELEASE.components[name], folder=folder)
 
     def pinned_artifacts(self) -> list[Artifact]:
-        """Return the downloads of this component's pinned files."""
+        """The required downloads are listed with their checksums and local paths."""
         return [pin.to_artifact(self.folder / file_name) for file_name, pin in self.config.files.items()]
 
     def source_record_id(self, split: VerbalTsSplit, row: int) -> str:
-        """Return the ID of a window. The row number is padded, so that IDs sort in source order."""
+        """Window IDs are formed from the component, split, and zero-padded row index."""
         return f"verbalts-{self.name}-{split.value}-{row:05d}"
 
     def file_label(self, file_name: str) -> str:
-        """Return the component and file name, for error messages."""
+        """The component and file name used to locate errors."""
         return f"{self.name}/{file_name}"
 
     def check_meta_matches_release(self) -> None:
-        """Check that ``meta.json`` states the attribute columns and option counts of ``release.yaml``.
+        """The source metadata is compared with the column names and counts in ``release.yaml``.
 
         Raises:
-            TimeFFormatError: If ``meta.json`` cannot be read, or it states other columns or counts.
+            TimeFFormatError: If the metadata cannot be read or its columns or counts differ.
         """
         label = self.file_label(META_FILE_NAME)
         try:
@@ -114,13 +114,13 @@ class VerbalTsComponent:
             )
 
     def open_split(self, split: VerbalTsSplit) -> SplitArrays:
-        """Memory-map the three arrays of a split, and check their shapes against each other and the release.
+        """The arrays are memory-mapped and checked for consistent shapes.
 
         Returns:
-            The mapped arrays.
+            The source values, codes, and captions for the split.
 
         Raises:
-            TimeFFormatError: If an array has another shape or type than the release defines.
+            TimeFFormatError: If an array has an unexpected shape or data type.
         """
         values_label = self.file_label(SplitArray.VALUES.file_name(split))
         values = self._map_array(split, SplitArray.VALUES)
@@ -151,10 +151,10 @@ class VerbalTsComponent:
         return SplitArrays(values=values, codes=codes, captions=captions)
 
     def _map_array(self, split: VerbalTsSplit, array: SplitArray) -> np.ndarray:
-        """Memory-map one array of a split."""
+        """One split array is opened as a memory map."""
         return np.load(self.folder / array.file_name(split), mmap_mode="r")
 
 
 def components_in(cache_dir: Path) -> list[VerbalTsComponent]:
-    """Return every component of the release in the paper's order, with its files under ``cache_dir``."""
+    """Components are returned in release order with their local cache paths."""
     return [VerbalTsComponent.from_release(name, cache_dir / name) for name in RELEASE.components]

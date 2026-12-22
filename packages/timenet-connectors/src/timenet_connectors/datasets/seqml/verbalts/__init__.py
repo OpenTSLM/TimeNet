@@ -1,4 +1,4 @@
-"""The verbalts connector package: the six caption-paired VerbalTS corpora."""
+"""VerbalTS captioned windows from six source datasets."""
 
 from timenet_connectors.datasets.seqml.verbalts.connector import (
     CONNECTOR as CONNECTOR,

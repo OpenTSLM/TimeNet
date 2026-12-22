@@ -1,4 +1,4 @@
-"""Check that captions point to the exact released windows."""
+"""Checks that generation prompts reference the matching released windows."""
 
 import json
 

@@ -1,1 +1,1 @@
-"""SeqML datasets."""
+"""Dataset connectors for SeqML releases."""
