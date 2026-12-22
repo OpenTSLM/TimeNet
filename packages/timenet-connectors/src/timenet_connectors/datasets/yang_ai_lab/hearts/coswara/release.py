@@ -36,18 +36,22 @@ class CoswaraTaskDef(TaskDef):
     """Whether the survey symptoms of the participant are given to the model."""
 
 
+_COVID_STATUS = "covid_status"
+
+_COVID_FROM_AUDIO = CoswaraTaskDef(ClassificationTask, waveform=_COSWARA, options=_COVID, target_name=_COVID_STATUS)
+
 TASKS: dict[str, CoswaraTaskDef] = {
     "coswara/audio_classification": CoswaraTaskDef(
-        ClassificationTask, waveform=_COSWARA, options=("speech", "cough", "breathing")
+        ClassificationTask, waveform=_COSWARA, options=("speech", "cough", "breathing"), target_name="sound_type"
     ),
-    "coswara/cough_covid_status_classification": CoswaraTaskDef(ClassificationTask, waveform=_COSWARA, options=_COVID),
+    "coswara/cough_covid_status_classification": _COVID_FROM_AUDIO,
     "coswara/cough_covid_status_classification_with_symptoms": CoswaraTaskDef(
-        ClassificationTask, waveform=_COSWARA, options=_COVID, symptoms=True
+        ClassificationTask, waveform=_COSWARA, options=_COVID, target_name=_COVID_STATUS, symptoms=True
     ),
     "coswara/cough_covid_status_classification_symptoms_only": CoswaraTaskDef(
-        ClassificationTask, options=_COVID, symptoms=True
+        ClassificationTask, options=_COVID, target_name=_COVID_STATUS, symptoms=True
     ),
-    "coswara/speech_covid_status_classification": CoswaraTaskDef(ClassificationTask, waveform=_COSWARA, options=_COVID),
+    "coswara/speech_covid_status_classification": _COVID_FROM_AUDIO,
 }
 
 PROMPTS = load_prompts(Path(__file__).with_name("prompts.yaml"))
