@@ -73,7 +73,7 @@ def _meal_prompt(case: Case[GlucoseTaskDef]) -> str:
 
 
 def _classification(case: Case[GlucoseTaskDef], records: tuple[TimedRecord, ...], prompt: str) -> ClassificationTask:
-    """Comparison labels are matched to input windows. Image tasks are given a meal marker.
+    """Comparison windows are named for the model. Image tasks are given a meal marker.
 
     Returns:
         The classification task.
@@ -91,6 +91,11 @@ def _classification(case: Case[GlucoseTaskDef], records: tuple[TimedRecord, ...]
         label = answer
     inputs = tuple(built.record for built in records)
     task = classification_task(case, inputs, prompt, VOCABULARIES[case.directory], label=label)
+    if case.definition.separate_subjects:
+        task.input_annotations = tuple(
+            record.annotate(Annotation(key="window", value=window, description=DESCRIPTIONS["window"]))
+            for window, record in zip(case.definition.frames, inputs, strict=True)
+        )
     if case.definition.photographs:
         record, origin_us = records[0]
         marker = record.annotate(
