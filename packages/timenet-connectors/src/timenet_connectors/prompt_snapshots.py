@@ -60,12 +60,22 @@ class PromptSnapshot:
     the same class, the task folder gets the suffix ``_02``, ``_03`` and so on.
     """
 
-    task: int
-    """The task's ID in the connector's release."""
+    task_id: int
+    """The ID of the task in the connector's release. The test reads the task with that ID from the prompt fixture."""
     description: str
     """What the snapshot shows, for its reviewer."""
     renderer: PromptRenderer = field(default_factory=VerbosePromptRenderer)
     """The renderer of the snapshot. The default, the verbose renderer, writes everything that a task holds."""
+
+    @property
+    def _renderer_folder(self) -> str:
+        """The snapshot folder of the renderer: its class name in snake case without ``PromptRenderer``.
+
+        The folder of a private class such as ``_ShortQAPromptRenderer`` is ``short_qa``, without the underscore.
+        """
+        class_name = type(self.renderer).__name__.lstrip("_")
+        words = class_name.removesuffix(_RENDERER_CLASS_SUFFIX) or class_name
+        return _CAMEL_CASE_WORD_START_PATTERN.sub("_", words).lower()
 
 
 def assert_connector_prompt_snapshots(
@@ -98,7 +108,7 @@ def assert_connector_prompt_snapshots(
         AssertionError: If a snapshot differs from the rendered task, or a folder holds a snapshot that is not
             listed.
     """  # ruff: ignore[docstring-extraneous-exception] - TimeFValidationError is raised by the helpers
-    snapshots = _ConnectorSnapshots(connector_dir, _listed_prompt_snapshots(prompt_snapshots))
+    snapshots = _ConnectorSnapshots.from_listed(connector_dir, prompt_snapshots)
     if refresh_from is not None:
         _refresh_prompt_fixture(snapshots, _release_dir_in(refresh_from, snapshots))
         return
@@ -128,9 +138,20 @@ class _ConnectorSnapshots:
     def __post_init__(self) -> None:
         if not self.prompt_snapshots:
             raise TimeFValidationError(f"{self.connector_dir} lists no task for its prompt snapshots")
-        blank = [snapshot.task for snapshot in self.prompt_snapshots if not snapshot.description.strip()]
+        blank = [snapshot.task_id for snapshot in self.prompt_snapshots if not snapshot.description.strip()]
         if blank:
             raise TimeFValidationError(f"the prompt snapshot tasks {blank} of {self.connector_dir} need a description")
+
+    @classmethod
+    def from_listed(
+        cls, connector_dir: Path, prompt_snapshots: Mapping[int, str] | Sequence[PromptSnapshot]
+    ) -> "_ConnectorSnapshots":
+        """Return the snapshots that a test lists, with a verbose snapshot per task for a mapping of descriptions."""
+        if isinstance(prompt_snapshots, Mapping):
+            listed = tuple(PromptSnapshot(task_id, description) for task_id, description in prompt_snapshots.items())
+        else:
+            listed = tuple(prompt_snapshots)
+        return cls(connector_dir, listed)
 
     @property
     def tests_dir(self) -> Path:
@@ -155,7 +176,17 @@ class _ConnectorSnapshots:
     @property
     def task_ids(self) -> list[int]:
         """The IDs of the listed tasks, each once, in their order."""
-        return list(dict.fromkeys(snapshot.task for snapshot in self.prompt_snapshots))
+        return list(dict.fromkeys(snapshot.task_id for snapshot in self.prompt_snapshots))
+
+    def snapshot_folders(self) -> list[str]:
+        """Return the folder of each snapshot below ``tests/prompt_snapshots/``, as :class:`PromptSnapshot` describes."""
+        folders = []
+        uses_so_far: Counter[str] = Counter()
+        for snapshot in self.prompt_snapshots:
+            folder = f"{snapshot._renderer_folder}/{snapshot.task_id}"
+            uses_so_far[folder] += 1
+            folders.append(folder if uses_so_far[folder] == 1 else f"{folder}_{uses_so_far[folder]:02d}")
+        return folders
 
     def fixture_release_dir(self) -> Path:
         """Return the folder of the release in ``tests/prompt_fixture/``.
@@ -182,36 +213,6 @@ class _SnapshotTask:
     """What the task shows, from the connector's prompt snapshot test."""
 
 
-def _listed_prompt_snapshots(
-    prompt_snapshots: Mapping[int, str] | Sequence[PromptSnapshot],
-) -> tuple[PromptSnapshot, ...]:
-    """Return the listed snapshots, with a verbose snapshot per task for a mapping of descriptions by task ID."""
-    if isinstance(prompt_snapshots, Mapping):
-        return tuple(PromptSnapshot(task_id, description) for task_id, description in prompt_snapshots.items())
-    return tuple(prompt_snapshots)
-
-
-def _renderer_folder_name(renderer: PromptRenderer) -> str:
-    """Return the snapshot folder of a renderer: its class name in snake case without ``PromptRenderer``.
-
-    The folder of a private class such as ``_ShortQAPromptRenderer`` is ``short_qa``, without the underscore.
-    """
-    class_name = type(renderer).__name__.lstrip("_")
-    words = class_name.removesuffix(_RENDERER_CLASS_SUFFIX) or class_name
-    return _CAMEL_CASE_WORD_START_PATTERN.sub("_", words).lower()
-
-
-def _snapshot_folders(prompt_snapshots: Sequence[PromptSnapshot]) -> list[str]:
-    """Return the folder of each snapshot below ``tests/prompt_snapshots/``, as :class:`PromptSnapshot` describes."""
-    folders = []
-    uses_so_far: Counter[str] = Counter()
-    for snapshot in prompt_snapshots:
-        folder = f"{_renderer_folder_name(snapshot.renderer)}/{snapshot.task}"
-        uses_so_far[folder] += 1
-        folders.append(folder if uses_so_far[folder] == 1 else f"{folder}_{uses_so_far[folder]:02d}")
-    return folders
-
-
 def _snapshot_tasks(snapshots: _ConnectorSnapshots, release_dir: Path) -> Iterator[_SnapshotTask]:
     """Yield each listed snapshot with its task from the release.
 
@@ -220,14 +221,14 @@ def _snapshot_tasks(snapshots: _ConnectorSnapshots, release_dir: Path) -> Iterat
     release = snapshots.release
     with TimeFReader(open_local_version(release_dir)) as reader:
         tasks = reader.get_many(Task, snapshots.task_ids, parent=release, load=LoadPlan.ALL_EAGER)
+        # A task read from the fixture has the fixture's own ID, not its ID in the release, so pair them by position.
         task_by_id = dict(zip(snapshots.task_ids, tasks, strict=True))
-        folders = _snapshot_folders(snapshots.prompt_snapshots)
-        for snapshot, folder in zip(snapshots.prompt_snapshots, folders, strict=True):
+        for snapshot, folder in zip(snapshots.prompt_snapshots, snapshots.snapshot_folders(), strict=True):
             yield _SnapshotTask(
                 folder,
-                task_by_id[snapshot.task],
+                task_by_id[snapshot.task_id],
                 snapshot.renderer,
-                f"Task {snapshot.task}",
+                f"Task {snapshot.task_id}",
                 str(release),
                 snapshot.description,
             )
