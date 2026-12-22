@@ -1,1 +1,1 @@
-"""Microsoft dataset connectors."""
+"""Dataset connectors for Microsoft releases."""

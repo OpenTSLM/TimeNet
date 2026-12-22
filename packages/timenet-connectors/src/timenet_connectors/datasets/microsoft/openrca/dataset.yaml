@@ -1,16 +1,15 @@
 # yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card.schema.json
-#
-# A Record is one complete system-day, because the benchmark's official agent calculates
-# component/KPI anomaly thresholds from the whole daily metric file before filtering to the
-# incident window. Tasks therefore share their daily Record and carry the 30-minute incident
-# region as an input annotation; task scope deliberately remains unset.
+# A full day of telemetry is supplied for each incident, because the benchmark derives
+# anomaly thresholds from the daily metrics. The 30-minute incident interval is attached
+# as an input annotation on the shared record.
 yaml_schema_version: 1
 dataset_id: microsoft/openrca
 dataset_version: 1.0.0
 name: OpenRCA
 description: >-
-  335 root-cause-analysis questions over more than 68 GB of daily metrics, traces, and logs from
-  three enterprise software systems.
+  OpenRCA contains 335 root-cause questions about failures in three enterprise software systems.
+  Each system and day has a shared record of metrics, traces, and logs. Incident intervals are
+  attached to the questions as annotations so the full day's context is available.
 license: CC-BY-NC-4.0
 license_url: https://creativecommons.org/licenses/by-nc/4.0/
 source_url: https://github.com/microsoft/OpenRCA

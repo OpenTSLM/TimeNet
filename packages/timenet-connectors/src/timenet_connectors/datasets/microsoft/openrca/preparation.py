@@ -1,4 +1,4 @@
-"""Prepare compressed OpenRCA telemetry for bounded lazy Signal loaders."""
+"""OpenRCA telemetry prepared as Parquet for bounded reads."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ _TARGET_KEYS = {
 
 @dataclass(frozen=True)
 class OpenRcaSource:
-    """Pinned local Hub snapshot returned by download and consumed by conversion."""
+    """Local paths to the pinned OpenRCA release files."""
 
     cache_dir: Path
     root: Path
@@ -48,14 +48,10 @@ class OpenRcaSource:
 
 
 def prepare(source: OpenRcaSource, release: OpenRcaRelease) -> Path:
-    """Return an atomic prepared manifest, building it when the cache is absent or stale.
-
-    Args:
-        source: Validated release artifact paths.
-        release: Pinned schemas and task definitions.
+    """The cached telemetry is reused if it matches the source release. Otherwise it is rebuilt.
 
     Returns:
-        Path to the prepared JSON manifest.
+        The path of the prepared JSON manifest.
     """
     cache_key = _cache_key(source)
     destination = source.cache_dir / f"openrca-prepared-v{_PREPARATION_VERSION}"
@@ -80,13 +76,13 @@ def prepare(source: OpenRcaSource, release: OpenRcaRelease) -> Path:
 
 
 def load_manifest(path: Path) -> dict[str, Any]:
-    """Load a prepared manifest and require its top-level mapping shape.
+    """The prepared telemetry manifest is read as a JSON object.
 
     Returns:
-        The decoded manifest mapping.
+        The decoded manifest.
 
     Raises:
-        TimeFFormatError: If the manifest cannot be read as a JSON object.
+        TimeFFormatError: If the file cannot be read as a JSON object.
     """
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
@@ -512,7 +508,7 @@ def _split_groups(batch: pa.RecordBatch, group_count: int) -> Iterator[tuple[tup
 
 
 class _PreparedGroupWriter:
-    """Write one contiguous semantic group as bounded Parquet row groups."""
+    """Telemetry within a group is written to bounded Parquet row groups."""
 
     def __init__(
         self,
@@ -530,15 +526,15 @@ class _PreparedGroupWriter:
         self._writer = pq.ParquetWriter(self._path, schema, compression="zstd")
 
     def write(self, table: pa.Table) -> None:
-        """Append a table, splitting it until each row group is memory-bounded."""
+        """The table is written in row groups that fit the memory limit."""
         for part in _bounded_tables(table):
             self._writer.write_table(part, row_group_size=part.num_rows)
 
     def finish(self, prepared_root: Path) -> dict[str, Any]:
-        """Close the group and describe each resulting row group.
+        """The Parquet file is closed and the row group locations are recorded.
 
         Returns:
-            Group values and bounded row-group descriptors.
+            The group values and metadata for reading its row groups.
 
         Raises:
             TimeFFormatError: If a row group's time offsets are invalid.

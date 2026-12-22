@@ -1,4 +1,4 @@
-"""Download and convert OpenRCA as shared system-day records with question-answering tasks."""
+"""TimeF conversion for the OpenRCA root-cause analysis benchmark."""
 
 from __future__ import annotations
 
@@ -45,19 +45,16 @@ _MISSING_PREVIEW = 3
 
 
 class OpenRcaConnector(BaseConnector[list[OpenRcaSource]]):
-    """Connector for Microsoft's OpenRCA root-cause-analysis benchmark."""
+    """Daily telemetry is shared across incident questions from the same system and day."""
 
     async def download_async(self, cache_dir: Path) -> list[OpenRcaSource]:  # ruff: ignore[no-self-use] - BaseConnector override
-        """Fetch metadata, then only the full days referenced by benchmark tasks.
-
-        Args:
-            cache_dir: Connector cache directory.
+        """Metadata and telemetry for the days used by the benchmark are downloaded.
 
         Returns:
-            One lightweight reference to the pinned Hub snapshot.
+            The local paths for the pinned source snapshot.
 
         Raises:
-            TimeNetDownloadError: If the pinned snapshot lacks a required source file.
+            TimeNetDownloadError: If a required source file is missing.
         """
         metadata = _metadata_paths()
         root = await hub_snapshot(RELEASE.repository, RELEASE.revision, cache_dir, metadata)
@@ -72,16 +69,13 @@ class OpenRcaConnector(BaseConnector[list[OpenRcaSource]]):
         return [OpenRcaSource(cache_dir=cache_dir, root=root, revision=RELEASE.revision)]
 
     def convert(self, raw_refs: list[OpenRcaSource]) -> TimeFDataset:
-        """Prepare daily telemetry lazily, then build shared Records and AnswerTasks.
-
-        Args:
-            raw_refs: The single source returned by :meth:`download`.
+        """Shared daily records and incident answer tasks are built from the prepared source.
 
         Returns:
-            The populated OpenRCA dataset.
+            The benchmark dataset with telemetry values loaded on demand.
 
         Raises:
-            TimeFValidationError: If the connector receives anything other than one source.
+            TimeFValidationError: If the number of sources differs from one.
         """
         if len(raw_refs) != 1:
             raise TimeFValidationError(f"OpenRCA convert expects one source, got {len(raw_refs)}")

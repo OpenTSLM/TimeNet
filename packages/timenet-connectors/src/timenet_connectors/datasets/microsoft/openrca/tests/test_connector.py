@@ -1,4 +1,4 @@
-"""Exercise full-day reuse, heterogeneous telemetry, graph columns, and canonical answers."""
+"""Checks for shared daily telemetry, incident inputs, and expected answers."""
 
 from __future__ import annotations
 

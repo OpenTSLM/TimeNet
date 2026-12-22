@@ -1,4 +1,4 @@
-"""Load the pinned OpenRCA release description."""
+"""Source file paths and table definitions for the pinned OpenRCA release."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,7 +9,7 @@ import yaml
 
 @dataclass(frozen=True)
 class TableRelease:
-    """One telemetry CSV schema and its temporal/grouping roles."""
+    """The CSV columns, time field, and grouping keys of a telemetry table."""
 
     path: str
     kind: str
@@ -23,7 +23,7 @@ class TableRelease:
 
 @dataclass(frozen=True)
 class SystemRelease:
-    """Paths, input context, and telemetry tables for one evaluated system."""
+    """Source paths, input context, and telemetry tables for one system."""
 
     key: str
     prefix: str
@@ -37,7 +37,7 @@ class SystemRelease:
 
 @dataclass(frozen=True)
 class OpenRcaRelease:
-    """All trusted facts needed to fetch and interpret the release."""
+    """Download and parsing definitions for the OpenRCA release."""
 
     upstream_commit: str
     repository: str
@@ -48,11 +48,7 @@ class OpenRcaRelease:
 
 
 def _table(raw: dict[str, Any]) -> TableRelease:
-    """Convert one YAML telemetry-table mapping.
-
-    Returns:
-        The immutable table definition.
-    """
+    """One telemetry table definition is read from the release YAML."""
     return TableRelease(
         path=str(raw["path"]),
         kind=str(raw["kind"]),
@@ -66,11 +62,7 @@ def _table(raw: dict[str, Any]) -> TableRelease:
 
 
 def _load_release() -> OpenRcaRelease:
-    """Load the checked-in release YAML into immutable definitions.
-
-    Returns:
-        The complete pinned release definition.
-    """
+    """The checked-in YAML is read into the release definitions."""
     release_path = Path(__file__).with_name("release.yaml")
     raw = cast("dict[str, Any]", yaml.safe_load(release_path.read_text(encoding="utf-8")))
     systems = tuple(
@@ -101,4 +93,4 @@ def _load_release() -> OpenRcaRelease:
 
 
 RELEASE = _load_release()
-"""Pinned release definition shipped with the connector."""
+"""The release definition used by the connector."""

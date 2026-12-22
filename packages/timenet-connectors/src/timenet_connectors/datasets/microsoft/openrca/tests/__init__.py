@@ -1,1 +1,1 @@
-"""Tests for the OpenRCA connector."""
+"""Tests for OpenRCA conversion."""
