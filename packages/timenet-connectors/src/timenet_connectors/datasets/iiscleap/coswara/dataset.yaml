@@ -11,3 +11,7 @@ license: CC-BY-4.0
 domains: [health, respiratory, audio]
 tags: [cough, speech, breathing, base-dataset]
 source_url: https://github.com/iiscleap/Coswara-Data
+citation: >-
+  Neeraj Sharma, Prashant Krishnan, Rohit Kumar, Shreyas Ramoji, Srikanth Raj Chetupalli,
+  Nirmala R., Prasanta Kumar Ghosh, and Sriram Ganapathy (2020). Coswara -- A Database of
+  Breathing, Cough, and Voice Sounds for COVID-19 Diagnosis. arXiv:2005.10548.

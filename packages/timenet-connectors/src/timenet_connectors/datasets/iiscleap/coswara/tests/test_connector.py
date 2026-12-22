@@ -7,7 +7,7 @@ import soundfile as sf
 
 from timenet.dataset import RegularAxis
 from timenet.engine import store_dataset
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet_connectors.datasets.iiscleap.coswara.connector import CoswaraConnector, Participant
@@ -29,7 +29,7 @@ def recordings(tmp_path):
 
 def test_preserves_all_recordings_channels_metadata_and_rate(recordings, tmp_path):
     connector = CoswaraConnector()
-    dataset = connector.convert([recordings])
+    dataset = connector.convert(recordings)
     registry = tmp_path / "registry"
     store_dataset(dataset, registry, values_backend=connector.values_backend)
     with TimeFReader(open_local_version(registry / "iiscleap/coswara/1.0.0")) as reader:
@@ -49,8 +49,8 @@ def test_preserves_all_recordings_channels_metadata_and_rate(recordings, tmp_pat
 
 def test_unknown_participant_is_rejected(recordings):
     (recordings / "combined_data.csv").write_text("id,a,covid_status\nother,24,healthy\n")
-    with pytest.raises(TimeFFormatError, match="unknown participant"):
-        CoswaraConnector().convert([recordings])
+    with pytest.raises(TimeNetConnectorError, match="unknown participant"):
+        CoswaraConnector().convert(recordings)
 
 
 def test_invalid_participant_is_rejected():
@@ -66,13 +66,13 @@ def test_audio_samples_are_lazy(recordings, monkeypatch):
         return np.array([0], dtype=np.float32), 16000
 
     monkeypatch.setattr(sf, "read", changed_file)
-    with pytest.raises(TimeFFormatError, match="changed"):
+    with pytest.raises(TimeNetConnectorError, match="changed"):
         signal.to_arrow()
 
 
 def test_empty_recording_keeps_metadata_without_inventing_samples(recordings):
     sf.write(recordings / "audio/20200413/subject1/cough-heavy.wav", np.empty(0), 48000)
-    dataset = CoswaraConnector().convert([recordings])
+    dataset = CoswaraConnector().convert(recordings)
     record = next(
         record for record in dataset.records if str(record.metadata["source_record_id"]).endswith("cough-heavy")
     )
@@ -83,5 +83,5 @@ def test_empty_recording_keeps_metadata_without_inventing_samples(recordings):
 def test_conflicting_participant_rows_cannot_relabel_recordings(recordings):
     with (recordings / "combined_data.csv").open("a") as handle:
         handle.write("subject1,24,positive_mild,True\n")
-    with pytest.raises(TimeFFormatError, match="multiple rows for participant subject1"):
-        CoswaraConnector().convert([recordings])
+    with pytest.raises(TimeNetConnectorError, match="multiple rows for participant subject1"):
+        CoswaraConnector().convert(recordings)
