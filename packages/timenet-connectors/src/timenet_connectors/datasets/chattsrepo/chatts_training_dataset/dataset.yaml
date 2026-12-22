@@ -1,14 +1,13 @@
 # yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card.schema.json
-# The release's LICENSE file and README say MIT; its Hub metadata says Apache-2.0.
+# The pinned LICENSE and README identify the release as MIT. The Hub metadata lists Apache-2.0.
 yaml_schema_version: 1
 dataset_id: chattsrepo/chatts-training-dataset
 dataset_version: 1.0.0
 name: ChatTS training dataset
 description: >-
-  Synthetic time series paired with questions and answers for ChatTS alignment,
-  supervised fine-tuning, and instruction following. The five source configs are
-  retained, with dev tasks in the validation split. Values have no published
-  sampling times or physical units.
+  ChatTS provides synthetic time series paired with text questions and answers for model training.
+  All five source configurations are included. The development files are assigned to validation.
+  Signals are indexed by sample position because the release supplies no sample times.
 license: MIT
 license_url: >-
   https://huggingface.co/datasets/ChatTSRepo/ChatTS-Training-Dataset/blob/1e2ae56ae0b858d8f7b45ab935ed4346f98df83d/LICENSE

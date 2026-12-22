@@ -1,4 +1,4 @@
-"""Check that the ChatTS source shape survives conversion and TimeF storage."""
+"""Round-trip checks for ChatTS prompts, answers, signal order, and splits."""
 
 from pathlib import Path
 

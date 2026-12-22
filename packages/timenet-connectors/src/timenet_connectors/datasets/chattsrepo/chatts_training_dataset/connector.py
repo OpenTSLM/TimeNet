@@ -1,9 +1,6 @@
-"""Convert the pinned ChatTS training JSONL release into TimeF.
+"""TimeF conversion for the ChatTS training JSONL files.
 
-Each row pairs ordered, synthetic time series with an input prompt and output
-text. The ``<ts><ts/>`` markers in the prompt refer to the series in array
-order. The release has no timestamps or physical units, so the signals use an
-ordinal axis and an unknown value unit.
+Series are linked to ``<ts><ts/>`` markers in array order. Samples are indexed by position.
 """
 
 from __future__ import annotations
@@ -34,7 +31,7 @@ AXIS = OrdinalAxis()
 
 @dataclass(frozen=True, slots=True)
 class ChatTSFile:
-    """One source config's pinned JSONL file."""
+    """The pinned JSONL file for one source configuration."""
 
     config: str
     path: Path
@@ -42,7 +39,7 @@ class ChatTSFile:
 
 @dataclass(frozen=True, slots=True)
 class _Row:
-    """One decoded ChatTS input, output, and ordered series."""
+    """The input text, expected output, and ordered series from one row."""
 
     prompt: str
     answer: str
@@ -50,13 +47,13 @@ class _Row:
 
 
 def _parse_row(line: bytes, *, path: Path, index: int) -> _Row:
-    """Decode and validate one source line with enough context to locate errors.
+    """One line is parsed as a ChatTS question with its answer and series.
 
     Returns:
-        The input text, output text, and series in source order.
+        The validated row in source order.
 
     Raises:
-        TimeFFormatError: If the line cannot represent one ChatTS example.
+        TimeFFormatError: If the line has invalid text, series, or prompt markers.
     """
     location = f"{path}:{index + 1}"
     try:
@@ -84,7 +81,7 @@ def _parse_row(line: bytes, *, path: Path, index: int) -> _Row:
 
 
 def _rows(source: ChatTSFile) -> Iterator[tuple[int, int, _Row]]:
-    """Yield row index, byte offset, and parsed row without retaining earlier rows."""
+    """Rows are streamed with their source indices and byte offsets."""
     with source.path.open("rb") as handle:
         index = 0
         while True:
@@ -98,13 +95,13 @@ def _rows(source: ChatTSFile) -> Iterator[tuple[int, int, _Row]]:
 
 @lru_cache(maxsize=1)
 def _row_at(path: Path, offset: int, index: int) -> _Row:
-    """Read one row for adjacent signal loaders without holding the full release.
+    """The source row is read at the byte offset saved for its signal loaders.
 
     Returns:
-        The parsed row at the byte offset.
+        The parsed row.
 
     Raises:
-        TimeFFormatError: If the offset has no valid ChatTS row.
+        TimeFFormatError: If the offset does not contain a valid row.
     """
     with path.open("rb") as handle:
         handle.seek(offset)
@@ -116,13 +113,13 @@ def _row_at(path: Path, offset: int, index: int) -> _Row:
 
 
 def _values(path: Path, offset: int, row_index: int, signal_index: int) -> pa.Array:
-    """Load one signal's unmodified values as float64.
+    """A signal's samples are loaded as float64 values.
 
     Returns:
-        The source values as an Arrow array.
+        The source samples in an Arrow array.
 
     Raises:
-        TimeFFormatError: If the source values cannot form a non-null float64 array.
+        TimeFFormatError: If the samples cannot be represented as non-null float64 values.
     """
     values = _row_at(path, offset, row_index).series[signal_index]
     try:
@@ -135,22 +132,18 @@ def _values(path: Path, offset: int, row_index: int, signal_index: int) -> pa.Ar
 
 
 def _record_id(config: str, index: int) -> str:
-    """Name a source row stably across builds.
-
-    Returns:
-        The config and row index joined in one stable identifier.
-    """
+    """A record ID is formed from the source configuration and row index."""
     return f"chatts-{config}-{index:06d}"
 
 
 def _tasks(records: Sequence[Record], files: Sequence[ChatTSFile]) -> Iterator[AnswerTask]:
-    """Reread source text and yield one task for each record in source order.
+    """Source text is read again to attach answers to the stored input records.
 
     Yields:
-        An answer task for each source row.
+        One answer task per row, in source order.
 
     Raises:
-        TimeFFormatError: If a source row no longer matches its record.
+        TimeFFormatError: If a source row no longer matches its input record.
     """
     source_rows = ((source.config, index, row) for source in files for index, _offset, row in _rows(source))
     count = 0
@@ -178,19 +171,19 @@ class ChatTSConnector(
     source_revision=REVISION,
     source_files={config: f"{config}/train.jsonl" for config in CONFIGS},
 ):
-    """Connector for the five configs of the ChatTS training release."""
+    """Connector for the five published ChatTS training configurations."""
 
     def convert(self, files: Mapping[str, Path]) -> TimeFDataset:
-        """Build lazy ordinal records and a rereadable text-answer task stream.
+        """Records are indexed by sample position and their values are loaded on demand.
 
         Args:
-            files: The local path of the JSONL file of each config.
+            files: The local JSONL file for each source configuration.
 
         Returns:
-            The populated dataset.
+            The dataset with a stream of answer tasks in source order.
 
         Raises:
-            TimeFFormatError: If the file of a config is absent.
+            TimeFFormatError: If a required file is missing.
         """
         missing = [config for config in CONFIGS if config not in files]
         if missing:

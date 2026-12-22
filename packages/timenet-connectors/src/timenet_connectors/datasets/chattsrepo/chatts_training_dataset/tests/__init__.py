@@ -1,1 +1,1 @@
-"""Tests for the ChatTS training connector."""
+"""Tests for conversion of the ChatTS training release."""

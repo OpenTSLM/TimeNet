@@ -1,1 +1,1 @@
-"""ChatTSRepo datasets."""
+"""Dataset connectors for ChatTS releases."""
