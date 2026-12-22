@@ -97,12 +97,13 @@ def _convert_parent(root: Path, case_ids: tuple[str, ...]) -> TimeFDataset:
     subject_info_path = root / "SUBJECT-INFO"
     # SUBJECT-INFO has no row for chb24, as in the release.
     subject_info_path.write_text("Case\tGender\tAge (years)\n\nchb03\tF\t14\nchb21\tF\t13\n", encoding="utf-8")
-    records_path = root / "RECORDS"
-    records_path.write_text(
-        "".join(f"{case.case_id}/{path.name}\n" for case in cases for path in case.edf_paths), encoding="utf-8"
-    )
+    # The parent checks each case against the list of the release, and does not check the digests.
+    listed = [f"{case.case_id}/{path.name}" for case in cases for path in case.edf_paths]
+    listed += [f"{path}.seizures" for path in listed if path.split("/")[1] in _SEIZURES_S]
+    checksums_path = root / "SHA256SUMS.txt"
+    checksums_path.write_text("".join(f"{'0' * 64}  {path}\n" for path in listed), encoding="utf-8")
     return ChbMitConnector().convert(
-        ChbMitSource(cases=cases, subject_info_path=subject_info_path, records_path=records_path)
+        ChbMitSource(cases=cases, subject_info_path=subject_info_path, checksums_path=checksums_path)
     )
 
 
