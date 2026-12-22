@@ -49,8 +49,6 @@ _LEFT_OUT_EDF_FILES = frozenset({"chb24/chb24_21.edf"})
 # SUBJECT-INFO has no row for chb24, so nobody states its subject, sex or age.
 _CASES_WITHOUT_SUBJECT = frozenset({"chb24"})
 
-# The rate of every signal of the release, in which the .seizures files count their times.
-
 # The annotation key of a marked seizure. A derived dataset reads the seizures of a record by it.
 SEIZURE_KEY = "seizure"
 
