@@ -1,8 +1,6 @@
-"""Write and check prompt snapshots: a task or record rendered into Markdown, with an SVG plot per Signal.
+"""Prompt snapshots for tasks and source records.
 
-A snapshot is a folder with ``prompt.md`` and one SVG per Signal that the Markdown links to. GitHub
-shows both in a pull request, so a reviewer sees the rendered prompt and the plots. A test compares
-``prompt.md`` and the SVGs with the committed ones.
+Rendered text is stored in ``prompt.md``, with links to one SVG plot per signal.
 """
 
 from collections.abc import Iterable, Mapping
@@ -71,18 +69,17 @@ def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header sett
     dataset: str | None = None,
     description: str | None = None,
 ) -> None:
-    """Render the task and write its snapshot: ``prompt.md`` and an SVG plot per Signal.
+    """Rendered Markdown and signal plots are written to the snapshot folder.
 
-    The call creates ``directory`` and removes the SVGs in it that the new ``prompt.md`` does not
-    link.
+    Old signal plots are removed if they are no longer referenced.
 
     Args:
-        task: A task or an input record from a dataset without tasks.
-        renderer: The renderer.
-        directory: The snapshot folder.
-        title: The custom title of ``prompt.md``, such as ``Task 168118``. By default, the sample type and ID.
-        dataset: The dataset and version to name in the header, such as ``timenet/hello-world@1.0.0``.
-        description: What the snapshot shows, for a reviewer, as a paragraph below the title.
+        task: The task or source record to render.
+        renderer: The renderer used for the sample.
+        directory: The folder for ``prompt.md`` and its SVGs.
+        title: The Markdown heading. By default, the sample type and ID are used.
+        dataset: The dataset and version shown in the heading section.
+        description: Review text shown below the heading.
     """
     snapshot = _snapshot(task, renderer, title, dataset, description)
     directory.mkdir(parents=True, exist_ok=True)
@@ -104,25 +101,20 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
     dataset: str | None = None,
     description: str | None = None,
 ) -> None:
-    """Check the committed snapshot of the task, or write it with ``update``.
-
-    The check compares ``prompt.md``, makes sure that the folder holds exactly the plots it links, and
-    compares each SVG byte for byte. It makes every comparison before it fails, so the message names
-    all differences.
+    """Rendered Markdown and SVGs are compared with the committed files.
 
     Args:
-        task: A task or an input record from a dataset without tasks.
-        renderer: The renderer.
+        task: The task or source record to render.
+        renderer: The renderer used for the sample.
         directory: The snapshot folder.
-        update: Write the snapshot instead of checking it, as ``--update-prompt-snapshots`` asks.
-        title: The title of ``prompt.md``, as for :func:`write_prompt_snapshot`.
-        dataset: The dataset and version to name in the header, as for :func:`write_prompt_snapshot`.
-        description: What the snapshot shows, as for :func:`write_prompt_snapshot`.
+        update: If true, the snapshot files are replaced.
+        title: The Markdown heading, as for :func:`write_prompt_snapshot`.
+        dataset: The dataset and version, as for :func:`write_prompt_snapshot`.
+        description: Review text, as for :func:`write_prompt_snapshot`.
 
     Raises:
-        AssertionError: If ``prompt.md`` is missing or differs, a linked plot is missing, a plot is not
-            linked, or an SVG plot differs. The message names each difference and the flag that updates
-            the snapshot.
+        AssertionError: If the Markdown or plots are missing or differ, or if
+            extra plots are present. Differences are reported together.
     """
     if update:
         write_prompt_snapshot(task, renderer, directory, title=title, dataset=dataset, description=description)
