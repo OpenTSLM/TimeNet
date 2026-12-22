@@ -74,13 +74,17 @@ COLUMN_SPECS = {GLUCOSE_COLUMN: CGM, "CGM (mg/dL)": CGM, "HR": HEART_RATE, "Calo
 ORIGINAL_COLUMNS = {"CGM (mg/dL)": GLUCOSE_COLUMN}
 PHOTOGRAPHS_SOURCE = "image_mapping"
 DESCRIPTIONS = {
+    "window": "The name of the window in the question.",
     "meal_time": "When the meal the task asks about started.",
     "cgm_mask": "The stretch whose glucose readings the release zeroed and asks the model to impute.",
 }
 
 TASKS: dict[str, GlucoseTaskDef] = {
     "cgmacros/a1c_classification": GlucoseTaskDef(
-        ClassificationTask, frames=("window_df",), options=("normal", "prediabetes", "diabetes")
+        ClassificationTask,
+        frames=("window_df",),
+        options=("normal", "prediabetes", "diabetes"),
+        target_name="disease_status",
     ),
     "cgmacros/cgm_stat_calculation": GlucoseTaskDef(
         ScalarPredictionTask,
@@ -100,7 +104,7 @@ TASKS: dict[str, GlucoseTaskDef] = {
         clock_starts_at_meal=True,
     ),
     "cgmacros/meal_react_comparison": GlucoseTaskDef(
-        ClassificationTask, frames=("A", "B"), options=("A", "B"), separate_subjects=True
+        ClassificationTask, frames=("A", "B"), options=("A", "B"), target_name="normal_subject", separate_subjects=True
     ),
     "cgmacros/meal_time_localization": GlucoseTaskDef(TemporalLocalizationTask, frames=("window_df",)),
     "cgmacros/meal_forecasting": _FORECAST_WITH_REFERENCE,
@@ -108,7 +112,7 @@ TASKS: dict[str, GlucoseTaskDef] = {
     "cgmacros/meal_forecasting_no_ref": _FORECAST,
     "cgmacros/meal_forecasting_no_ref_meal_info": _FORECAST_WITH_MEAL_INFO,
     "cgmacros/meal_img_classification": GlucoseTaskDef(
-        ClassificationTask, frames=("window_df",), options=PHOTOGRAPHS, photographs=True
+        ClassificationTask, frames=("window_df",), options=PHOTOGRAPHS, target_name="chosen_image", photographs=True
     ),
     "cgmacros/non_meal_imputation_calories": _IMPUTATION,
     "cgmacros/non_meal_imputation_cgm_only": _IMPUTATION,

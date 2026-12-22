@@ -19,10 +19,8 @@ Record 1:
 ```
 
 ```text
-The continuous glucose monitors (CGM) data for this subject is provided as the signal 'Libre GL', which holds the glucose values (mg/dL) with the timestamp of each reading. Your task is to predict the disease status based on CGM data. There are 3 different status: normal, prediabetes, and diabetes. Please analyze the entire CGM time series and output your final prediction of disease status as a JSON object without any other text in the following format:
-{
-    "disease_status": [string, normal|prediabetes|diabetes]
-}
+The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL. Predict the disease status of the subject from the entire CGM time series. There are 3 different statuses: normal, prediabetes, and diabetes.
+Label set: disease_status
 Options:
   - normal
   - prediabetes

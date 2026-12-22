@@ -20,9 +20,9 @@ Record 1:
 ```
 
 ```text
-The CGM data for the 1 hour before the following meal event is provided as the signal 'Libre GL' (CGM, mg/dL) with the timestamp of each reading.
-A meal event occurred at 2022-03-08 19:32:00.
-Please forecast the CGM values for the next 30 minutes (in mg/dL) after the meal starts. Return your forecasted values in order as a list. Make sure there are 30 values.
+The continuous glucose monitor (CGM) data for the 1 hour before the following meal event is given as glucose values in mg/dL.
+A meal event occurred at 2022-03-08 19:32:00. The annotation 'meal_time' marks it.
+Forecast the CGM values (in mg/dL) for the 30 minutes after the meal starts, with one value per minute.
 ```
 
 ## Target
