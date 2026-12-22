@@ -5,7 +5,7 @@ from pydantic import ValidationError
 import pytest
 
 from timenet.engine import store_dataset
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet.values_backends import ValuesBackend
@@ -37,7 +37,7 @@ def originals(tmp_path):
 def test_preserves_native_audio_labels_and_unavailable_records(originals, tmp_path):
     connector = CoughvidConnector()
     registry = tmp_path / "registry"
-    store_dataset(connector.convert([originals]), registry, values_backend=ValuesBackend.ZARR)
+    store_dataset(connector.convert(originals), registry, values_backend=ValuesBackend.ZARR)
     with TimeFReader(open_local_version(registry / "epfl/coughvid/1.0.0")) as reader:
         records = {record.metadata["source_record_id"]: record for record in reader.iter_records()}
         recorded = records[f"coughvid-{IDS[0]}"]
@@ -50,8 +50,8 @@ def test_preserves_native_audio_labels_and_unavailable_records(originals, tmp_pa
 
 def test_duplicate_audio_is_rejected(originals):
     (originals / f"{IDS[0]}.ogg").write_bytes(b"duplicate")
-    with pytest.raises(TimeFFormatError, match="multiple"):
-        CoughvidConnector().convert([originals])
+    with pytest.raises(TimeNetConnectorError, match="multiple"):
+        CoughvidConnector().convert(originals)
 
 
 def test_invalid_id_is_rejected():
@@ -63,5 +63,5 @@ def test_recording_without_metadata_is_not_silently_dropped(originals):
     path = originals / "metadata_compiled.csv"
     rows = path.read_text().splitlines()
     path.write_text("\n".join([rows[0], *rows[2:]]))
-    with pytest.raises(TimeFFormatError, match=f"{IDS[0]} has no metadata"):
-        CoughvidConnector().convert([originals])
+    with pytest.raises(TimeNetConnectorError, match=f"{IDS[0]} has no metadata"):
+        CoughvidConnector().convert(originals)
