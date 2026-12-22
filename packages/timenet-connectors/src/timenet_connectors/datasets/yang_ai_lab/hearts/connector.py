@@ -14,6 +14,7 @@ from timenet_connectors.datasets.yang_ai_lab.hearts.coswara.corpus import Coswar
 from timenet_connectors.datasets.yang_ai_lab.hearts.coughvid.corpus import CoughvidCorpus
 from timenet_connectors.datasets.yang_ai_lab.hearts.harespod.corpus import HarespodCorpus
 from timenet_connectors.datasets.yang_ai_lab.hearts.release import REPO, REVISION
+from timenet_connectors.datasets.yang_ai_lab.hearts.vctk.corpus import VctkCorpus
 
 
 CASES = "cases"
@@ -24,6 +25,7 @@ CORPORA: tuple[HeartsCorpus[Any], ...] = (
     CoswaraCorpus(),
     CoughvidCorpus(),
     HarespodCorpus(),
+    VctkCorpus(),
 )
 """The corpus folders of the release. Their order and the case order determine the task IDs."""
 
