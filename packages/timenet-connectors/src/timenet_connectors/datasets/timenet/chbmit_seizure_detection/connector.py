@@ -24,9 +24,12 @@ from timenet.types import (
     read_value,
 )
 from timenet.types.reference_keys import ParentAlias
-from timenet_connectors.datasets.physionet.chbmit.connector import SEIZURE_KEY
 from timenet_connectors.datasets.timenet.chbmit_seizure_detection.windows import iter_window_tasks
 
+
+# The annotation key of a marked seizure in the parent release. Named here, not imported from the
+# parent connector, so that this connector does not load the parent's EDF code.
+_SEIZURE_KEY = "seizure"
 
 # Whole subjects, so no child is in two splits. Chosen by hand, as the README describes: validation
 # and test each hold four subjects, about 15 % of the 182 seizures, one boy and a spread of ages.
@@ -126,7 +129,7 @@ def _read_recording(record: Record) -> _Recording:
 
     seizures = []
     for annotation in record.annotations:
-        if annotation.key != SEIZURE_KEY:
+        if annotation.key != _SEIZURE_KEY:
             continue
 
         if not isinstance(annotation.span, TimeInterval):

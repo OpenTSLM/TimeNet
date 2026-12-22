@@ -15,7 +15,6 @@ import itertools
 
 from timenet.dataset import Record
 from timenet.types import US_PER_S, Annotation, ClassificationTask, Label, LabelSet, Split, TimeInterval
-from timenet_connectors.datasets.physionet.chbmit.connector import SEIZURE_KEY
 
 
 # The shortest and the longest window, in whole seconds.
@@ -38,7 +37,7 @@ SEIZURE_WINDOW_LABELS = LabelSet(
         Label(name=WindowLabel.SEIZURE.value, description="The window overlaps a marked seizure by any amount."),
         Label(name=WindowLabel.NO_SEIZURE.value, description="The window overlaps no marked seizure."),
     ],
-    annotations=[Annotation("name", value=SEIZURE_KEY)],
+    annotations=[Annotation("name", value="seizure")],
 )
 
 
