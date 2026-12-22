@@ -1,1 +1,1 @@
-"""Datasets published by the HARESPOD authors."""
+"""Dataset connectors for releases from the HARESPOD authors."""

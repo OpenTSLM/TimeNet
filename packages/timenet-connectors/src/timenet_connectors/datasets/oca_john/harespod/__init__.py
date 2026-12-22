@@ -1,4 +1,4 @@
-"""Original HARESPOD continuous recordings."""
+"""Continuous recordings from the HARESPOD release."""
 
 from .connector import CONNECTOR, HarespodConnector
 

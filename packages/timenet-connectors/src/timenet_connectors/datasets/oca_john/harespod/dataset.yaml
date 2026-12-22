@@ -4,10 +4,9 @@ dataset_version: 1.0.0
 source_revision: figshare-22736432-v1
 name: HARESPOD continuous recordings
 description: >-
-  The complete continuous-data release for 15 HARESPOD participants. All five released channels,
-  native sample clocks, normalized values, and experiment timestamp notes are retained. This
-  connector excludes the separately published incomplete recordings and duplicate split windows.
-  The release does not provide a reliable timezone or inverse normalization constants.
+  Continuous recordings from 15 HARESPOD participants. All five published channels, original
+  sample timing, normalized values, and experiment notes are preserved. Recording start times
+  are stored in local time.
 license: CC0-1.0
 domains: [health, respiratory]
 tags: [respiration, hypoxia, altitude, base-dataset]
