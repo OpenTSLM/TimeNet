@@ -1,4 +1,4 @@
-"""Task definitions and prompts for HEARTS coughvid."""
+"""Task definitions and prompt templates for HEARTS COUGHVID."""
 
 from pathlib import Path
 

@@ -1,4 +1,4 @@
-"""Derive HEARTS COUGHVID waveforms from original recordings."""
+"""HEARTS cases built from public COUGHVID recordings."""
 
 from pathlib import Path
 from typing import cast
@@ -23,22 +23,21 @@ PCM16_SCALE = 32768
 
 
 class HeartsCoughvidConnector(BaseConnector[list[Path]]):
-    """The six COUGHVID benchmark tasks over child-owned mono waveforms."""
+    """Mono audio is derived from COUGHVID recordings for the HEARTS tasks."""
 
     async def download_async(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
-        """Fetch pinned benchmark selections and annotations.
+        """The COUGHVID cases are downloaded from the fixed HEARTS revision.
 
         Returns:
-            The frozen release root.
+            Paths to the downloaded release roots.
         """
         return [await hub_snapshot(REPO, REVISION, cache_dir, ("coughvid/*/*.pkl",))]
 
     def compose(self, raw_refs: list[Path], context: BuildContext) -> TimeFDataset:
-        """Select original recordings and reproduce the benchmark's audio conversion.
+        """The selected recordings are converted using the benchmark's audio settings.
 
         Returns:
-            The COUGHVID child, with the published tasks and labels.
-
+            The HEARTS COUGHVID task dataset with the published answers.
         """
         root = raw_refs[0]
         requested = {f"coughvid-{case.subject()}" for case in iter_cases(root, TASKS)}
