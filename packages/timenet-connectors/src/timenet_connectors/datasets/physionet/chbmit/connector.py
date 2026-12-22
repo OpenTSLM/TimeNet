@@ -165,20 +165,8 @@ def _iter_case_files(checksums: dict[str, str], case_id: str, suffix: str) -> It
     )
 
 
-def _check_seizures_inside_edf_file(seizures_path: Path, seizures: tuple[TimeInterval, ...], duration_us: int) -> None:
-    """Refuse a ``.seizures`` file that ends a seizure after its EDF file ends."""
-    last_end_us = max((seizure.end_us for seizure in seizures), default=0)
-    if last_end_us > duration_us:
-        raise TimeNetConnectorError(
-            f"{seizures_path}: ends a seizure at {last_end_us / US_PER_S:g} s, after the EDF file ends at "
-            f"{duration_us / US_PER_S} s"
-        )
-
-
-def _add_case_records_and_tasks(
-    dataset: TimeFDataset, case: ChbMitCase, subject: _Subject | None, checksums: dict[str, str]
-) -> None:
-    """Add one record for each EDF file of a case, each with a localization task that asks where its seizures are."""
+def _check_case_holds_its_listed_files(case: ChbMitCase, checksums: dict[str, str]) -> None:
+    """Refuse a case that does not hold each EDF file that ``SHA256SUMS.txt`` lists for it, once."""
     # The case start is the earliest file, so a case that misses a file could start too late.
     edf_names = sorted(path.name for path in case.edf_paths)
     listed_edf_names = [
@@ -190,6 +178,46 @@ def _add_case_records_and_tasks(
             f"{listed_edf_names} once each"
         )
 
+
+def _read_seizures_of_file(file: reader.EdfFile, case_id: str, checksums: dict[str, str]) -> tuple[TimeInterval, ...]:
+    """Read the seizures of one EDF file, from its start. A file with no listed ``.seizures`` file has none."""
+    seizures_path = file.path.with_name(f"{file.path.name}{SEIZURES_SUFFIX}")
+    # A missing .seizures file would read as no seizure, so it must be there exactly when listed.
+    is_listed = f"{case_id}/{seizures_path.name}" in checksums
+    if is_listed != seizures_path.exists():
+        state = "lists it, and it is missing" if is_listed else "does not list it, and it is there"
+        raise TimeNetConnectorError(f"{seizures_path}: {_SHA256SUMS} {state}")
+    if not is_listed:
+        return ()
+
+    seizures = read_seizure_intervals(seizures_path)
+    duration_us = reader.compute_signal_end_microseconds(file.header)
+    if seizures and seizures[-1].end_us > duration_us:
+        raise TimeNetConnectorError(
+            f"{seizures_path}: ends a seizure at {seizures[-1].end_us / US_PER_S:g} s, after the EDF file ends at "
+            f"{duration_us / US_PER_S} s"
+        )
+    return seizures
+
+
+def _record_annotations(
+    file: reader.EdfFile, subject: _Subject | None, seizures: tuple[TimeInterval, ...]
+) -> list[Annotation]:
+    """Give the annotations of the record of one EDF file: its subject, its header clock and its seizures."""
+    return [
+        *([] if subject is None else subject.to_annotations()),
+        Annotation(
+            "recording_start_local", value=file.header.start_time.isoformat(), description=_RECORDING_START_DESCRIPTION
+        ),
+        *(Annotation(SEIZURE_KEY, span=seizure) for seizure in seizures),
+    ]
+
+
+def _add_case_records_and_tasks(
+    dataset: TimeFDataset, case: ChbMitCase, subject: _Subject | None, checksums: dict[str, str]
+) -> None:
+    """Add one record for each EDF file of a case, each with a localization task that asks where its seizures are."""
+    _check_case_holds_its_listed_files(case, checksums)
     files = [reader.open_edf(path) for path in case.edf_paths]
     # The first file in name order is not always the first in time: chb03_25 starts before
     # chb03_24, and chb02_16+ sorts before chb02_16. The earliest header clock starts the case.
@@ -197,38 +225,18 @@ def _add_case_records_and_tasks(
     # No timestamp, because the header dates are surrogates. Sharing the origin keeps the gaps.
     case_origin = TimeOrigin()
     for file in files:
-        channels = select_channels(file.header.signals, file.header.units, file.path.name)
         offset_us = (file.header.start_time - case_start) // timedelta(microseconds=1)
-        series = timeseries.build_channels(file, channels, offset_us=offset_us)
-
-        duration_us = reader.compute_signal_end_microseconds(file.header)
-        # An EDF file with no .seizures file has no seizure (see README.md). A .seizures file
-        # states each seizure from the start of its EDF file.
-        seizures_path = file.path.with_name(f"{file.path.name}{SEIZURES_SUFFIX}")
-        # A missing .seizures file would read as no seizure, so it must be there exactly when listed.
-        is_listed = f"{case.case_id}/{seizures_path.name}" in checksums
-        if is_listed != seizures_path.exists():
-            state = "lists it, and it is missing" if is_listed else "does not list it, and it is there"
-            raise TimeNetConnectorError(f"{seizures_path}: {_SHA256SUMS} {state}")
-        seizures_in_file = read_seizure_intervals(seizures_path) if is_listed else ()
-        _check_seizures_inside_edf_file(seizures_path, seizures_in_file, duration_us)
-        seizures = [
+        channels = select_channels(file.header.signals, file.header.units, file.path.name)
+        # A .seizures file states each seizure from the start of its EDF file.
+        seizures = tuple(
             TimeInterval.micros(offset_us + seizure.start_us, offset_us + seizure.end_us)
-            for seizure in seizures_in_file
-        ]
+            for seizure in _read_seizures_of_file(file, case.case_id, checksums)
+        )
         record = Record(
-            sources=[Source(_SOURCE_NAME, signals=series)],
+            sources=[Source(_SOURCE_NAME, signals=timeseries.build_channels(file, channels, offset_us=offset_us))],
             start_time=case_origin,
-            time_span=TimeInterval.micros(offset_us, offset_us + duration_us),
-            annotations=[
-                *([] if subject is None else subject.to_annotations()),
-                Annotation(
-                    "recording_start_local",
-                    value=file.header.start_time.isoformat(),
-                    description=_RECORDING_START_DESCRIPTION,
-                ),
-                *(Annotation(SEIZURE_KEY, span=seizure) for seizure in seizures),
-            ],
+            time_span=TimeInterval.micros(offset_us, offset_us + reader.compute_signal_end_microseconds(file.header)),
+            annotations=_record_annotations(file, subject, seizures),
             metadata={"case_id": case.case_id, "file_name": file.path.name},
         )
         dataset.add_record(record)
