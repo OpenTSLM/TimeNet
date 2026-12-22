@@ -1,9 +1,4 @@
-"""The connector of the TSQA dataset of Time-MQA.
-
-The connector downloads the CSV files of the release from the pinned Hub revision. It reads each
-row through the shared :mod:`.release` module and hands the row to the parser of its task family.
-Each family module parses the texts of its rows and builds their Records and tasks.
-"""
+"""Convert the TSQA dataset of Time-MQA into records and tasks."""
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -24,7 +19,7 @@ from timenet_connectors.datasets.time_mqa.tsqa.release import (
 _PARSERS: Mapping[TaskFamily, Callable[[ReleaseRow], TaskRow]] = {
     TaskFamily.ANOMALY_DETECTION: AnomalyDetectionRow.from_release_row,
 }
-"""The parser of each task family."""
+"""The parser for each task family."""
 
 
 class TimeMqaConnector(
@@ -36,7 +31,7 @@ class TimeMqaConnector(
     """Connector for the TSQA release of Time-MQA (Hub repo ``Time-MQA/TSQA``)."""
 
     def convert(self, files: Mapping[str, Path]) -> TimeFDataset:
-        """Create the Records and the task of each question-and-answer row.
+        """Convert question-and-answer rows into records and tasks.
 
         Args:
             files: The local path of each downloaded part.
