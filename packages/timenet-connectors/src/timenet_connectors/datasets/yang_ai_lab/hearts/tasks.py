@@ -3,11 +3,11 @@
 from typing import TypedDict
 
 from timenet.dataset import Record
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.json import JsonMapping
 from timenet.types import ClassificationTask, LabelSet, ScalarPredictionTask, Split
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import ANSWER_KEY
+from timenet_connectors.datasets.yang_ai_lab.hearts.cases import Case
+from timenet_connectors.datasets.yang_ai_lab.hearts.release import ANSWER_KEY
 
 
 class TaskFields(TypedDict):
@@ -47,10 +47,10 @@ def classification_task(
         The task with its expected label.
 
     Raises:
-        TimeFFormatError: If the answer is not in the label set.
+        TimeNetConnectorError: If the answer is not in the label set.
     """
     if not isinstance(label, str) or label not in case.definition.options:
-        raise TimeFFormatError(f"HEARTS {case.id} label {label!r} is not one of {list(case.definition.options)}")
+        raise TimeNetConnectorError(f"HEARTS {case.id} label {label!r} is not one of {list(case.definition.options)}")
     return ClassificationTask(targets=(label,), label_set=vocabulary, **task_fields(case, inputs, prompt))
 
 

@@ -1,7 +1,7 @@
 """HEARTS records built from data frames and audio samples."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -11,11 +11,11 @@ import pyarrow as pa
 
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import IrregularAxis, RegularAxis
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.types import Annotation, TimeSeriesSpec
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case, FrameTimes, frame_times_us, nested_value
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.pickles import load_payload
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import AUDIO, Waveform
+from timenet_connectors.datasets.yang_ai_lab.hearts.cases import Case, FrameTimes, frame_times_us, nested_value
+from timenet_connectors.datasets.yang_ai_lab.hearts.pickles import load_payload
+from timenet_connectors.datasets.yang_ai_lab.hearts.release import AUDIO, Waveform
 from timenet_connectors.time_axes import axis_for_offsets, offsets_from_origin
 
 
@@ -63,6 +63,8 @@ class FrameLayout:
     column_specs: Mapping[str, TimeSeriesSpec]
     time_columns: tuple[str, ...]
     ignored_columns: tuple[str, ...] = ()
+    numeric_time_units_us: Mapping[str, int] = field(default_factory=dict)
+    """The number of microseconds in one unit of each numeric time column."""
 
     def read(self, keys: tuple[str, ...], frame: Any) -> _Frame:
         """The time column and signal columns are selected from a frame.
@@ -71,23 +73,24 @@ class FrameLayout:
             The timestamps and signal definitions in the source column order.
 
         Raises:
-            TimeFFormatError: If there is no single time column, no signal columns,
+            TimeNetConnectorError: If there is no single time column, no signal columns,
                 or an unknown or repeated signal column.
         """
         clocks = [name for name in frame.columns if name in self.time_columns]
         if len(clocks) != 1:
-            raise TimeFFormatError(f"HEARTS frame {keys} needs one time column, found {clocks}")
+            raise TimeNetConnectorError(f"HEARTS frame {keys} needs one time column, found {clocks}")
         clock = clocks[0]
         columns = {}
         for name in frame.columns:
             if name == clock or name in self.ignored_columns:
                 continue
             if name not in self.column_specs or name in columns:
-                raise TimeFFormatError(f"HEARTS frame {keys} has an unknown or repeated channel {name!r}")
+                raise TimeNetConnectorError(f"HEARTS frame {keys} has an unknown or repeated channel {name!r}")
             columns[name] = self.column_specs[name]
         if not columns:
-            raise TimeFFormatError(f"HEARTS frame {keys} has no channels")
-        return _Frame(keys, frame_times_us(frame, clock), columns)
+            raise TimeNetConnectorError(f"HEARTS frame {keys} has no channels")
+        times = frame_times_us(frame, clock, numeric_unit_us=self.numeric_time_units_us.get(clock))
+        return _Frame(keys, times, columns)
 
 
 def _record(case: Case, record_id: str, subject: str, sources: tuple[Source, ...]) -> Record:
@@ -111,15 +114,15 @@ def frame_record(
         The record and its source time origin in microseconds.
 
     Raises:
-        TimeFFormatError: If there are no frames or local and elapsed times are mixed.
+        TimeNetConnectorError: If there are no frames or local and elapsed times are mixed.
     """
     record_id = case.id if name is None else f"{case.id}-{name}"
     parts = [layout.read(keys, frame) for keys, frame in frames.items()]
     if not parts:
-        raise TimeFFormatError(f"HEARTS {record_id} has no frames")
+        raise TimeNetConnectorError(f"HEARTS {record_id} has no frames")
     wall_clock = parts[0].times.wall_clock
     if any(part.times.wall_clock != wall_clock for part in parts):
-        raise TimeFFormatError(f"HEARTS {record_id} mixes wall-clock and relative time columns")
+        raise TimeNetConnectorError(f"HEARTS {record_id} mixes wall-clock and relative time columns")
     origin_us = min(int(part.times.values_us[0]) for part in parts)
     sources = tuple(part.source(case.path, origin_us) for part in parts)
     record = _record(case, record_id, subject, sources)

@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 
 
 _ALLOWED_GLOBALS: frozenset[tuple[str, str]] = frozenset(
@@ -44,10 +44,10 @@ class _RestrictedUnpickler(pickle.Unpickler):  # ruff: ignore[suspicious-pickle-
             The object named by the module and name.
 
         Raises:
-            TimeFFormatError: If the module and name are outside the allowlist.
+            TimeNetConnectorError: If the module and name are outside the allowlist.
         """
         if (module, name) not in _ALLOWED_GLOBALS:
-            raise TimeFFormatError(
+            raise TimeNetConnectorError(
                 f"HEARTS pickle names {module}.{name}, which this reader does not load. "
                 "Inspect the file with pickletools.genops before allowing it."
             )
