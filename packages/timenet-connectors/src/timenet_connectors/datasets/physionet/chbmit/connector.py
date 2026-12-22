@@ -47,13 +47,13 @@ CASES = tuple(f"chb{number:02d}" for number in range(1, 25))
 # say where that seizure is.
 _LEFT_OUT_EDF_FILES = frozenset({"chb24/chb24_21.edf"})
 
-# SUBJECT-INFO has no row for chb24, so nobody states its subject, sex or age.
+# SUBJECT-INFO has no row for chb24, so the connector gives it no subject, sex or age.
 _CASES_WITHOUT_SUBJECT = frozenset({"chb24"})
 
 # The annotation key of a marked seizure. A derived dataset reads the seizures of a record by it.
 SEIZURE_KEY = "seizure"
 
-# chb21 is chb01, recorded 1.5 years later. Every other case but chb24 is its own subject.
+# chb21 is chb01, recorded 1.5 years later. Every other case in SUBJECT-INFO is its own subject.
 _SUBJECT_OF_CASE = {"chb21": "chb01"}
 
 _SOURCE_NAME = "CHB-MIT scalp EEG"
@@ -80,14 +80,6 @@ class ChbMitCase:
     edf_paths: tuple[Path, ...]
     """Its EDF files in name order. An EDF file with a seizure has its ``.seizures`` file beside it."""
 
-    @property
-    def subject_id(self) -> str | None:
-        """The subject this case recorded, or None if the release does not say. Two cases can share one."""
-        if self.case_id in _CASES_WITHOUT_SUBJECT:
-            return None
-
-        return _SUBJECT_OF_CASE.get(self.case_id, self.case_id)
-
 
 @dataclass(frozen=True)
 class ChbMitSource:
@@ -102,11 +94,20 @@ class ChbMitSource:
 
 
 @dataclass(frozen=True)
-class _SexAndAge:
-    """What ``SUBJECT-INFO`` states about the subject of one case."""
+class _Subject:
+    """The subject of one case, with the sex and age that ``SUBJECT-INFO`` states for the case."""
 
+    subject_id: str
     sex: str
     age_years: float
+
+    def to_annotations(self) -> list[Annotation]:
+        """Give the annotations that state the subject on each record of the case."""
+        return [
+            Annotation("subject_ids", value=[self.subject_id]),
+            Annotation("sex", value=self.sex, description=_SEX_DESCRIPTION),
+            Annotation("age", value=self.age_years, unit="year", description=_AGE_DESCRIPTION),
+        ]
 
 
 def _parse_checksums(path: Path) -> dict[str, str]:
@@ -121,20 +122,16 @@ def _parse_checksums(path: Path) -> dict[str, str]:
     return checksums
 
 
-def _read_subject_info(path: Path) -> dict[str, _SexAndAge]:
-    """Read ``SUBJECT-INFO`` and return the sex and age of the subject of each case it lists, keyed by case ID."""
+def _read_subject_info(path: Path) -> dict[str, _Subject]:
+    """Read ``SUBJECT-INFO`` and return the subject of each case it lists, keyed by case ID."""
     lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     if not lines or tuple(lines[0].split("\t")) != _SUBJECT_INFO_COLUMNS:
         raise TimeNetConnectorError(f"{path}: does not start with the columns {list(_SUBJECT_INFO_COLUMNS)}")
 
-    sex_and_age_of_case: dict[str, _SexAndAge] = {}
+    subject_of_case: dict[str, _Subject] = {}
     for line in lines[1:]:
         cells = [cell.strip() for cell in line.split("\t")]
-        if (
-            len(cells) != len(_SUBJECT_INFO_COLUMNS)
-            or cells[0] in sex_and_age_of_case
-            or cells[1] not in _SEX_OF_GENDER
-        ):
+        if len(cells) != len(_SUBJECT_INFO_COLUMNS) or cells[0] in subject_of_case or cells[1] not in _SEX_OF_GENDER:
             raise TimeNetConnectorError(f"{path}: a row that is not a new case, F or M, and an age: {line!r}")
 
         case_id, gender, age = cells
@@ -150,8 +147,11 @@ def _read_subject_info(path: Path) -> dict[str, _SexAndAge]:
         if not math.isfinite(age_years) or age_years < 0:
             raise TimeNetConnectorError(f"{path}: {case_id} states the age {age!r}, not a number of years")
 
-        sex_and_age_of_case[case_id] = _SexAndAge(sex=_SEX_OF_GENDER[gender], age_years=age_years)
-    return sex_and_age_of_case
+        # By case, not by subject: chb21 is chb01 at another age.
+        subject_of_case[case_id] = _Subject(
+            subject_id=_SUBJECT_OF_CASE.get(case_id, case_id), sex=_SEX_OF_GENDER[gender], age_years=age_years
+        )
+    return subject_of_case
 
 
 def _iter_case_files(checksums: dict[str, str], case_id: str, suffix: str) -> Iterator[str]:
@@ -176,7 +176,7 @@ def _check_seizures_inside_edf_file(seizures_path: Path, seizures: tuple[TimeInt
 
 
 def _add_case_records_and_tasks(
-    dataset: TimeFDataset, case: ChbMitCase, sex_and_age: _SexAndAge | None, checksums: dict[str, str]
+    dataset: TimeFDataset, case: ChbMitCase, subject: _Subject | None, checksums: dict[str, str]
 ) -> None:
     """Add one record for each EDF file of a case, each with a localization task that asks where its seizures are."""
     # The case start is the earliest file, so a case that misses a file could start too late.
@@ -221,15 +221,7 @@ def _add_case_records_and_tasks(
             start_time=case_origin,
             time_span=TimeInterval.micros(offset_us, offset_us + duration_us),
             annotations=[
-                *([] if case.subject_id is None else [Annotation("subject_ids", value=[case.subject_id])]),
-                *(
-                    []
-                    if sex_and_age is None
-                    else [
-                        Annotation("sex", value=sex_and_age.sex, description=_SEX_DESCRIPTION),
-                        Annotation("age", value=sex_and_age.age_years, unit="year", description=_AGE_DESCRIPTION),
-                    ]
-                ),
+                *([] if subject is None else subject.to_annotations()),
                 Annotation(
                     "recording_start_local",
                     value=file.header.start_time.isoformat(),
@@ -285,14 +277,13 @@ class ChbMitConnector(BaseConnector[ChbMitSource]):
         if len(set(case_ids)) != len(case_ids):
             raise TimeNetConnectorError(f"the source holds a case more than once: {case_ids}")
 
-        sex_and_age_of_case = _read_subject_info(source.subject_info_path)
+        subject_of_case = _read_subject_info(source.subject_info_path)
         checksums = _parse_checksums(source.checksums_path)
         for case in source.cases:
-            # By case, not by subject: chb21 is chb01 at another age.
-            sex_and_age = sex_and_age_of_case.get(case.case_id)
-            if sex_and_age is None and case.case_id not in _CASES_WITHOUT_SUBJECT:
+            subject = subject_of_case.get(case.case_id)
+            if subject is None and case.case_id not in _CASES_WITHOUT_SUBJECT:
                 raise TimeNetConnectorError(f"{source.subject_info_path}: states no sex and age for {case.case_id}")
-            _add_case_records_and_tasks(dataset, case, sex_and_age, checksums)
+            _add_case_records_and_tasks(dataset, case, subject, checksums)
         return dataset
 
 
