@@ -52,10 +52,10 @@ def build(file: reader.EdfFile, specs: Mapping[str, TimeSeriesSpec]) -> tuple[Si
 
 
 def build_channels(file: reader.EdfFile, channels: Sequence[EdfChannel], *, offset_us: int = 0) -> tuple[Signal, ...]:
-    """Give one time series for each channel, for a release that does not turn every signal into one.
+    """Build a time series for each channel the caller picks, under the name the caller gives.
 
-    A release can write channels that hold no measurement, or write one label twice. The caller
-    then picks the channels and names them.
+    Use it instead of ``build`` when not every signal of the header becomes a time series, for
+    example when a release writes channels that hold no measurement, or writes one label twice.
 
     Args:
         file: Its open PSG file, from :func:`reader.open_edf`.
