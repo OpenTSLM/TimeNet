@@ -89,7 +89,7 @@ _LOCALIZATION_PROMPT = "Locate the P arrival, the S arrival and the end of the c
 _MAGNITUDE_PROMPT = "What is the magnitude of the earthquake, on the given scale?"
 
 # The columns that stay in the record metadata as the release states them. The other earthquake
-# columns are annotations, except the back azimuth, which is wrong for some traces (see README.md).
+# columns are annotations, except the two that README.md lists as left out.
 _EARTHQUAKE_METADATA_COLUMNS = {
     "path_p_travel_sec",
     "source_origin_time",
@@ -200,19 +200,20 @@ def _build_record(row: TraceRow, reader: WaveformReader) -> Record:
 def _iter_record_tasks(record: Record) -> Iterator[Task]:
     """Give the tasks of one trace. A noise trace has only the classification task."""
     annotations = {annotation.key: annotation for annotation in record.annotations}
-    localized = [annotations[key] for key in _LOCALIZED_KEYS if key in annotations]
     yield ClassificationTask(
         inputs=[record],
         prompt=_CLASSIFICATION_PROMPT,
-        targets=_EARTHQUAKE if localized else _NOISE,
+        targets=_EARTHQUAKE if AnnotationKey.P_ARRIVAL in annotations else _NOISE,
         label_set=_TRACE_CATEGORIES,
     )
-    if localized:
+    # The prompt asks for all three times, so a trace without a coda end gets no localization task.
+    if AnnotationKey.CODA_END in annotations:
         yield TemporalLocalizationTask(
             inputs=[record],
             prompt=_LOCALIZATION_PROMPT,
-            target_annotations=localized,
-            mode=LocalizationMode.EXHAUSTIVE,
+            target_annotations=[annotations[key] for key in _LOCALIZED_KEYS],
+            # Some traces hold a second earthquake that the release does not mark (see README.md).
+            mode=LocalizationMode.SPARSE,
         )
     if AnnotationKey.MAGNITUDE_SCALE in annotations:
         yield ScalarPredictionTask(

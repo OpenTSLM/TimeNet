@@ -6,7 +6,7 @@ name: STEAD (Stanford Earthquake Dataset)
 description: >-
   1,265,657 seismograms from stations around the world, each 60 s of ground motion in three
   components (E, N, Z) at 100 Hz: 1,030,231 of local earthquakes, recorded within 350 km, and
-  235,426 of seismic noise. The samples are raw instrument counts, detrended and resampled by the
+  235,426 of seismic noise. The samples are instrument counts, detrended and resampled by the
   authors, and the instrument response is not removed.
 
   Each trace is one record. Each has a classification task, earthquake or noise. Each earthquake
@@ -19,13 +19,14 @@ description: >-
   annotation says who picked it.
 
   Warning: noise differs from earthquakes in more than the earthquake. The paper describes a
-  de-signaling step for the noise only, every accelerometer trace (channel code HN) is noise, and
-  7 % of the noise traces repeat one component three times. 82 % of the P arrivals lie 5 to 10 s
-  after the start of the trace.
+  de-signaling step and a band-pass filter for the noise only, every accelerometer trace (channel
+  code HN) is noise, and 7 % of the noise traces repeat one component three times. 78 % of the P
+  arrivals lie at a whole second, 4 to 10 s after the start of the trace.
 
   The files come from the SeisBench copy of STEAD. This build leaves out its split and the back
-  azimuths, some of which are wrong. It also leaves out one coda end that lies after its trace,
-  and the magnitude task of 17 traces without a magnitude scale.
+  azimuths, some of which are wrong. It also leaves out the localization task of one trace whose
+  coda end lies after its last sample, and the magnitude task of 17 traces without a magnitude
+  scale.
 license: CC-BY-4.0
 source_url: https://github.com/smousavi05/STEAD
 citation: >-

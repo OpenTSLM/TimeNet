@@ -143,7 +143,7 @@ def test_earthquake_tasks_ask_for_category_arrivals_and_magnitude(dataset):
     assert _targets(classification) == ["earthquake"]
 
     assert isinstance(localization, TemporalLocalizationTask)
-    assert localization.mode is LocalizationMode.EXHAUSTIVE
+    assert localization.mode is LocalizationMode.SPARSE
     assert [(one.key, one.span, one.source) for one in localization.target_annotations] == [
         ("p_arrival", TimePoint.micros(7_000_000), "manual"),
         ("s_arrival", TimePoint.micros(18_942_500), "autopicker"),
@@ -166,9 +166,10 @@ def test_trace_without_magnitude_scale_has_no_magnitude_task(dataset):
     assert task_types == [ClassificationTask, TemporalLocalizationTask]
 
 
-def test_coda_end_after_the_last_sample_is_left_out(dataset):
-    _, localization, _ = _tasks(dataset, _LATE_CODA)
-    assert [one.key for one in localization.target_annotations] == ["p_arrival", "s_arrival"]
+def test_trace_with_coda_end_after_the_last_sample_has_no_localization_task(dataset):
+    assert [type(task) for task in _tasks(dataset, _LATE_CODA)] == [ClassificationTask, ScalarPredictionTask]
+    spans = {one.key for one in _record(dataset, _LATE_CODA["trace_name_original"]).annotations if one.span}
+    assert spans == {"p_arrival", "s_arrival"}
 
 
 @pytest.mark.parametrize(

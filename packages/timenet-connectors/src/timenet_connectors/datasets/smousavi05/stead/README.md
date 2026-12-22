@@ -11,10 +11,10 @@ train or test on the labels.
 | | count |
 | --- | --- |
 | records, one per trace | 1,265,657 |
-| earthquake traces | 1,030,231, of 441,705 earthquakes |
+| earthquake traces | 1,030,231, with 441,705 earthquake ids |
 | noise traces | 235,426 |
 | `ClassificationTask`: earthquake or noise | 1,265,657 |
-| `TemporalLocalizationTask`: P arrival, S arrival, coda end | 1,030,231 |
+| `TemporalLocalizationTask`: P arrival, S arrival, coda end | 1,030,230 |
 | `ScalarPredictionTask`: magnitude | 1,030,214 |
 
 All counts are *(measured)*. The conversion needs about 13 GB of memory, because every record stays
@@ -35,8 +35,13 @@ order Z, N, E. The original order is E, N, Z.
 STEAD defines no split. The `split` column is an addition of SeisBench: `test` is the list of test
 traces that the authors published with a later model, EQTransformer, and `dev` is every 18th other
 trace *(measured)*. The connector leaves the column out. 75 % of its earthquake test traces show an
-earthquake that also has traces in `train` *(measured)*. To test on new earthquakes, split by the
-`earthquake_id` annotation.
+earthquake that also has traces in `train` *(measured)*.
+
+To test on new earthquakes, a split by the `earthquake_id` annotation is not enough. STEAD merges
+several catalogs, so one earthquake can have two ids. More than 2,000 pairs of traces have different
+ids, but come from the same station with P arrivals at most 1 s apart *(measured)*: they show the same
+ground motion. Also keep together the ids with nearly the same origin time and place. The reverse is
+rare: 77 ids cover events more than one minute apart *(measured)*.
 
 ### Who picked an arrival
 
@@ -55,25 +60,37 @@ The `weight` in the occurrence metadata is the release's measure of the uncertai
 
 The magnitudes use 24 scales *(measured)*, such as `ml` (local) and `md` (duration), so the
 magnitude task gives the scale as input. 17 traces state no scale and have no magnitude task. The
-samples are raw counts, and the release does not hold the instrument responses.
+samples are in counts, and the release does not hold the instrument responses.
 
 ### What is left out
 
 - **Back azimuth.** The STEAD README says that some values are misplaced. 8.9 % differ by more than 5°
   from the value that the coordinates give *(measured)*. The coordinates are in the record metadata.
-- **One coda end.** `TRF.AK_20150225093858_EV` states sample 6000, and its last sample is 5999. Its
-  localization task asks for the P arrival and the S arrival only.
+- **One coda end.** `TRF.AK_20150225093858_EV` states sample 6000, and its last sample is 5999. The
+  trace has no localization task, because the prompt asks for the coda end.
+- **The distance in degrees.** It repeats the distance in km.
 
 ## Known problems of the release
 
 - **Noise is easy to tell from earthquakes for the wrong reasons.** The paper describes a de-signaling
-  step for the noise only. All 59,461 traces with the channel code `HN` (accelerometers) are noise. In
-  17,009 noise traces (7.2 %) the three components are identical, and in no earthquake trace. All of
-  these numbers are *(measured)*. The STEAD README says that fewer than 4 % are identical.
-- **The P arrival is easy to guess.** By design, a trace starts 5 to 10 s before the P arrival. This is
-  true for 82 % of the traces *(measured)*.
+  step and a band-pass filter for the noise only. All 59,461 traces with the channel code `HN`
+  (accelerometers) are noise. In 17,009 noise traces (7.2 %) the three components are identical, and
+  in no earthquake trace. All of these numbers are *(measured)*. The STEAD README says that fewer than
+  4 % are identical.
+- **The P arrival is easy to guess.** 78 % of the P arrivals lie exactly 4, 5, 6, 7, 8, 9 or 10 s after
+  the start of the trace. For the `manual` and `automatic` picks it is 100 % *(measured)*. Cut each
+  trace at a random position before you train or test a model that picks arrivals.
+- **Second earthquakes.** In 479 traces, the P arrival of another STEAD earthquake at the same station
+  lies inside the trace, and the trace does not mark it *(measured)*. The localization tasks are
+  therefore `SPARSE`.
+- **Wrong distances.** 190 distances differ by more than 10 km and 5 % from the value that the
+  coordinates give *(measured)*.
 - **Dead components.** At least one component is constant in 3,901 noise traces and 782 earthquake
   traces *(measured)*.
 - **Wrong labels.** The authors estimate that less than 1 % of the traces have a wrong arrival, no
   earthquake, or a second earthquake. Aguilar Suarez and Beroza (arXiv:2511.09805) list the traces
-  where they found an unlabelled earthquake: 149 earthquake traces and about 200 noise traces.
+  where they found an unlabelled earthquake: 149 earthquake traces and about 200 noise traces. Three
+  noise traces show an earthquake that STEAD itself holds *(measured)*: `CWC.CI_20180115052900_NO`,
+  `BEL.CI_20180115043836_NO` and `RED.AV_20180115091218_NO`.
+- **Order of the signal-to-noise ratios.** `trace_snr_db` in the record metadata lists three values
+  without names. They fit the components in the order E, N, Z *(measured)*.
