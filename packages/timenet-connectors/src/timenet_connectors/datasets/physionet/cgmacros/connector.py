@@ -1,4 +1,4 @@
-"""Preserve the original CGMacros 1.0.0 recordings independently of downstream benchmarks."""
+"""TimeF conversion for the CGMacros 1.0.0 release."""
 
 import asyncio
 import csv
@@ -44,7 +44,7 @@ CHANNELS = {
 
 
 class MealEvent(BaseModel):
-    """A source meal event, with missing nutrition values preserved."""
+    """Meal data with missing nutrition values kept as missing."""
 
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
     timestamp: str = Field(alias="Timestamp")
@@ -60,27 +60,27 @@ class MealEvent(BaseModel):
 
 
 class CGMacrosConnector(BaseConnector[list[Path]]):
-    """Read original participant CSVs, supplementary tables, and meal photographs."""
+    """Participant measurements, supplementary tables, and photographs are read from CGMacros."""
 
     values_backend = ValuesBackend.ZARR
 
     def download(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
-        """Fetch the checksummed original release.
+        """The release archive is verified by checksum and extracted.
 
         Returns:
-            The extracted dataset root.
+            The root of the extracted release.
         """
         root = asyncio.run(ensure_archive(URL, cache_dir, sha256=SHA256))
         return [find_dir_containing(root, "bio.csv")]
 
     def convert(self, raw_refs: list[Path]) -> TimeFDataset:
-        """Build taskless participant and photograph records with lazy values.
+        """Measurements are loaded on demand from the participant CSV files.
 
         Returns:
-            The standalone original dataset.
+            The dataset with participant records and meal photographs.
 
         Raises:
-            TimeFFormatError: If no participant CSVs are present.
+            TimeFFormatError: If no participant CSV files are found.
         """
         root = raw_refs[0]
         paths = sorted(root.glob("CGMacros-*/CGMacros-*.csv"))
@@ -97,11 +97,7 @@ class CGMacrosConnector(BaseConnector[list[Path]]):
 
 
 def _photo_record(photo: Path, subject_id: str) -> Record:
-    """Build a photograph record for a participant.
-
-    Returns:
-        The photograph record.
-    """
+    """A meal photograph is stored as a separate record linked by participant ID."""
     record_id = f"cgmacros-photo-{subject_id}-{photo.stem}"
     signal = image_signal(photo, name="photograph")
     return Record(
@@ -117,10 +113,10 @@ def _photo_record(photo: Path, subject_id: str) -> Record:
 
 
 def _timestamps_us(timestamps: "ArrayLike") -> "NDArray[np.int64]":
-    """Convert source timestamps to integer microseconds.
+    """Local timestamps are converted to integer microseconds.
 
     Returns:
-        Timestamps in microseconds, preserving the source's local time.
+        The timestamps in their original order.
 
     Raises:
         TimeFFormatError: If a timestamp is missing or invalid.
@@ -135,11 +131,7 @@ def _timestamps_us(timestamps: "ArrayLike") -> "NDArray[np.int64]":
 
 
 def _channel_signal(path: Path, column: str, axis: RegularAxis | IrregularAxis, offsets: "NDArray[np.int64]") -> Signal:
-    """Build a channel signal with lazy measurement loading.
-
-    Returns:
-        The measurement signal.
-    """
+    """Values for one measurement column are loaded when requested."""
     spec_type, unit = CHANNELS[column]
     return Signal.from_loader(
         name=column,
@@ -160,11 +152,7 @@ def _channel_signal(path: Path, column: str, axis: RegularAxis | IrregularAxis, 
 
 
 def _read_meals(frame: "DataFrame") -> list[MealEvent]:
-    """Parse meal events, preserving missing nutrition values.
-
-    Returns:
-        The source meal events.
-    """
+    """Meal events are read with missing nutrition values preserved."""
     meals = []
     for row in frame.loc[frame["Meal Type"] != ""].to_dict("records"):
         for key, value in row.items():
