@@ -1,3 +1,6 @@
 # The released case files are pandas 2 pickles.
 pandas>=2.2,<3
 huggingface_hub>=1.1
+# The glucose cases hold meal photographs.
+pillow>=11
+zarr>=3

@@ -1,6 +1,10 @@
 yaml_schema_version: 1
 dataset_id: yang-ai-lab/hearts
 dataset_version: 1.1.0
+# Each parent is the original dataset of one corpus folder of the release. The inputs are checked
+# against the parent recordings during a build. The parents record where the inputs come from.
+parents:
+  cgmacros: physionet/cgmacros@1.0.0
 name: HEARTS frozen test cases
 description: >-
   Released HEARTS test cases for language models that reason about health time series. Tasks use
@@ -8,7 +12,8 @@ description: >-
   source datasets. Some cases include meal photographs. Expected readings for forecasting and
   imputation are kept in separate records. A question states the task without a reply format.
   The JSON answer formats of the benchmark are added by the HeartsPromptRenderer of the connector.
-# The pinned HEARTS release does not declare a benchmark license.
+# The pinned HEARTS release does not declare a benchmark license. The original recordings keep
+# the licenses of the parent datasets.
 license: OTHER
 license_url: https://huggingface.co/datasets/yang-ai-lab/HEARTS
 domains:
