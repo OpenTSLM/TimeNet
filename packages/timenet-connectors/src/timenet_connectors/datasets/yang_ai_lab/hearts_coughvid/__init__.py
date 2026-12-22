@@ -1,4 +1,4 @@
-"""HEARTS tasks derived from the original public COUGHVID corpus."""
+"""The COUGHVID portion of the HEARTS benchmark."""
 
 from .connector import CONNECTOR, HeartsCoughvidConnector
 

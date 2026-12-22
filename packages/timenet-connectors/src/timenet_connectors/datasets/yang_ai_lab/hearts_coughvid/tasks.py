@@ -1,4 +1,4 @@
-"""Convert COUGHVID boolean, diagnosis, and MFCC answers."""
+"""COUGHVID classification tasks and audio feature prediction tasks."""
 
 from pydantic import TypeAdapter
 
@@ -14,11 +14,7 @@ _BOOLEAN_ADAPTER = TypeAdapter(BooleanValue)
 
 
 def convert_case(case: Case, inputs: tuple[Record, ...]) -> Task:
-    """Build a task with the release's boolean labels or ordered MFCC fields.
-
-    Returns:
-        The task, not yet registered.
-    """
+    """Answers are stored as class labels or as audio feature values in the published field order."""
     prompt = PROMPTS[case.directory].substitute()
     if case.definition.task_type is ScalarPredictionTask:
         # The pinned release supplies MFCC coefficients without a unit convention.

@@ -6,9 +6,9 @@ parents:
   original: epfl/coughvid@1.0.0
 name: HEARTS COUGHVID
 description: >-
-  The six HEARTS COUGHVID tasks derived from public original recordings. Child-owned audio uses
-  mono and the benchmark's PCM16 conversion for WebM and Ogg. The comparison allows one PCM16 step for
-  decoder rounding differences. The pinned HEARTS release supplies selections, prompts, and labels.
+  Six HEARTS task types based on public COUGHVID recordings. Audio is converted to mono. WebM
+  and Ogg recordings use the benchmark’s 16-bit PCM conversion. The resulting samples are
+  checked against the benchmark with a tolerance of one PCM step.
 # The pinned HEARTS release does not declare a benchmark license.
 # Original COUGHVID recordings are CC-BY-4.0.
 license: OTHER
