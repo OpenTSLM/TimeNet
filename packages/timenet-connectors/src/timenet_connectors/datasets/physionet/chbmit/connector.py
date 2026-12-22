@@ -16,6 +16,7 @@ from datetime import timedelta
 import math
 from pathlib import Path
 
+from timenet.connectors import BaseConnector
 from timenet.dataset import Record, Source, TimeFDataset
 from timenet.errors import TimeNetConnectorError
 from timenet.types import (
@@ -27,7 +28,6 @@ from timenet.types import (
     TimeOrigin,
 )
 from timenet_connectors.bases.edf import reader, timeseries
-from timenet_connectors.bases.physionet import BasePhysioNetConnector
 from timenet_connectors.datasets.physionet.chbmit.channels import select_channels
 from timenet_connectors.datasets.physionet.chbmit.seizures import SEIZURES_SUFFIX, read_seizure_intervals
 from timenet_connectors.download import Artifact, download_files
@@ -245,7 +245,7 @@ def _add_case_records_and_tasks(
         dataset.add_task(TemporalLocalizationTask(inputs=[record], targets=seizures, mode=LocalizationMode.EXHAUSTIVE))
 
 
-class ChbMitConnector(BasePhysioNetConnector[ChbMitSource]):
+class ChbMitConnector(BaseConnector[ChbMitSource]):
     """Connector for the CHB-MIT Scalp EEG Database (PhysioNet ``chbmit`` 1.0.0)."""
 
     async def download_async(self, cache_dir: Path) -> ChbMitSource:  # ruff: ignore[no-self-use]
