@@ -1,4 +1,4 @@
-"""Keep the complete continuous HARESPOD release, before benchmark window selection."""
+"""TimeF conversion for the continuous HARESPOD release."""
 
 import asyncio
 from functools import partial
@@ -21,13 +21,13 @@ CHANNELS = ("rsp", "hr", "spo", "spv", "prt")
 
 
 class HarespodConnector(BaseConnector[list[Path]]):
-    """The 15 complete continuous recordings, with all five released channels."""
+    """All five published channels are included for the 15 continuous recordings."""
 
     def download(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
-        """Fetch and extract the checksum-pinned continuous-data archive.
+        """The continuous-data archive is verified by checksum and extracted.
 
         Returns:
-            The original Data_Cons directory.
+            The extracted ««Data_Cons»» directory.
         """
         import py7zr  # ruff: ignore[import-outside-top-level] - connector dependency  # ty: ignore[unresolved-import] - connector dependency
 
@@ -41,13 +41,13 @@ class HarespodConnector(BaseConnector[list[Path]]):
         return [cache_dir / "Data_Cons"]
 
     def convert(self, raw_refs: list[Path]) -> TimeFDataset:
-        """Keep complete released channels, clocks, and the experiment's timestamp notes.
+        """The original normalized values, channel timestamps, and experiment notes are preserved.
 
         Returns:
-            The taskless continuous corpus. Values keep the upstream normalization.
+            The dataset of continuous participant recordings.
 
         Raises:
-            TimeFFormatError: If the release has no subjects or a channel has invalid timestamps.
+            TimeFFormatError: If no subjects are found or channel timestamps are invalid.
         """
         subjects = sorted(path for path in raw_refs[0].iterdir() if path.is_dir() and not path.name.startswith("."))
         if not subjects:
@@ -59,13 +59,13 @@ class HarespodConnector(BaseConnector[list[Path]]):
 
 
 def _read_timestamps(path: Path) -> np.ndarray:
-    """Read and validate a channel's local timestamps.
+    """Local timestamps are read at microsecond precision.
 
     Returns:
-        Timestamps at microsecond precision.
+        A NumPy datetime array in sample order.
 
     Raises:
-        TimeFFormatError: If timestamps are empty, missing, or unordered.
+        TimeFFormatError: If timestamps are missing, invalid, or not strictly increasing.
     """
     import pandas as pd  # ruff: ignore[import-outside-top-level] - connector dependency
 
@@ -80,11 +80,7 @@ def _read_timestamps(path: Path) -> np.ndarray:
 
 
 def _record(subject: Path) -> Record:
-    """Build one participant's complete continuous recording.
-
-    Returns:
-        The participant record.
-    """
+    """Each participant's channels are aligned to a common start time."""
     paths = {channel: subject / f"{channel}_5cut.csv" for channel in CHANNELS}
     times = {channel: _read_timestamps(path) for channel, path in paths.items()}
     origin = min(values[0] for values in times.values())
@@ -105,11 +101,7 @@ def _record(subject: Path) -> Record:
 
 
 def _channel_signal(channel: str, path: Path, offsets: np.ndarray) -> Signal:
-    """Build one channel with lazy measurement loading.
-
-    Returns:
-        The channel signal.
-    """
+    """Samples for one channel are loaded when requested."""
     axis = axis_for_offsets(offsets)
     return Signal.from_loader(
         name=channel,
