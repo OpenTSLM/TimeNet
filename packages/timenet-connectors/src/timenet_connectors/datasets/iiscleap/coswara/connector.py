@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, StrictStr
 
 from timenet.connectors import BaseConnector
 from timenet.dataset import Record, Source, TimeFDataset
-from timenet.errors import TimeFFormatError, TimeNetDownloadError
+from timenet.errors import TimeNetConnectorError, TimeNetDownloadError
 from timenet.json import JsonMapping
 from timenet.types import Annotation
 from timenet.values_backends import ValuesBackend
@@ -35,12 +35,12 @@ class Participant(BaseModel):
     covid_status: StrictStr
 
 
-class CoswaraConnector(BaseConnector[list[Path]]):
+class CoswaraConnector(BaseConnector[Path]):
     """Coswara recordings are stored with audio quality and participant data."""
 
     values_backend = ValuesBackend.ZARR
 
-    def download(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
+    def download(self, cache_dir: Path) -> Path:  # ruff: ignore[no-self-use]
         """The archives, participant metadata, and ratings are fetched from a fixed revision.
 
         Returns:
@@ -71,25 +71,24 @@ class CoswaraConnector(BaseConnector[list[Path]]):
         )
         for date, group in groupby(parts, key=lambda name: name.partition("/")[0]):
             _extract_archive(cache_dir, date, group)
-        return [cache_dir]
+        return cache_dir
 
-    def convert(self, raw_refs: list[Path]) -> TimeFDataset:
+    def convert(self, root: Path) -> TimeFDataset:
         """Recordings are stored separately and linked by participant ID.
 
         Returns:
             The dataset with audio records and participant metadata records.
 
         Raises:
-            TimeFFormatError: If a participant is repeated, a recording has no matching
+            TimeNetConnectorError: If a participant is repeated, a recording has no matching
                 participant, or no recordings are found.
         """
-        root = raw_refs[0]
         people: dict[str, JsonMapping] = {}
         with (root / "combined_data.csv").open(newline="", encoding="utf-8-sig") as handle:
             for row in csv.DictReader(handle):
                 person = Participant.model_validate(row)
                 if person.id in people:
-                    raise TimeFFormatError(f"Coswara has multiple rows for participant {person.id}")
+                    raise TimeNetConnectorError(f"Coswara has multiple rows for participant {person.id}")
                 people[person.id] = person.model_dump(mode="json")
         quality = _read_quality(root / "annotations")
         dataset = TimeFDataset(metadata=self.metadata())
@@ -97,11 +96,11 @@ class CoswaraConnector(BaseConnector[list[Path]]):
             dataset.add_record(record=_participant_record(subject, metadata))
         recordings = sorted(path for path in (root / "audio").rglob("*.wav") if not path.name.startswith("."))
         if not recordings:
-            raise TimeFFormatError("Coswara contains no waveform files")
+            raise TimeNetConnectorError("Coswara contains no waveform files")
         for path in recordings:
             subject = path.parent.name
             if subject not in people:
-                raise TimeFFormatError(f"Coswara waveform {path} names an unknown participant")
+                raise TimeNetConnectorError(f"Coswara waveform {path} names an unknown participant")
             dataset.add_record(record=_audio_record(path, people[subject], quality))
         return dataset
 
@@ -129,7 +128,7 @@ def _read_quality(directory: Path) -> dict[str, int]:
         Ratings keyed by recording name.
 
     Raises:
-        TimeFFormatError: If a recording has more than one rating.
+        TimeNetConnectorError: If a recording has more than one rating.
     """
     quality = {}
     for path in sorted(directory.glob("*_labels.csv")):
@@ -137,7 +136,7 @@ def _read_quality(directory: Path) -> dict[str, int]:
             for row in csv.DictReader(handle, skipinitialspace=True):
                 name = row["FILENAME"]
                 if name in quality:
-                    raise TimeFFormatError(f"Coswara has multiple quality ratings for {name}")
+                    raise TimeNetConnectorError(f"Coswara has multiple quality ratings for {name}")
                 quality[name] = int(row["QUALITY"])
     return quality
 
