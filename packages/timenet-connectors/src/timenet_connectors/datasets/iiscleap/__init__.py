@@ -1,1 +1,1 @@
-"""Datasets published by the IISc LEAP laboratory."""
+"""Dataset connectors for releases from the IISc LEAP laboratory."""

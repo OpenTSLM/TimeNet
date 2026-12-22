@@ -1,4 +1,4 @@
-"""Build original Coswara recordings from a pinned upstream repository revision."""
+"""TimeF conversion for the published Coswara recordings and ratings."""
 
 import asyncio
 from collections.abc import Iterable
@@ -27,7 +27,7 @@ REPOSITORY = "iiscleap/Coswara-Data"
 
 
 class Participant(BaseModel):
-    """Validate participant identity and age while preserving all released metadata."""
+    """Released participant metadata with validated IDs and ages."""
 
     model_config = ConfigDict(extra="allow")
     id: StrictStr = Field(pattern=r"^[A-Za-z0-9_-]+$")
@@ -36,18 +36,18 @@ class Participant(BaseModel):
 
 
 class CoswaraConnector(BaseConnector[list[Path]]):
-    """Keep every original recording, rather than only the HEARTS selection."""
+    """Coswara recordings are stored with audio quality and participant data."""
 
     values_backend = ValuesBackend.ZARR
 
     def download(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
-        """Download pinned split archives, metadata, and quality annotations.
+        """The archives, participant metadata, and ratings are fetched from a fixed revision.
 
         Returns:
-            The extraction root.
+            The root of the extracted release.
 
         Raises:
-            TimeNetDownloadError: If the repository listing is incomplete or contains no archives.
+            TimeNetDownloadError: If the file listing is incomplete or contains no archives.
         """
         response = httpx.get(
             f"https://api.github.com/repos/{REPOSITORY}/git/trees/{REVISION}", params={"recursive": "1"}, timeout=60
@@ -74,13 +74,14 @@ class CoswaraConnector(BaseConnector[list[Path]]):
         return [cache_dir]
 
     def convert(self, raw_refs: list[Path]) -> TimeFDataset:
-        """Keep each audio file and its participant metadata without assigning tasks.
+        """Recordings are stored separately and linked by participant ID.
 
         Returns:
-            The taskless original dataset.
+            The dataset with audio records and participant metadata records.
 
         Raises:
-            TimeFFormatError: If a participant is repeated, a recording has no participant or no audio is found.
+            TimeFFormatError: If a participant is repeated, a recording has no matching
+                participant, or no recordings are found.
         """
         root = raw_refs[0]
         people: dict[str, JsonMapping] = {}
@@ -106,7 +107,7 @@ class CoswaraConnector(BaseConnector[list[Path]]):
 
 
 def _extract_archive(cache_dir: Path, date: str, parts: Iterable[str]) -> None:
-    """Join and extract one date's archive parts."""
+    """Archive parts for the same date are joined before extraction."""
     marker = cache_dir / f".{date}.extracted"
     if marker.exists():
         return
@@ -122,13 +123,13 @@ def _extract_archive(cache_dir: Path, date: str, parts: Iterable[str]) -> None:
 
 
 def _read_quality(directory: Path) -> dict[str, int]:
-    """Read the released audio quality ratings.
+    """Published audio quality ratings are read by recording name.
 
     Returns:
         Ratings keyed by recording name.
 
     Raises:
-        TimeFFormatError: If more than one rating is given for a recording.
+        TimeFFormatError: If a recording has more than one rating.
     """
     quality = {}
     for path in sorted(directory.glob("*_labels.csv")):
@@ -142,11 +143,7 @@ def _read_quality(directory: Path) -> dict[str, int]:
 
 
 def _participant_record(subject: str, metadata: JsonMapping) -> Record:
-    """Build a participant's metadata record.
-
-    Returns:
-        The participant record.
-    """
+    """Participant metadata is stored in its own record."""
     return Record(
         sources=(Source(name="Participant metadata"),),
         metadata={"source_record_id": f"coswara-{subject}", "source_subject_id": subject, **metadata},
@@ -154,11 +151,7 @@ def _participant_record(subject: str, metadata: JsonMapping) -> Record:
 
 
 def _audio_record(path: Path, metadata: JsonMapping, quality: dict[str, int]) -> Record:
-    """Build one original audio record with participant metadata and quality.
-
-    Returns:
-        The audio record.
-    """
+    """Each audio record is labeled with the participant details and quality rating."""
     subject, kind = path.parent.name, path.stem
     record_id = f"coswara-{subject}-{kind}"
     signal = audio_signal(path)
