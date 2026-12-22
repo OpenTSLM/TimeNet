@@ -95,10 +95,9 @@ One `ClassificationTask` per window, with the labels `seizure` and `no seizure`.
 ### What a prompt shows
 
 A prompt shows no annotation of the task itself, so `seizure_overlap` does not give the label away.
-It does show where the window lies in its file, and that says a little about the label: 0.46 % of
-the windows that start in the first hour of a file are `seizure`, and 0.11 % of those that start
-after 90 minutes *(measured)*. The dataset page notes that "occasionally, files in which seizures
-are recorded are shorter".
+It does show where the window lies on the timeline of its case, and that says little about the
+label: the share of `seizure` windows ranges from 0.21 % to 0.56 % over the hours of a case, with
+no trend *(measured)*.
 
 ### No balancing
 
