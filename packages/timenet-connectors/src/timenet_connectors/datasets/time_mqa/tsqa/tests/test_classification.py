@@ -23,7 +23,7 @@ _DAPHNET_QUESTION = (
     "Please judge whether this data corresponds to No freeze or Freeze. given information above."
 )
 _WISDM_VALUES = [round(timestep + axis / 3, 2) for timestep in range(10) for axis in range(3)]
-"""Thirty values, the X, Y, and Z values of each timestep in turn, so a wrong layout changes the signals."""
+"""Ten samples with X, Y, and Z values interleaved by sample."""
 _DAPHNET_VALUES = [-161, 1049, 405, 490, 1000, 20, -165, 1076, 87]
 
 

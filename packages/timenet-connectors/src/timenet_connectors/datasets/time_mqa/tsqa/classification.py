@@ -1,9 +1,6 @@
-"""Parse accelerometer questions and create activity or gait classification tasks.
+"""Activity and gait classification tasks from printed accelerometer values.
 
-The classification file mixes two source datasets with fixed question texts. A WISDM question
-prints 10 timestamps of a phone accelerometer as 30 values, the X, Y, and Z values of each
-timestamp in turn. A Daphnet question prints one timestamp of three body-worn accelerometers as 9
-values. Each row becomes one record with one signal per axis and one classification task.
+WISDM rows contain ten samples of a phone's three axes. Daphnet rows contain one sample from each of three sensors.
 """
 
 from dataclasses import dataclass
@@ -53,33 +50,30 @@ BODY_ACCELERATION = TimeSeriesSpec(
 
 @dataclass(frozen=True)
 class AccelerometerSource:
-    """A classification source and the format of its accelerometer data."""
+    """The question templates, labels, and signal layout for an accelerometer source."""
 
     name: str
     question_start: str
-    """The first sentence of every question from the source."""
+    """The opening sentence used to identify the source."""
     answer: re.Pattern[str]
-    """The answer pattern, with the label in its ``label`` group."""
+    """The answer pattern that captures the classification label."""
     label_set: LabelSet
     spec: TimeSeriesSpec
     time_axis: RegularAxis
     axes: tuple[str, ...]
-    """Signal names in the order the question lists the axes at each timestep."""
+    """The axis names in the order used at each step in the question."""
     timesteps: int
 
     @property
     def n_values(self) -> int:
-        """The total number of axis values in the question."""
+        """The number of readings expected across all axes."""
         return len(self.axes) * self.timesteps
 
     def create_record(self, series: PrintedSeries, metadata: JsonMapping) -> Record:
-        """Create a record with one signal per axis from values ordered by timestep.
-
-        The question prints the axes of one timestep in turn, so each axis takes every
-        ``len(axes)``-th value.
+        """Interleaved readings are separated into one signal per axis.
 
         Returns:
-            The record, which is not yet in a dataset.
+            A record with the source sampling rate and units.
         """
         signals = [
             Signal.from_values(
@@ -119,7 +113,7 @@ SOURCES = (WISDM, DAPHNET)
 
 @dataclass(frozen=True)
 class ClassificationRow:
-    """A classification row with its source, series, and answer label."""
+    """An activity or gait question with its source, readings, and label."""
 
     row: ReleaseRow
     source: AccelerometerSource
@@ -128,10 +122,10 @@ class ClassificationRow:
 
     @classmethod
     def from_release_row(cls, row: ReleaseRow) -> Self:
-        """Parse a classification row.
+        """The source is identified by the opening sentence, then the readings and label are checked.
 
         Returns:
-            The parsed row.
+            The parsed classification row.
 
         Raises:
             TimeNetConnectorError: If the source, series length, or answer label is invalid.
@@ -143,11 +137,7 @@ class ClassificationRow:
         return cls(row=row, source=source, series=series, label=row.label_of_answer(source.answer, source.label_set))
 
     def add_records_and_task_to(self, dataset: TimeFDataset) -> ClassificationTask:
-        """Add the accelerometer record and classification task to the dataset.
-
-        Returns:
-            The added task.
-        """
+        """The accelerometer record is stored and linked to its classification task."""
         record = dataset.add_record(self.source.create_record(self.series, self.row.record_metadata("series_1")))
         task = ClassificationTask(
             inputs=[record],
@@ -161,13 +151,13 @@ class ClassificationRow:
 
 
 def _source_of_question(row: ReleaseRow) -> AccelerometerSource:
-    """Find the source dataset from the start of the question.
+    """The source is identified by the opening sentence of the question.
 
     Returns:
-        The source.
+        The matching accelerometer source.
 
     Raises:
-        TimeNetConnectorError: If the question does not match a source.
+        TimeNetConnectorError: If no source matches the question.
     """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
     for source in SOURCES:
         if row.question.startswith(source.question_start):
