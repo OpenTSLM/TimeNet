@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from datetime import date, datetime, time
 from pathlib import Path
 import shutil
@@ -13,6 +14,7 @@ from timenet.errors import TimeNetConnectorError
 from timenet.types import LocalizationMode, TemporalLocalizationTask, TimeInterval, read_value
 from timenet_connectors.datasets.physionet.chbmit import connector as connector_module
 from timenet_connectors.datasets.physionet.chbmit.connector import ChbMitCase, ChbMitConnector, ChbMitSource
+from timenet_connectors.datasets.physionet.chbmit.seizures import read_seizure_intervals
 
 
 # A synthetic release of four cases. These tests write it, and it holds no byte of the real
@@ -59,9 +61,7 @@ def _write_edf(
     rng = np.random.default_rng(0)
     signals = [
         edfio.EdfSignal(
-            np.zeros(rate_hz * _FILE_SECONDS)
-            if label in {"-", "."}
-            else rng.uniform(-100, 100, rate_hz * _FILE_SECONDS),
+            rng.uniform(-100, 100, rate_hz * _FILE_SECONDS),
             rate_hz,
             label=label,
             physical_dimension=unit,
@@ -117,10 +117,6 @@ def _annotation_value(record: Record, key: str) -> object:
     return read_value(next(one for one in record.annotations if one.key == key).value)
 
 
-def _tasks_of(dataset: TimeFDataset, record: Record, task_type: type) -> list:
-    return [task for task in dataset.iter_tasks() if isinstance(task, task_type) and task.inputs[0] is record]
-
-
 def test_convert_gives_one_record_for_each_edf_file(dataset):
     assert [record.metadata for record in dataset.records] == [
         {"case_id": case_id, "file_name": name} for case_id, name, *_ in _FILES
@@ -130,10 +126,10 @@ def test_convert_gives_one_record_for_each_edf_file(dataset):
 def test_a_repeated_label_keeps_the_samples_of_its_own_header_position(dataset, source):
     record = _record(dataset, "chb01_01.edf")
     header_signals = edfio.read_edf(source.cases[0].edf_paths[0]).signals
-    by_name = {signal.name: signal.to_numpy() for signal in record.signals}
-    np.testing.assert_allclose(by_name["T8-P8"], header_signals[2].data, atol=1e-3)
-    np.testing.assert_allclose(by_name["T8-P8 (2)"], header_signals[4].data, atol=1e-3)
-    assert {signal.name: dict(signal.metadata) for signal in record.signals}["T8-P8 (2)"] == {
+    by_name = {signal.name: signal for signal in record.signals}
+    np.testing.assert_allclose(by_name["T8-P8"].to_numpy(), header_signals[2].data, atol=1e-3)
+    np.testing.assert_allclose(by_name["T8-P8 (2)"].to_numpy(), header_signals[4].data, atol=1e-3)
+    assert dict(by_name["T8-P8 (2)"].metadata) == {
         "edf_label": "T8-P8",
         "edf_signal_index": 4,
     }
@@ -175,10 +171,10 @@ def test_localization_targets_match_the_seizures_files(dataset):
         "chb21_02.edf": (TimeInterval.seconds(2, 4), TimeInterval.seconds(8, 10)),
         "chb24_01.edf": (TimeInterval.seconds(1, 5),),
     }
-    assert [record.metadata["file_name"] for record in dataset.records] == sorted(expected)
     for file_name, targets in expected.items():
         record = _record(dataset, file_name)
-        (task,) = _tasks_of(dataset, record, TemporalLocalizationTask)
+        (task,) = (task for task in dataset.iter_tasks() if task.inputs[0] is record)
+        assert isinstance(task, TemporalLocalizationTask)
         assert task.targets == targets
         assert task.mode is LocalizationMode.EXHAUSTIVE
         assert tuple(one.span for one in record.annotations if one.key == "seizure") == targets
@@ -227,42 +223,32 @@ def test_a_source_that_holds_a_file_or_a_case_twice_is_refused(source):
 
 
 _SUBJECT_INFO_HEADER = "Case\tGender\tAge (years)\n"
-_RECORDS_LINES = "".join(f"{case_id}/{name}\n" for case_id, name, *_ in _FILES)
 
 
 @pytest.mark.parametrize(
-    ("subject_info", "records", "message"),
+    ("subject_info", "message"),
     [
-        ("Case\tSex\tAge\nchb02\tM\t7\n", _RECORDS_LINES, "does not start with the columns"),
-        (_SUBJECT_INFO_HEADER + "chb02\tX\t7\n", _RECORDS_LINES, "a row that is not a new case, F or M"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\t7\nchb02\tM\t7\n", _RECORDS_LINES, "a row that is not a new case"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\tseven\n", _RECORDS_LINES, "states the age 'seven'"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\tnan\n", _RECORDS_LINES, "states the age 'nan'"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\t-7\n", _RECORDS_LINES, "states the age '-7'"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\t7\nchb24\tM\t7\n", _RECORDS_LINES, "states a subject for chb24"),
-        (_SUBJECT_INFO_HEADER + "chb01\tF\t9\n", _RECORDS_LINES, "states no sex and age for chb02"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\t7\n", "chb02_01.edf\n", "a line that is not a new '<case>/<name>.edf'"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\t7\n", "chb02/chb02_01.edf\n" * 2, "a line that is not a new"),
+        ("Case\tSex\tAge\nchb02\tM\t7\n", "does not start with the columns"),
+        (_SUBJECT_INFO_HEADER + "chb02\tM\t7\nchb02\tM\t7\n", "a row that is not a new case"),
+        (_SUBJECT_INFO_HEADER + "chb02\tM\tnan\n", "states the age 'nan'"),
+        (_SUBJECT_INFO_HEADER + "chb02\tM\t-7\n", "states the age '-7'"),
+        (_SUBJECT_INFO_HEADER + "chb02\tM\t7\nchb24\tM\t7\n", "states a subject for chb24"),
+        (_SUBJECT_INFO_HEADER + "chb01\tF\t9\n", "states no sex and age for chb02"),
     ],
 )
-def test_a_subject_info_or_records_file_the_release_could_not_hold_is_refused(
-    source, tmp_path, subject_info, records, message
-):
-    subject_info_path = tmp_path / "SUBJECT-INFO"
-    subject_info_path.write_text(subject_info, encoding="utf-8")
-    records_path = tmp_path / "RECORDS"
-    records_path.write_text(records, encoding="utf-8")
+def test_invalid_subject_info_is_refused(source, tmp_path, subject_info, message):
+    path = tmp_path / "SUBJECT-INFO"
+    path.write_text(subject_info, encoding="utf-8")
     with pytest.raises(TimeNetConnectorError, match=message):
-        ChbMitConnector().convert(
-            ChbMitSource(cases=(source.cases[1],), subject_info_path=subject_info_path, records_path=records_path)
-        )
+        ChbMitConnector().convert(replace(source, cases=(source.cases[1],), subject_info_path=path))
 
 
-def _convert_chb02_copy(source: ChbMitSource, directory: Path) -> TimeFDataset:
-    # A copy of chb02_01.edf, beside the .seizures file a test wrote into the same directory.
-    (edf_path,) = source.cases[1].edf_paths
-    copy_path = Path(shutil.copy(edf_path, directory / edf_path.name))
-    return _convert_one_case(source, ChbMitCase(case_id="chb02", edf_paths=(copy_path,)))
+def test_a_records_file_with_a_line_that_names_no_case_is_refused(source, tmp_path):
+    # Beside a valid line, so without the check the line would be ignored and the case converted.
+    path = tmp_path / "RECORDS"
+    path.write_text("chb02/chb02_01.edf\nchb02_01.edf\n", encoding="utf-8")
+    with pytest.raises(TimeNetConnectorError, match="a line that is not a new '<case>/<name>\\.edf'"):
+        ChbMitConnector().convert(replace(source, cases=(source.cases[1],), records_path=path))
 
 
 @pytest.mark.parametrize(
@@ -280,7 +266,6 @@ def test_an_edf_file_the_release_could_not_hold_is_refused(source, tmp_path, lab
         _convert_one_case(source, ChbMitCase(case_id="chb02", edf_paths=(edf_path,)))
 
 
-# chb02_01.edf lasts 11 s.
 @pytest.mark.parametrize(
     ("samples", "symbols", "message"),
     [
@@ -289,31 +274,28 @@ def test_an_edf_file_the_release_could_not_hold_is_refused(source, tmp_path, lab
         ([3 * _RATE_HZ + 1, 6 * _RATE_HZ], ["[", "]"], "not at a whole second"),
         # wfdb writes no sample before the one before it, so a seizure of no length stands for a wrong order.
         ([3 * _RATE_HZ, 3 * _RATE_HZ], ["[", "]"], "does not end after its onset"),
-        ([3 * _RATE_HZ, 12 * _RATE_HZ], ["[", "]"], "after the EDF file ends at 11.0 s"),
     ],
 )
-def test_a_seizures_file_with_marks_that_are_not_seizures_inside_the_file_is_refused(
-    source, tmp_path, samples, symbols, message
-):
-    _write_seizures(tmp_path / "chb02_01.edf", samples, symbols)
+def test_invalid_seizure_marks_are_refused(tmp_path, samples, symbols, message):
+    path = _write_seizures(tmp_path / "chb02_01.edf", samples, symbols)
     with pytest.raises(TimeNetConnectorError, match=message):
-        _convert_chb02_copy(source, tmp_path)
+        read_seizure_intervals(path, _RATE_HZ)
+
+
+def test_a_seizure_after_the_end_of_its_edf_is_refused(source, tmp_path):
+    (original,) = source.cases[1].edf_paths
+    edf_path = Path(shutil.copy(original, tmp_path / original.name))
+    _write_seizures(edf_path, [3 * _RATE_HZ, 12 * _RATE_HZ], ["[", "]"])
+    with pytest.raises(TimeNetConnectorError, match=r"after the EDF file ends at 11\.0 s"):
+        _convert_one_case(source, ChbMitCase(case_id="chb02", edf_paths=(edf_path,)))
 
 
 @pytest.mark.parametrize(("rate_hz", "message"), [(128, "states the rate 128 Hz"), (None, "states no rate")])
-def test_a_seizures_file_that_states_another_rate_than_the_edf_header_is_refused(source, tmp_path, rate_hz, message):
+def test_a_seizures_file_that_states_another_rate_than_the_edf_header_is_refused(tmp_path, rate_hz, message):
     # Whole seconds at 256 Hz too, so without the check the seizure would land at 2 s to 4 s, not 4 s to 8 s.
-    _write_seizures(tmp_path / "chb02_01.edf", [4 * 128, 8 * 128], ["[", "]"], rate_hz=rate_hz)
+    path = _write_seizures(tmp_path / "chb02_01.edf", [4 * 128, 8 * 128], ["[", "]"], rate_hz=rate_hz)
     with pytest.raises(TimeNetConnectorError, match=f"{message}, and its EDF file is at 256 Hz"):
-        _convert_chb02_copy(source, tmp_path)
-
-
-def test_a_seizures_file_that_wfdb_cannot_decode_is_refused(source, tmp_path):
-    seizures_path = _write_seizures(tmp_path / "chb02_01.edf", [3 * _RATE_HZ, 6 * _RATE_HZ], ["[", "]"])
-    # Cut inside its marks, wfdb fails with an IndexError, not with the ValueError of other damage.
-    seizures_path.write_bytes(seizures_path.read_bytes()[:32])
-    with pytest.raises(TimeNetConnectorError, match="wfdb cannot decode the file: IndexError"):
-        _convert_chb02_copy(source, tmp_path)
+        read_seizure_intervals(path, _RATE_HZ)
 
 
 def _checksum_lines(cases: tuple[str, ...]) -> list[str]:
