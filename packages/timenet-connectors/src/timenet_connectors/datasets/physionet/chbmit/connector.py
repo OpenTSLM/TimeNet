@@ -50,7 +50,6 @@ _LEFT_OUT_EDF_FILES = frozenset({"chb24/chb24_21.edf"})
 _CASES_WITHOUT_SUBJECT = frozenset({"chb24"})
 
 # The rate of every signal of the release, in which the .seizures files count their times.
-_SAMPLING_RATE_HZ = 256
 
 # The annotation key of a marked seizure. A derived dataset reads the seizures of a record by it.
 SEIZURE_KEY = "seizure"
@@ -183,15 +182,6 @@ def _iter_case_files(checksums: dict[str, str], case_id: str, suffix: str) -> It
     )
 
 
-def _check_sampling_rate(file: reader.EdfFile) -> None:
-    """Refuse an EDF file with a signal at another rate than 256 Hz, the rate the ``.seizures`` files count in."""
-    rates_hz = {samples / file.header.record_duration for samples in file.header.samples_per_record}
-    if rates_hz != {_SAMPLING_RATE_HZ}:
-        raise TimeNetConnectorError(
-            f"{file.path}: its signals have the rates {sorted(map(float, rates_hz))} Hz, not {_SAMPLING_RATE_HZ} Hz"
-        )
-
-
 def _check_seizures_inside_edf_file(seizures_path: Path, seizures: tuple[TimeInterval, ...], duration_us: int) -> None:
     """Refuse a ``.seizures`` file that ends a seizure after its EDF file ends."""
     last_end_us = max((seizure.end_us for seizure in seizures), default=0)
@@ -221,7 +211,6 @@ def _add_case_records_and_tasks(
     # No timestamp, because the header dates are surrogates. Sharing the origin keeps the gaps.
     case_origin = TimeOrigin()
     for file in files:
-        _check_sampling_rate(file)
         channels = select_channels(file.header.signals, file.header.units, file.path.name)
         offset_us = (file.header.start_time - case_start) // timedelta(microseconds=1)
         series = timeseries.build_channels(file, channels, offset_us=offset_us)
@@ -230,7 +219,7 @@ def _add_case_records_and_tasks(
         # An EDF file with no .seizures file has no seizure (see README.md). A .seizures file
         # states each seizure from the start of its EDF file.
         seizures_path = file.path.with_name(f"{file.path.name}{SEIZURES_SUFFIX}")
-        seizures_in_file = read_seizure_intervals(seizures_path, _SAMPLING_RATE_HZ) if seizures_path.exists() else ()
+        seizures_in_file = read_seizure_intervals(seizures_path) if seizures_path.exists() else ()
         _check_seizures_inside_edf_file(seizures_path, seizures_in_file, duration_us)
         seizures = [
             TimeInterval.micros(offset_us + seizure.start_us, offset_us + seizure.end_us)

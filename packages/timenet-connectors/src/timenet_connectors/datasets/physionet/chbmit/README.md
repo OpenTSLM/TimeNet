@@ -80,12 +80,12 @@ name does not use it.
 
 The dataset page names them as the annotations: "the beginning ( [ ) and end ( ] ) of each seizure
 is annotated" in the `.seizures` file of a record. Each is a WFDB annotation file with a `[` at
-each onset and a `]` at each end, at sample numbers of the 256 Hz recording. The connector decodes
-them with the `wfdb` package.
+each onset and a `]` at each end, as sample numbers at the rate the file states. Every signal of
+the release is at 256 Hz, and every `.seizures` file states that rate *(measured)*. The connector
+decodes them with the `wfdb` package, and turns each mark into seconds with the rate of its own
+file.
 
-Every signal of the release is at 256 Hz, and every `.seizures` file states that rate
-*(measured)*. The connector refuses an EDF file with a signal at another rate, and a `.seizures`
-file that states no rate or another one. It also refuses a `.seizures` file whose marks are not
+The connector refuses a `.seizures` file that states no rate, whose marks are not
 `[` and `]` in turn, whose seizure does not end after its onset or starts before the one before it
 ends, or whose mark is after the end of the EDF file or not at a whole second. All 394 marks it
 reads are at whole seconds *(measured)*.

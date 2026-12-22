@@ -55,14 +55,12 @@ def _write_seizures(edf_path: Path, samples: list[int], symbols: list[str], rate
     return written_path.replace(edf_path.with_name(f"{edf_path.name}.seizures"))
 
 
-def _write_edf(
-    path: Path, labels: tuple[str, ...], start: datetime, *, unit: str = "uV", rate_hz: int = _RATE_HZ
-) -> None:
+def _write_edf(path: Path, labels: tuple[str, ...], start: datetime, *, unit: str = "uV") -> None:
     rng = np.random.default_rng(0)
     signals = [
         edfio.EdfSignal(
-            rng.uniform(-100, 100, rate_hz * _FILE_SECONDS),
-            rate_hz,
+            rng.uniform(-100, 100, _RATE_HZ * _FILE_SECONDS),
+            _RATE_HZ,
             label=label,
             physical_dimension=unit,
             physical_range=(-800.0, 800.0),
@@ -256,7 +254,6 @@ def test_a_records_file_with_a_line_that_names_no_case_is_refused(source, tmp_pa
     [
         (("FP1-XX",), {}, "the channel label 'FP1-XX' names no channel"),
         (("FP1-F7",), {"unit": "mV"}, "channel 'FP1-F7' states the unit 'mV', not 'uV'"),
-        (("FP1-F7",), {"rate_hz": 128}, r"its signals have the rates \[128\.0\] Hz, not 256 Hz"),
     ],
 )
 def test_an_edf_file_the_release_could_not_hold_is_refused(source, tmp_path, labels, edf_options, message):
@@ -279,7 +276,7 @@ def test_an_edf_file_the_release_could_not_hold_is_refused(source, tmp_path, lab
 def test_invalid_seizure_marks_are_refused(tmp_path, samples, symbols, message):
     path = _write_seizures(tmp_path / "chb02_01.edf", samples, symbols)
     with pytest.raises(TimeNetConnectorError, match=message):
-        read_seizure_intervals(path, _RATE_HZ)
+        read_seizure_intervals(path)
 
 
 def test_a_seizure_after_the_end_of_its_edf_is_refused(source, tmp_path):
@@ -290,12 +287,16 @@ def test_a_seizure_after_the_end_of_its_edf_is_refused(source, tmp_path):
         _convert_one_case(source, ChbMitCase(case_id="chb02", edf_paths=(edf_path,)))
 
 
-@pytest.mark.parametrize(("rate_hz", "message"), [(128, "states the rate 128 Hz"), (None, "states no rate")])
-def test_a_seizures_file_that_states_another_rate_than_the_edf_header_is_refused(tmp_path, rate_hz, message):
-    # Whole seconds at 256 Hz too, so without the check the seizure would land at 2 s to 4 s, not 4 s to 8 s.
-    path = _write_seizures(tmp_path / "chb02_01.edf", [4 * 128, 8 * 128], ["[", "]"], rate_hz=rate_hz)
-    with pytest.raises(TimeNetConnectorError, match=f"{message}, and its EDF file is at 256 Hz"):
-        read_seizure_intervals(path, _RATE_HZ)
+def test_a_seizures_file_counts_its_marks_at_the_rate_it_states(tmp_path):
+    # Whole seconds at 256 Hz too, so at the EDF rate the seizure would land at 2 s to 4 s, not 4 s to 8 s.
+    path = _write_seizures(tmp_path / "chb02_01.edf", [4 * 128, 8 * 128], ["[", "]"], rate_hz=128)
+    assert read_seizure_intervals(path) == (TimeInterval.seconds(4, 8),)
+
+
+def test_a_seizures_file_that_states_no_rate_is_refused(tmp_path):
+    path = _write_seizures(tmp_path / "chb02_01.edf", [4 * _RATE_HZ, 8 * _RATE_HZ], ["[", "]"], rate_hz=None)
+    with pytest.raises(TimeNetConnectorError, match="states no sampling rate above 0: None"):
+        read_seizure_intervals(path)
 
 
 def _checksum_lines(cases: tuple[str, ...]) -> list[str]:
