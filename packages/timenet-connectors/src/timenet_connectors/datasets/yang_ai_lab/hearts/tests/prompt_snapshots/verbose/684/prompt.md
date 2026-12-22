@@ -19,17 +19,13 @@ Record 1:
 ```
 
 ```text
-Analyze the audio in the signal 'audio'.
+One audio recording is given.
 
 Classify the audio as one of the following categories:
 - speech: spoken words or sounds like counting or vowels
 - cough: coughing sounds
 - breathing: breathing sounds (deep or shallow)
-
-Output your classification in JSON format:
-{
-    "prediction": "speech" or "cough" or "breathing"
-}
+Label set: sound_type
 Options:
   - speech
   - cough
