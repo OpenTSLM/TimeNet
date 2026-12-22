@@ -1,1 +1,1 @@
-"""Datasets published by EPFL."""
+"""Dataset connectors for releases from EPFL."""
