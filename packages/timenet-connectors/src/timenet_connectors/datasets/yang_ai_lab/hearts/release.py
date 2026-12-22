@@ -10,7 +10,8 @@ from pydantic import BeforeValidator, StrictBool, TypeAdapter
 from pydantic.dataclasses import dataclass
 import yaml
 
-from timenet.types import InputModality, LabelSet, Task, TimeSeriesSpec, ureg
+from timenet.errors import TimeNetConnectorError
+from timenet.types import Annotation, InputModality, LabelSet, Task, TimeSeriesSpec, ureg
 
 
 REPO = "yang-ai-lab/HEARTS"
@@ -50,6 +51,7 @@ class TaskDef:
     task_type: type[Task]
     options: tuple[str, ...] = ()
     target_name: str | None = None
+    """The name of the answer. For a classification task, it is the name of the label set."""
     fields: tuple[str, ...] = ()
 
 
@@ -71,13 +73,20 @@ def load_prompts(path: Path) -> dict[str, Template]:
 
 
 def vocabularies(tasks: Mapping[str, TaskDef]) -> dict[str, LabelSet]:
-    """Classification labels are grouped into label sets.
+    """Classification labels are grouped into label sets that are named by the answer.
 
     Returns:
         Label sets keyed by task directory.
+
+    Raises:
+        TimeNetConnectorError: If a classification task has no target name.
     """
-    return {
-        directory: LabelSet(definition.options, ordered=True)
-        for directory, definition in tasks.items()
-        if definition.options
-    }
+    label_sets = {}
+    for directory, definition in tasks.items():
+        if not definition.options:
+            continue
+        if definition.target_name is None:
+            raise TimeNetConnectorError(f"HEARTS {directory} needs a target name for its label set")
+        name = Annotation(key="name", value=definition.target_name)
+        label_sets[directory] = LabelSet(definition.options, ordered=True, annotations=(name,))
+    return label_sets

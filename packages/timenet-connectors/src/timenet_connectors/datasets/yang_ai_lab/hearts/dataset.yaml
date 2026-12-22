@@ -6,7 +6,8 @@ description: >-
   Released HEARTS test cases for language models that reason about health time series. Tasks use
   glucose, respiration, oxygen saturation, heart rate, cough, breathing, and speech from five
   source datasets. Some cases include meal photographs. Expected readings for forecasting and
-  imputation are kept in separate records.
+  imputation are kept in separate records. A question states the task without a reply format.
+  The JSON answer formats of the benchmark are added by the HeartsPromptRenderer of the connector.
 # The pinned HEARTS release does not declare a benchmark license.
 license: OTHER
 license_url: https://huggingface.co/datasets/yang-ai-lab/HEARTS
