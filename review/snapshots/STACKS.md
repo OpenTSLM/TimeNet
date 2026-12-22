@@ -10,10 +10,12 @@ Open a dataset for the sampled Markdown prompts and plots. The HEARTS releases s
 | [seqml/verbalts@1.0.0](seqml/verbalts/README.md) | [#616](https://linear.review/OpenTSLM/TimeNet/pull/616) | [#953](https://linear.review/OpenTSLM/TimeNet/pull/953) | 32 |
 | [microsoft/openrca@1.0.0](microsoft/openrca/README.md) | [#619](https://linear.review/OpenTSLM/TimeNet/pull/619) | `main` | 32 |
 | [chattsrepo/chatts-training-dataset@1.0.0](chattsrepo/chatts-training-dataset/README.md) | [#620](https://linear.review/OpenTSLM/TimeNet/pull/620) | `main` | 32 |
-| [bash-lab/opensqa@1.1.0](bash-lab/opensqa/README.md) | [#635](https://linear.review/OpenTSLM/TimeNet/pull/635) | `main` | 32 |
-| [time-mqa/tsqa@1.0.0](time-mqa/tsqa/README.md) | [#723](https://linear.review/OpenTSLM/TimeNet/pull/723) | `main` | 32 |
+| [bash-lab/opensqa@1.1.0](bash-lab/opensqa/README.md) | [#621](https://linear.review/OpenTSLM/TimeNet/pull/621) | `main` | 32 |
+| [time-mqa/tsqa@1.0.0](time-mqa/tsqa/README.md) | [#722](https://linear.review/OpenTSLM/TimeNet/pull/722) | `main` | 32 |
 
-OpenSQA keeps the caption fix above [#621](https://linear.review/OpenTSLM/TimeNet/pull/621). Time-MQA retains the five layers from [#719](https://linear.review/OpenTSLM/TimeNet/pull/719) through [#723](https://linear.review/OpenTSLM/TimeNet/pull/723). The renderer in [#953](https://linear.review/OpenTSLM/TimeNet/pull/953) keeps expected series separate from input signals.
+The OpenSQA caption fix and snapshots are included in [#621](https://linear.review/OpenTSLM/TimeNet/pull/621).
+The four Time-MQA PRs run from [#719](https://linear.review/OpenTSLM/TimeNet/pull/719) through [#722](https://linear.review/OpenTSLM/TimeNet/pull/722).
+VerbalTS uses the shared renderer in [#953](https://linear.review/OpenTSLM/TimeNet/pull/953).
 
 ## HEARTS
 
