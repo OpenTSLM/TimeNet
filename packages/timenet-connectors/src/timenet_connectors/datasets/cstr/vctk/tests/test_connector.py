@@ -4,7 +4,7 @@ import pytest
 import soundfile as sf
 
 from timenet.engine import store_dataset
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet.values_backends import ValuesBackend
@@ -23,7 +23,7 @@ def test_keeps_both_microphones_and_transcript(tmp_path):
     text.mkdir(parents=True)
     (text / "p225_001.txt").write_text("A test recording.\n")
     registry = tmp_path / "registry"
-    store_dataset(VctkConnector().convert([tmp_path]), registry, values_backend=ValuesBackend.ZARR)
+    store_dataset(VctkConnector().convert(tmp_path), registry, values_backend=ValuesBackend.ZARR)
     with TimeFReader(open_local_version(registry / "cstr/vctk/1.0.0")) as reader:
         records = tuple(reader.iter_records())
         assert len(records) == 2
@@ -42,5 +42,5 @@ def test_misfiled_recording_cannot_inherit_another_speakers_metadata(tmp_path):
     audio = tmp_path / "wav48_silence_trimmed/p225"
     audio.mkdir(parents=True)
     sf.write(audio / "p226_001_mic1.flac", np.array([0.25, -0.5, 0]), 48000)
-    with pytest.raises(TimeFFormatError, match=r"p226_001_mic1.*p225"):
-        VctkConnector().convert([tmp_path])
+    with pytest.raises(TimeNetConnectorError, match=r"p226_001_mic1.*p225"):
+        VctkConnector().convert(tmp_path)
