@@ -128,9 +128,11 @@ class ClassificationRow:
             The parsed classification row.
 
         Raises:
-            TimeNetConnectorError: If the source, series length, or answer label is invalid.
+            TimeNetConnectorError: If the source, sampling rate, series length, or answer label is invalid.
         """  # ruff: ignore[docstring-extraneous-exception] - raised through the ReleaseRow methods
         source = _source_of_question(row)
+        if row.time_axis != source.time_axis:
+            raise row.malformed(f"missing or incorrect sampling rate for {source.name}")
         series = row.only_printed_series_of_question()
         if len(series.values) != source.n_values:
             raise row.malformed(f"a {source.name} question prints {source.n_values} values, not {len(series.values)}")

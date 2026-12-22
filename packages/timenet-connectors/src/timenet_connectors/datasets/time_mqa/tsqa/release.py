@@ -92,7 +92,10 @@ class ReleaseRow:
     @property
     def time_axis(self) -> RegularAxis | OrdinalAxis:
         """The rate stated in the question is used when available."""
-        rate = re.search(r"\b(?:sampled at|frequency of|frequency of this dataset is) (\d+) Hz\b", self.question)
+        rate = re.search(
+            r"\b(?:sampled at|frequency of|frequency of this dataset is|sampling rate of|recorded at) (\d+) ?Hz\b",
+            self.question,
+        )
         return RegularAxis.from_rate_hz(int(rate[1])) if rate else OrdinalAxis()
 
     def malformed(self, message: str) -> TimeNetConnectorError:

@@ -12,7 +12,7 @@ from timenet_connectors.datasets.time_mqa.tsqa.connector import CLASSIFICATION, 
 
 
 _WISDM_QUESTION = (
-    "Following data provides accelerometer data for activity recognition research. We provide 10 timestamps of "
+    "Following data provides accelerometer data for activity recognition research. The dataset has a sampling rate of 20Hz. We provide 10 timestamps of "
     "accelerometer data, with each timestamp containing X, Y, and Z values, for a total of 30 values. "
     "The recorded Time Serie is [{series}]. Please judge whether this data corresponds to 'Walking' or 'Jogging' "
     "or 'Upstairs' or 'Downstairs' or 'Sitting' or 'Standing' given information above."
@@ -98,11 +98,19 @@ def test_a_daphnet_window_becomes_nine_one_step_signals_at_64_hz(write_part):
             "label 'Jogging' is not one of",
         ),
         (
+            _row(
+                _DAPHNET_QUESTION.replace("64 Hz", "20 Hz"),
+                _DAPHNET_VALUES,
+                "Based on the given information, the answer is Freeze.",
+            ),
+            "missing or incorrect sampling rate for daphnet",
+        ),
+        (
             _row("Unknown data. The input Time Serie is [{series}].", _DAPHNET_VALUES, "x"),
             "the question starts like none of the sources",
         ),
     ],
-    ids=["one value too few", "a label of the other source", "an unknown source"],
+    ids=["one value too few", "a label of the other source", "wrong rate", "an unknown source"],
 )
 def test_a_malformed_row_raises_with_its_location(write_part, row, message):
     with pytest.raises(TimeNetConnectorError, match=rf"classification\.csv data row 3: {message}"):
