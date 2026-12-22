@@ -1,8 +1,8 @@
 """The CHB-MIT connector.
 
 The release holds one directory for each case. An EDF file with a seizure has a ``.seizures``
-file beside it, which marks the onset and the end of each seizure. ``RECORDS`` lists every EDF
-file, and ``SUBJECT-INFO`` states the sex and the age of the subject of each case.
+file beside it, which marks the onset and the end of each seizure. ``SHA256SUMS.txt`` lists every
+file with its digest, and ``SUBJECT-INFO`` states the sex and the age of the subject of each case.
 
 Each EDF file becomes one record. The records of a case share one ``TimeOrigin``, at the start of
 the earliest file of the case, and each file starts at its offset from it, which the EDF header
@@ -35,8 +35,9 @@ from timenet_connectors.download import Artifact, download_files
 
 _BUCKET_ROOT = "s3://physionet-open/chbmit/1.0.0"
 
-# The checksum file of the release pins every other file the connector downloads.
-_SHA256SUMS_URL = f"{_BUCKET_ROOT}/SHA256SUMS.txt"
+# The checksum file of the release lists every file, and pins every other file the connector downloads.
+_SHA256SUMS = "SHA256SUMS.txt"
+_SHA256SUMS_URL = f"{_BUCKET_ROOT}/{_SHA256SUMS}"
 _SHA256SUMS_SHA256 = "f1698efeb9fef887e55cedf6eda13386d9a888db663aec48b2aa194b7b753d2b"
 
 # The cases the connector builds: every case of the release, chb01 to chb24.
@@ -61,9 +62,6 @@ _RECORDING_START_DESCRIPTION = (
     "The start of the file as its EDF header states it, with no time zone. The release replaced each real date "
     "with a surrogate, and kept the time between the files of a case."
 )
-
-# The release file that lists every EDF file, one path such as ``chb01/chb01_03.edf`` on each line.
-_RECORDS = "RECORDS"
 
 # The release file that states the sex and the age of the subject of each case.
 _SUBJECT_INFO = "SUBJECT-INFO"
@@ -99,8 +97,8 @@ class ChbMitSource:
     """The fetched files of each case."""
     subject_info_path: Path
     """``SUBJECT-INFO``: the sex and age of the subject of each case from chb01 to chb23."""
-    records_path: Path
-    """``RECORDS``: every EDF file of the release."""
+    checksums_path: Path
+    """``SHA256SUMS.txt``: every file of the release, with its digest."""
 
 
 @dataclass(frozen=True)
@@ -114,10 +112,12 @@ class _SexAndAge:
 def _parse_checksums(path: Path) -> dict[str, str]:
     """Read ``SHA256SUMS.txt`` and return the digest of each file, keyed by its path inside the release."""
     checksums = {}
-    # The file is pinned by its digest, so each line is known to hold a digest and a path.
     for line in path.read_text(encoding="utf-8").splitlines():
-        digest, release_path = line.split()
-        checksums[release_path] = digest
+        match line.split():
+            case [digest, release_path]:
+                checksums[release_path] = digest
+            case _:
+                raise TimeNetConnectorError(f"{path}: a line that is not a digest and a path: {line!r}")
     return checksums
 
 
@@ -154,21 +154,6 @@ def _read_subject_info(path: Path) -> dict[str, _SexAndAge]:
     return sex_and_age_of_case
 
 
-def _read_listed_edf_names(path: Path) -> dict[str, list[str]]:
-    """Read ``RECORDS`` and return the names of the EDF files it lists, keyed by case ID, without the left-out ones."""
-    seen_lines: set[str] = set()
-    edf_names: dict[str, list[str]] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        case_id, slash, edf_name = line.partition("/")
-        if not case_id or not slash or "/" in edf_name or not edf_name.endswith(".edf") or line in seen_lines:
-            raise TimeNetConnectorError(f"{path}: a line that is not a new '<case>/<name>.edf': {line!r}")
-
-        seen_lines.add(line)
-        if line not in _LEFT_OUT_EDF_FILES:
-            edf_names.setdefault(case_id, []).append(edf_name)
-    return edf_names
-
-
 def _iter_case_files(checksums: dict[str, str], case_id: str, suffix: str) -> Iterator[str]:
     """Give the release path of each file of a case with a suffix, in name order, except the left-out EDF files."""
     yield from sorted(
@@ -191,15 +176,18 @@ def _check_seizures_inside_edf_file(seizures_path: Path, seizures: tuple[TimeInt
 
 
 def _add_case_records_and_tasks(
-    dataset: TimeFDataset, case: ChbMitCase, sex_and_age: _SexAndAge | None, listed_edf_names: list[str]
+    dataset: TimeFDataset, case: ChbMitCase, sex_and_age: _SexAndAge | None, checksums: dict[str, str]
 ) -> None:
     """Add one record for each EDF file of a case, each with a localization task that asks where its seizures are."""
     # The case start is the earliest file, so a case that misses a file could start too late.
     edf_names = sorted(path.name for path in case.edf_paths)
-    if edf_names != sorted(listed_edf_names):
+    listed_edf_names = [
+        path.removeprefix(f"{case.case_id}/") for path in _iter_case_files(checksums, case.case_id, ".edf")
+    ]
+    if edf_names != listed_edf_names:
         raise TimeNetConnectorError(
-            f"{case.case_id}: the case holds the EDF files {edf_names}, and {_RECORDS} lists "
-            f"{sorted(listed_edf_names)} once each"
+            f"{case.case_id}: the case holds the EDF files {edf_names}, and {_SHA256SUMS} lists "
+            f"{listed_edf_names} once each"
         )
 
     files = [reader.open_edf(path) for path in case.edf_paths]
@@ -217,7 +205,12 @@ def _add_case_records_and_tasks(
         # An EDF file with no .seizures file has no seizure (see README.md). A .seizures file
         # states each seizure from the start of its EDF file.
         seizures_path = file.path.with_name(f"{file.path.name}{SEIZURES_SUFFIX}")
-        seizures_in_file = read_seizure_intervals(seizures_path) if seizures_path.exists() else ()
+        # A missing .seizures file would read as no seizure, so it must be there exactly when listed.
+        is_listed = f"{case.case_id}/{seizures_path.name}" in checksums
+        if is_listed != seizures_path.exists():
+            state = "lists it, and it is missing" if is_listed else "does not list it, and it is there"
+            raise TimeNetConnectorError(f"{seizures_path}: {_SHA256SUMS} {state}")
+        seizures_in_file = read_seizure_intervals(seizures_path) if is_listed else ()
         _check_seizures_inside_edf_file(seizures_path, seizures_in_file, duration_us)
         seizures = [
             TimeInterval.micros(offset_us + seizure.start_us, offset_us + seizure.end_us)
@@ -259,14 +252,14 @@ class ChbMitConnector(BasePhysioNetConnector[ChbMitSource]):
         """Get the EDF files and the ``.seizures`` files of each case (about 42 GB in total)."""
         root = cache_dir / "chbmit-1.0.0"
         (checksums_path,) = await download_files(
-            [Artifact(url=_SHA256SUMS_URL, dest=root / "SHA256SUMS.txt", sha256=_SHA256SUMS_SHA256)]
+            [Artifact(url=_SHA256SUMS_URL, dest=root / _SHA256SUMS, sha256=_SHA256SUMS_SHA256)]
         )
         checksums = _parse_checksums(checksums_path)
 
         cases: list[ChbMitCase] = []
         artifacts = [
             Artifact(url=f"{_BUCKET_ROOT}/{release_path}", dest=root / release_path, sha256=checksums[release_path])
-            for release_path in (_SUBJECT_INFO, _RECORDS)
+            for release_path in (_SUBJECT_INFO,)
         ]
         for case_id in CASES:
             edf_files = tuple(_iter_case_files(checksums, case_id, ".edf"))
@@ -283,7 +276,7 @@ class ChbMitConnector(BasePhysioNetConnector[ChbMitSource]):
             )
 
         await download_files(artifacts)
-        return ChbMitSource(cases=tuple(cases), subject_info_path=root / _SUBJECT_INFO, records_path=root / _RECORDS)
+        return ChbMitSource(cases=tuple(cases), subject_info_path=root / _SUBJECT_INFO, checksums_path=checksums_path)
 
     def convert(self, source: ChbMitSource) -> TimeFDataset:
         """Turn the fetched release into a TimeNet dataset with one record for each EDF file."""
@@ -293,13 +286,13 @@ class ChbMitConnector(BasePhysioNetConnector[ChbMitSource]):
             raise TimeNetConnectorError(f"the source holds a case more than once: {case_ids}")
 
         sex_and_age_of_case = _read_subject_info(source.subject_info_path)
-        listed_edf_names = _read_listed_edf_names(source.records_path)
+        checksums = _parse_checksums(source.checksums_path)
         for case in source.cases:
             # By case, not by subject: chb21 is chb01 at another age.
             sex_and_age = sex_and_age_of_case.get(case.case_id)
             if sex_and_age is None and case.case_id not in _CASES_WITHOUT_SUBJECT:
                 raise TimeNetConnectorError(f"{source.subject_info_path}: states no sex and age for {case.case_id}")
-            _add_case_records_and_tasks(dataset, case, sex_and_age, listed_edf_names.get(case.case_id, []))
+            _add_case_records_and_tasks(dataset, case, sex_and_age, checksums)
         return dataset
 
 
