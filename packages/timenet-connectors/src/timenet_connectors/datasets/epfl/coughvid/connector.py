@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 from timenet.connectors import BaseConnector
 from timenet.dataset import Record, RegularAxis, Signal, Source, TimeFDataset
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.types import InputModality, TimeSeriesSpec, ureg
 from timenet.values_backends import ValuesBackend
 from timenet_connectors.download import ensure_archive, find_dir_containing
@@ -33,21 +33,21 @@ class RecordingMetadata(BaseModel):
     uuid: UUID
 
 
-class CoughvidConnector(BaseConnector[list[Path]]):
+class CoughvidConnector(BaseConnector[Path]):
     """Recording metadata is retained even when the audio is unavailable."""
 
     values_backend = ValuesBackend.ZARR
 
-    def download(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
+    def download(self, cache_dir: Path) -> Path:  # ruff: ignore[no-self-use]
         """The public v3 archive is verified by checksum and extracted.
 
         Returns:
             The directory that holds the audio files and compiled metadata.
         """
         root = asyncio.run(ensure_archive(URL, cache_dir, filename="public_dataset_v3.zip", sha256=SHA256))
-        return [find_dir_containing(root, "metadata_compiled.csv")]
+        return find_dir_containing(root, "metadata_compiled.csv")
 
-    def convert(self, raw_refs: list[Path]) -> TimeFDataset:
+    def convert(self, root: Path) -> TimeFDataset:
         """Samples are decoded on demand at their original rate.
 
         Unavailable audio is identified by its status in the record metadata.
@@ -56,15 +56,14 @@ class CoughvidConnector(BaseConnector[list[Path]]):
             The public dataset with a record for each recording ID.
 
         Raises:
-            TimeFFormatError: If a recording ID is repeated or a recording has no metadata.
+            TimeNetConnectorError: If a recording ID is repeated or a recording has no metadata.
         """
-        root = raw_refs[0]
         audio_paths: dict[str, Path] = {}
         for path in root.iterdir():
             if path.suffix not in {".webm", ".ogg", ".wav"}:
                 continue
             if path.stem in audio_paths:
-                raise TimeFFormatError(f"COUGHVID {path.stem} has multiple original audio files")
+                raise TimeNetConnectorError(f"COUGHVID {path.stem} has multiple original audio files")
             audio_paths[path.stem] = path
         dataset = TimeFDataset(metadata=self.metadata())
         seen: set[UUID] = set()
@@ -72,13 +71,13 @@ class CoughvidConnector(BaseConnector[list[Path]]):
             for row in csv.DictReader(handle):
                 entry = RecordingMetadata.model_validate(row)
                 if entry.uuid in seen:
-                    raise TimeFFormatError(f"COUGHVID has multiple metadata rows for {entry.uuid}")
+                    raise TimeNetConnectorError(f"COUGHVID has multiple metadata rows for {entry.uuid}")
                 seen.add(entry.uuid)
                 dataset.add_record(record=_record(entry, audio_paths.pop(str(entry.uuid), None)))
         if audio_paths:
-            raise TimeFFormatError(f"COUGHVID recording {min(audio_paths)} has no metadata")
+            raise TimeNetConnectorError(f"COUGHVID recording {min(audio_paths)} has no metadata")
         if not seen:
-            raise TimeFFormatError("COUGHVID contains no recording metadata")
+            raise TimeNetConnectorError("COUGHVID contains no recording metadata")
         return dataset
 
 
@@ -119,7 +118,7 @@ def _audio(path: Path) -> Signal | None:
     def load() -> pa.Array:
         values = _decode_samples(path, layout, rate)
         if len(values) != count:
-            raise TimeFFormatError(f"COUGHVID recording {path} changed after its sample count was read")
+            raise TimeNetConnectorError(f"COUGHVID recording {path} changed after its sample count was read")
         return (
             pa.array(values[:, 0])
             if channels == 1
