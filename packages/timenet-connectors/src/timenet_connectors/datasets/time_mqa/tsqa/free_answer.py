@@ -1,11 +1,11 @@
 """Answer tasks built from released text answers and any series in their questions."""
 
 from dataclasses import dataclass
-from typing import Self
 
 from timenet.dataset import TimeFDataset
+from timenet.dataset.axis import OrdinalAxis
 from timenet.types import AnswerTask
-from timenet_connectors.datasets.time_mqa.tsqa.release import PrintedSeries, ReleaseRow, find_printed_series
+from timenet_connectors.datasets.time_mqa.tsqa.release import PrintedSeries, ReleaseRow
 
 
 @dataclass(frozen=True)
@@ -15,16 +15,11 @@ class FreeAnswerRow:
     row: ReleaseRow
     series: tuple[PrintedSeries, ...]
 
-    @classmethod
-    def from_release_row(cls, row: ReleaseRow) -> Self:
-        """The displayed series are parsed and the answer text is kept as released."""
-        return cls(row=row, series=find_printed_series(row.question))
-
     def add_records_and_task_to(self, dataset: TimeFDataset) -> AnswerTask:
         """The question series are stored as inputs to a text answer task."""
         records = [
             dataset.add_record(
-                printed.create_record(self.row.record_metadata(f"series_{number}"), time_axis=self.row.time_axis)
+                printed.create_record(self.row.record_metadata(f"series_{number}"), time_axis=OrdinalAxis())
             )
             for number, printed in enumerate(self.series, start=1)
         ]

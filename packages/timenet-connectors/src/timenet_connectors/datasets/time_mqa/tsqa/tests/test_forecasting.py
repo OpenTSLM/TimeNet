@@ -12,9 +12,7 @@ from timenet_connectors.datasets.time_mqa.tsqa.connector import FORECASTING_IMPU
 
 _HISTORY = [33.0, 19.0, 14.0, 14.0, 5.0, 4.0, 44.0, 63.0, 127.0, 120.0, 187.0, 237.0]
 _FUTURE = [81.0, 123.0, 232.0, 293.0]
-_EARNINGS_CALL = (
-    'The CFO said: "\nThanks, Mike. Results were driven by lower shipments."\nAdditionally, the historical return'
-)
+_EARNINGS_CALL = 'The CFO cited [1,2] and said: "\nThanks, Mike. Results were driven by lower shipments."\nAdditionally, the historical return'
 _RETURNS = [0.0309, -0.0183, -0.0044]
 
 
@@ -39,11 +37,11 @@ def _series_row(history: list[float], future: list[float], horizon: int = len(_F
 
 _EARNINGS_ROW = _cell(
     f"{_EARNINGS_CALL} two weeks prior to the earnings call was [{', '.join(str(value) for value in _RETURNS)}].\n"
-    "Your goal is to predict whether PII's stock price will increase or decrease.",
+    "Your goal is to predict whether PII's stock price and return will increase or decrease the day after the earnings call.",
     "[0.008520109637778939, 'up']",
 )
 _PROSE_ROW = _cell(
-    "From August 12, 2003 the weighted ILI rate was 7.38735. Please analyze the data and provide a target result.",
+    "Studies of influenza in mice [24,25] were cited. Please analyze the data and provide a target result on July 2, 2003 with a summary of the findings.",
     "Based on the provided textual information, I predict a moderate risk of severe influenza infections.",
 )
 _ROWS = [_series_row(_HISTORY, _FUTURE), _EARNINGS_ROW, _PROSE_ROW]
@@ -84,7 +82,7 @@ def test_a_time_mmd_question_becomes_an_answer_task_with_a_record_for_each_print
     assert returns.metadata == {"file": "forecasting_imputation_1", "row": 2, "role": "series_1"}
     assert read_value(earnings.prompt) == (
         f"{_EARNINGS_CALL} two weeks prior to the earnings call was <series 1>.\n"
-        "Your goal is to predict whether PII's stock price will increase or decrease."
+        "Your goal is to predict whether PII's stock price and return will increase or decrease the day after the earnings call."
     )
     assert earnings.targets is not None
     assert read_value(earnings.targets[0]) == "[0.008520109637778939, 'up']"
@@ -105,9 +103,13 @@ def test_a_time_mmd_question_becomes_an_answer_task_with_a_record_for_each_print
             | {"QA_list": _series_row(_HISTORY, _FUTURE)["QA_list"].replace("the predictions are", "the values are")},
             "answer .* does not follow the template",
         ),
+        (
+            _cell("The input Time Series are [1.0, 2.0]. Please predict the next 4 points.", "Unrecognized."),
+            "unknown forecast instruction",
+        ),
         (_series_row([], _FUTURE), "the question prints 0 series, not one"),
     ],
-    ids=["one prediction too few", "an answer off the template", "a question without a series"],
+    ids=["one prediction too few", "an answer off the template", "unknown instruction", "a question without a series"],
 )
 def test_a_malformed_row_raises_with_its_location(write_part, row, message):
     with pytest.raises(TimeNetConnectorError, match=rf"forecasting_imputation1\.csv data row 4: {message}"):

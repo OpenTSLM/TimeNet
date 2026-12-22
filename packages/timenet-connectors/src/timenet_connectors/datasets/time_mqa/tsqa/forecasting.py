@@ -14,15 +14,37 @@ _HORIZON = re.compile(r"Please predict the next (?P<horizon>\d+) time series poi
 _PREDICTIONS = re.compile(r"Based on the given information, the predictions are \[[^\[\]]*\]\.")
 
 
+_RETURNS = re.compile(
+    r"two weeks prior to the earnings call was (\[[^\[\]]+\])\.\n"
+    r"Your goal is to predict whether .+ will increase or decrease the day after the earnings call\.$"
+)
+_TEXT_FORECAST = re.compile(
+    r"Please analyze the data and provide a target (?:price|result|Travel Volume result) on "
+    r".+ with a summary of the findings\.$"
+)
+
+
 def parse_forecasting_row(row: ReleaseRow) -> TaskRow:
-    """Rows asking for the next values are parsed as numeric forecasts. Other forecasts are parsed as free text.
+    """The forecast type is determined from the instruction at the end of the question.
 
     Returns:
         The task row selected by the question format.
-    """
-    if _HORIZON.search(row.question):
-        return SeriesForecastingRow.from_release_row(row)
-    return FreeAnswerRow.from_release_row(row)
+
+    Raises:
+        TimeNetConnectorError: If the forecast template or the historical returns are invalid.
+    """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
+    if horizon := _HORIZON.search(row.question):
+        return SeriesForecastingRow.from_release_row(row, int(horizon["horizon"]))
+    if _TEXT_FORECAST.search(row.question):
+        # Citations in the prose are kept as text.
+        return FreeAnswerRow(row, ())
+    if returns := _RETURNS.search(row.question):
+        series = row.printed_series(returns[1])
+        if len(series) != 1:
+            raise row.malformed("invalid historical returns before the earnings call")
+        history = PrintedSeries(returns.start(1), returns.end(1), series[0].values)
+        return FreeAnswerRow(row, (history,))
+    raise row.malformed("unknown forecast instruction")
 
 
 @dataclass(frozen=True)
@@ -34,7 +56,7 @@ class SeriesForecastingRow:
     future: PrintedSeries
 
     @classmethod
-    def from_release_row(cls, row: ReleaseRow) -> Self:
+    def from_release_row(cls, row: ReleaseRow, horizon: int) -> Self:
         """History and future values are read from the question and answer.
 
         Returns:
@@ -46,7 +68,6 @@ class SeriesForecastingRow:
         history = row.only_printed_series_of_question()
         row.match_of_answer_template(_PREDICTIONS)
         future = row.only_printed_series_of_answer()
-        horizon = _horizon_of_question(row)
         if len(future.values) != horizon:
             raise row.malformed(f"the question asks for {horizon} values, but the answer prints {len(future.values)}")
         return cls(row=row, history=history, future=future)
@@ -67,18 +88,3 @@ class SeriesForecastingRow:
         )
         dataset.add_task(task)
         return task
-
-
-def _horizon_of_question(row: ReleaseRow) -> int:
-    """The forecast length is read from the question.
-
-    Returns:
-        The requested number of future samples.
-
-    Raises:
-        TimeNetConnectorError: If the question does not specify a forecast length.
-    """  # ruff: ignore[docstring-extraneous-exception] - raised through malformed()
-    match = _HORIZON.search(row.question)
-    if match is None:
-        raise row.malformed("the question does not ask for the next values of the series")
-    return int(match["horizon"])

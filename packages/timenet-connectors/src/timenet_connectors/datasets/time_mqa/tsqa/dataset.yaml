@@ -36,7 +36,7 @@ description: >-
 
   Of the forecasts, 37,390 ask for the next 8 to 32 values of a series. The history and expected
   future values are stored in separate records. The other 5,167 are text forecasts from Time-MMD.
-  Released text answers are preserved, and the 1,989 questions with printed values have input
+  Released text answers are preserved, and the 1,987 questions with historical returns have input
   records.
 
   Imputation questions contain 64 to 256 samples with 4 to 12 masked values. The input record stores

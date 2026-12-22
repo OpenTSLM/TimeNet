@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from timenet.dataset.axis import RegularAxis
 from timenet.errors import TimeNetConnectorError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
@@ -45,6 +46,7 @@ def test_a_row_becomes_an_editing_task_from_the_record_with_gaps_to_the_complete
     (complete,) = task.targets
     (signal,) = with_gaps.signals
     assert signal.spec == SERIES_WITH_GAPS
+    assert signal.time_axis == complete.signals[0].time_axis == RegularAxis.from_rate_hz(256)
     # A missing value is an Arrow null, not a number, so the input keeps the gaps of the question.
     assert signal.to_arrow().to_pylist() == [
         None if position in _GAPS else value for position, value in enumerate(_COMPLETE)
