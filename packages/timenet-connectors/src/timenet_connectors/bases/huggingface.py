@@ -10,6 +10,7 @@ parquet conversion, pin the commit ``refs/convert/parquet`` points to.
 
 from abc import ABC
 from collections.abc import Mapping
+from fnmatch import fnmatchcase
 from pathlib import Path
 import re
 from types import MappingProxyType
@@ -38,7 +39,9 @@ class BaseHuggingFaceConnector(BaseConnector[Mapping[str, Path]], ABC):
     """An immutable commit: a mutable branch can silently change rebuilt datasets."""
     SOURCE_FILES: ClassVar[Mapping[str, str]]
     """The repo-relative filename of each part, in download-order. A filename can end
-    in a glob like ``data/*.parquet``; the part's path is then the directory of the matching files."""
+    in a glob like ``data/*.parquet``; the part's path is then the directory of the matching files.
+    A glob can also name folders, like ``cases/*/*.pkl``. The part's path is then the directory
+    above the first folder with a glob."""
 
     def __init_subclass__(
         cls,
@@ -105,8 +108,24 @@ class BaseHuggingFaceConnector(BaseConnector[Mapping[str, Path]], ABC):
         root = await hub_snapshot(self.HF_REPO, self.SOURCE_REVISION, cache_dir, tuple(self.SOURCE_FILES.values()))
         files = {}
         for part, name in self.SOURCE_FILES.items():
-            path = root / name if "*" not in name else root / Path(name).parent
-            if not path.exists():
+            path = root / name if "*" not in name else _directory_above_first_glob(root, name)
+            if not _snapshot_has_part(root, path, name):
                 raise TimeNetDownloadError(f"{self.HF_REPO}@{self.SOURCE_REVISION} has no {name}")
             files[part] = path
         return files
+
+
+def _directory_above_first_glob(root: Path, pattern: str) -> Path:
+    """The directory of a pattern part is the path above its first component with a glob."""
+    components = Path(pattern).parts
+    first_glob = next(index for index, component in enumerate(components) if "*" in component)
+    return root.joinpath(*components[:first_glob])
+
+
+def _snapshot_has_part(root: Path, path: Path, name: str) -> bool:
+    """A file part must exist. A pattern part must match a file, as the Hub matches it."""
+    if "*" not in name:
+        return path.exists()
+    if not path.is_dir():
+        return False
+    return any(fnmatchcase(item.relative_to(root).as_posix(), name) for item in path.rglob("*") if item.is_file())
