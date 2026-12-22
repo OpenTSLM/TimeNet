@@ -1,4 +1,4 @@
-"""Original public COUGHVID recordings."""
+"""Public COUGHVID audio and annotations."""
 
 from .connector import CONNECTOR, CoughvidConnector
 

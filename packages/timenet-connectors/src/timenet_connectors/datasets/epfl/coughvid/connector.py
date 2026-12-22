@@ -1,4 +1,4 @@
-"""Build the public COUGHVID v3 corpus without benchmark-specific filtering."""
+"""TimeF conversion for the public COUGHVID v3 release."""
 
 import asyncio
 import csv
@@ -27,35 +27,36 @@ SHA256 = "37544c58ac5a7d79cb68af56fb3d0a690773b100bef8a03aac96570086fea335"
 
 
 class RecordingMetadata(BaseModel):
-    """Validate the released recording ID and retain all user and expert labels."""
+    """The published recording ID and metadata, including participant and expert labels."""
 
     model_config = ConfigDict(extra="allow")
     uuid: UUID
 
 
 class CoughvidConnector(BaseConnector[list[Path]]):
-    """Keep native audio and all public metadata, including unavailable recordings."""
+    """Recording metadata is retained even when the audio is unavailable."""
 
     values_backend = ValuesBackend.ZARR
 
     def download(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
-        """Fetch the checksum-pinned public v3 archive.
+        """The public v3 archive is verified by checksum and extracted.
 
         Returns:
-            The directory with original recordings and compiled metadata.
+            The directory that holds the audio files and compiled metadata.
         """
         root = asyncio.run(ensure_archive(URL, cache_dir, filename="public_dataset_v3.zip", sha256=SHA256))
         return [find_dir_containing(root, "metadata_compiled.csv")]
 
     def convert(self, raw_refs: list[Path]) -> TimeFDataset:
-        """Keep each recording and its labels, decoding sample arrays only on read.
+        """Samples are decoded on demand at their original rate.
+
+        Unavailable audio is identified by its status in the record metadata.
 
         Returns:
-            The taskless original corpus. Missing, empty, or undecodable audio keeps its metadata
-            and an explicit status instead of an invented waveform.
+            The public dataset with a record for each recording ID.
 
         Raises:
-            TimeFFormatError: If an ID is repeated or a recording has no metadata.
+            TimeFFormatError: If a recording ID is repeated or a recording has no metadata.
         """
         root = raw_refs[0]
         audio_paths: dict[str, Path] = {}
@@ -82,11 +83,7 @@ class CoughvidConnector(BaseConnector[list[Path]]):
 
 
 def _record(entry: RecordingMetadata, path: Path | None) -> Record:
-    """Build a recording and preserve the status of unavailable audio.
-
-    Returns:
-        The original recording's record.
-    """
+    """The audio status is recorded alongside the released metadata."""
     import av  # ruff: ignore[import-outside-top-level] - connector dependency  # ty: ignore[unresolved-import] - connector dependency
 
     record_id = f"coughvid-{entry.uuid}"
@@ -147,11 +144,7 @@ def _audio(path: Path) -> Signal | None:
 
 
 def _decode_samples(path: Path, layout: "AudioLayout", rate: int) -> np.ndarray:
-    """Decode native audio samples with an explicit channel dimension.
-
-    Returns:
-        Samples arranged as rows, with one column per channel.
-    """
+    """Audio samples are returned as rows with one column per channel."""
     import av  # ruff: ignore[import-outside-top-level] - connector dependency  # ty: ignore[unresolved-import] - connector dependency
 
     with av.open(str(path)) as container:
