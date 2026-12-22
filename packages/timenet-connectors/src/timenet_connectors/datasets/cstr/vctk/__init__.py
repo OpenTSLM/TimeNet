@@ -1,4 +1,4 @@
-"""Original VCTK recordings, speakers, and transcripts."""
+"""VCTK microphone recordings, speaker metadata, and transcripts."""
 
 from .connector import CONNECTOR, VctkConnector
 

@@ -1,4 +1,4 @@
-"""Build the original VCTK 0.92 release without benchmark audio transformations."""
+"""TimeF conversion for the VCTK 0.92 speech corpus."""
 
 import asyncio
 from pathlib import Path
@@ -20,7 +20,7 @@ SHA256 = "f96258be9fdc2cbff6559541aae7ea4f59df3fcaf5cf963aae5ca647357e359c"
 
 
 class Speaker(BaseModel):
-    """Validate speaker fields while retaining the free-form region and comments."""
+    """Speaker metadata with validated identifiers and free-form notes."""
 
     id: StrictStr = Field(pattern=r"^[A-Za-z0-9]+$")
     age: NonNegativeInt
@@ -30,27 +30,27 @@ class Speaker(BaseModel):
 
 
 class VctkConnector(BaseConnector[list[Path]]):
-    """Keep both microphones, native audio clocks, and available transcripts."""
+    """Recordings from each microphone are kept at their original sampling rate."""
 
     values_backend = ValuesBackend.ZARR
 
     def download(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
-        """Fetch the checksum-pinned Edinburgh 0.92 archive.
+        """The VCTK 0.92 archive is verified by checksum and extracted.
 
         Returns:
-            The original corpus root.
+            The root directory of the extracted corpus.
         """
         root = asyncio.run(ensure_archive(URL, cache_dir, sha256=SHA256))
         return [find_dir_containing(root, "speaker-info.txt")]
 
     def convert(self, raw_refs: list[Path]) -> TimeFDataset:
-        """Preserve each original microphone recording without resampling.
+        """Microphone files are stored as separate records with speaker data and available transcripts.
 
         Returns:
-            The taskless original corpus, with speaker metadata and transcripts.
+            The dataset of original microphone recordings.
 
         Raises:
-            TimeFFormatError: If no recordings are present or a speaker is absent from the metadata.
+            TimeFFormatError: If no recordings are found or a speaker has no metadata.
         """
         root = raw_refs[0]
         speakers = _read_speakers(root / "speaker-info.txt")
@@ -64,7 +64,7 @@ class VctkConnector(BaseConnector[list[Path]]):
 
 
 def _read_speakers(path: Path) -> dict[str, JsonMapping]:
-    """Parse the released speaker metadata.
+    """Published speaker details are read into a lookup by speaker ID.
 
     Returns:
         Validated metadata keyed by speaker ID.
@@ -85,10 +85,10 @@ def _read_speakers(path: Path) -> dict[str, JsonMapping]:
 
 
 def _record(root: Path, path: Path, speakers: dict[str, JsonMapping]) -> Record:
-    """Build one microphone recording with its speaker metadata and transcript.
+    """A microphone file is linked to its speaker metadata and available transcript.
 
     Returns:
-        The original audio record.
+        The record for the microphone file.
 
     Raises:
         TimeFFormatError: If the speaker or microphone cannot be identified.
