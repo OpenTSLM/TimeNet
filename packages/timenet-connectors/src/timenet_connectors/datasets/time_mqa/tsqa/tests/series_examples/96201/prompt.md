@@ -2,7 +2,7 @@
 
 A daily temperature history and a separate target of 21 future values.
 
-`time-mqa/tsqa@1.0.0` · `ForecastingTask` · forecasting_imputation_1, row 22201
+`time-mqa/tsqa@1.1.0` · `ForecastingTask` · forecasting_imputation_1, row 22201
 
 ## Input
 

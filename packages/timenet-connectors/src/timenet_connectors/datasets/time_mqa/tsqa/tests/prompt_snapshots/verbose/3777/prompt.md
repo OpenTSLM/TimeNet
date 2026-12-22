@@ -1,6 +1,6 @@
 # Task 3777
 
-Anomaly detection with two labels and a single sensor.
+Environmental readings indexed by sample position, with a normal window as the target.
 
 `time-mqa/tsqa@1.1.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 

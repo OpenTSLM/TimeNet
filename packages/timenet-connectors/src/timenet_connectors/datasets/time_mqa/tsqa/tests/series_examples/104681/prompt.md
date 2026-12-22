@@ -2,7 +2,7 @@
 
 A wrist sensor signal at 125 Hz with masked readings and the complete target series.
 
-`time-mqa/tsqa@1.0.0` · `TSEditingTask` · forecasting_imputation_1, row 30681
+`time-mqa/tsqa@1.1.0` · `TSEditingTask` · forecasting_imputation_1, row 30681
 
 ## Input
 
