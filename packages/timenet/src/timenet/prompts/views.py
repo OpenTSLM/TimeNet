@@ -431,21 +431,6 @@ class TemporalLocalizationInputView(TaskInputView):
 
 
 @dataclass(frozen=True, slots=True)
-class ForecastingInputView(TaskInputView):
-    """What a renderer sees for the input of a forecasting task. It has no fields beyond the shared ones."""
-
-
-@dataclass(frozen=True, slots=True)
-class TSEditingInputView(TaskInputView):
-    """What a renderer sees for the input of an editing task. It has no fields beyond the shared ones."""
-
-
-@dataclass(frozen=True, slots=True)
-class TSGenerationInputView(TaskInputView):
-    """What a renderer sees for the input of a generation task. It has no fields beyond the shared ones."""
-
-
-@dataclass(frozen=True, slots=True)
 class TSCorrespondenceInputView(TaskInputView):
     """The choices are kept in the order supplied by the task."""
 
@@ -565,14 +550,8 @@ def build_view(task: Task) -> BuiltView:
     elif isinstance(task, TemporalLocalizationTask):
         task_view = TemporalLocalizationInputView(**shared_attributes, mode=task.mode)
         targets = _build_target_views(task, spans_are_targets=True)
-    elif isinstance(task, ForecastingTask):
-        task_view = ForecastingInputView(**shared_attributes)
-        targets = _build_target_views(task)
-    elif isinstance(task, TSEditingTask):
-        task_view = TSEditingInputView(**shared_attributes)
-        targets = _build_target_views(task)
-    elif isinstance(task, TSGenerationTask):
-        task_view = TSGenerationInputView(**shared_attributes)
+    elif isinstance(task, ForecastingTask | TSEditingTask | TSGenerationTask):
+        task_view = TaskInputView(**shared_attributes)
         targets = _build_target_views(task)
     elif isinstance(task, TSCorrespondenceTask):
         task_view = TSCorrespondenceInputView(**shared_attributes, candidates=_build_candidate_views(task))
