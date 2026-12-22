@@ -1,4 +1,4 @@
-"""Select the original VCTK microphone, then resample and optionally reverse it."""
+"""HEARTS tasks that ask whether VCTK speech is played forward or backward."""
 
 import math
 from pathlib import Path
@@ -30,22 +30,21 @@ MICROPHONES = TypeAdapter(dict[int, Literal["mic1", "mic2"]]).validate_json(
 
 
 class HeartsVctkConnector(BaseConnector[list[Path]]):
-    """Child-owned 16 kHz speech with the benchmark's temporal-direction task."""
+    """Speech is resampled to 16 kHz for the HEARTS direction task."""
 
     async def download_async(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
-        """Fetch pinned benchmark selections and direction labels.
+        """The VCTK cases are downloaded from the fixed HEARTS revision.
 
         Returns:
-            The frozen release root.
+            Paths to the downloaded release roots.
         """
         return [await hub_snapshot(REPO, REVISION, cache_dir, ("vctk/*/*.pkl",))]
 
     def compose(self, raw_refs: list[Path], context: BuildContext) -> TimeFDataset:
-        """Select the verified source microphone, resample, and reverse selected cases.
+        """The benchmark microphone is selected for each case. Recordings are resampled and reversed as specified.
 
         Returns:
-            The direction-detection benchmark child.
-
+            The HEARTS VCTK task dataset with the direction labels.
         """
         root = raw_refs[0]
         selected = {case.id: _recording_key(case) for case in iter_cases(root, TASKS)}
@@ -77,13 +76,13 @@ def _recording_key(case: Case) -> str:
 
 
 def _derive_record(case: Case, original: Record, *, reverse: bool) -> Record:
-    """Build a transformed microphone recording with source provenance.
+    """A transformed recording is stored with its source microphone identified in metadata.
 
     Returns:
-        The child-owned speech record.
+        The speech record used by the benchmark.
 
     Raises:
-        TimeFFormatError: If the original recording has no audio.
+        TimeFFormatError: If the source record has no audio.
     """
     if not original.signals:
         raise TimeFFormatError(f"{case.id}: original VCTK recording has no audio")
