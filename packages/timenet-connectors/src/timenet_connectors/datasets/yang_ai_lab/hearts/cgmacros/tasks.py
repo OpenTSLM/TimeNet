@@ -8,7 +8,7 @@ from pydantic import Field, FiniteFloat, TypeAdapter
 
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import IrregularAxis
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.types import (
     Annotation,
     ClassificationTask,
@@ -20,20 +20,20 @@ from timenet.types import (
     TimePoint,
     TSEditingTask,
 )
-from timenet_connectors.datasets.yang_ai_lab.hearts_cgmacros.records import GlucoseMask
-from timenet_connectors.datasets.yang_ai_lab.hearts_cgmacros.release import (
+from timenet_connectors.datasets.yang_ai_lab.hearts.cases import Case, local_timestamp_us
+from timenet_connectors.datasets.yang_ai_lab.hearts.cgmacros.records import GlucoseMask
+from timenet_connectors.datasets.yang_ai_lab.hearts.cgmacros.release import (
     CGM,
     DESCRIPTIONS,
     HELD_OUT_READINGS,
     MEAL_COLUMNS,
     PROMPTS,
-    UNITS,
     VOCABULARIES,
+    GlucoseTaskDef,
 )
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case, local_timestamp_us
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.records import TimedRecord
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import ANSWER_KEY, US_PER_MINUTE
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.tasks import classification_task, scalar_task, task_fields
+from timenet_connectors.datasets.yang_ai_lab.hearts.records import TimedRecord
+from timenet_connectors.datasets.yang_ai_lab.hearts.release import ANSWER_KEY, US_PER_MINUTE
+from timenet_connectors.datasets.yang_ai_lab.hearts.tasks import classification_task, scalar_task, task_fields
 from timenet_connectors.time_axes import axis_for_offsets
 
 
@@ -42,7 +42,7 @@ _READINGS_ADAPTER = TypeAdapter(
 )
 
 
-def create_task(case: Case, records: tuple[TimedRecord, ...], mask: GlucoseMask | None) -> Task:
+def create_task(case: Case[GlucoseTaskDef], records: tuple[TimedRecord, ...], mask: GlucoseMask | None) -> Task:
     """The case is converted to the TimeF task type specified by the benchmark."""
     inputs = tuple(built.record for built in records)
     prompt = _meal_prompt(case)
@@ -54,7 +54,7 @@ def create_task(case: Case, records: tuple[TimedRecord, ...], mask: GlucoseMask 
         marker, target = _imputation(case, records[0], mask)
         return TSEditingTask(targets=(target,), input_annotations=(marker,), **task_fields(case, inputs, prompt))
     if definition.task_type is ScalarPredictionTask:
-        return scalar_task(case, inputs, prompt, unit=UNITS[case.task])
+        return scalar_task(case, inputs, prompt, unit=definition.unit)
     if definition.task_type is TemporalLocalizationTask:
         return TemporalLocalizationTask(
             targets=(TimePoint.micros(round(float(case.payload[ANSWER_KEY]) * US_PER_MINUTE)),),
@@ -63,35 +63,35 @@ def create_task(case: Case, records: tuple[TimedRecord, ...], mask: GlucoseMask 
     return _classification(case, records, prompt)
 
 
-def _meal_prompt(case: Case) -> str:
+def _meal_prompt(case: Case[GlucoseTaskDef]) -> str:
     """Meal and mask values are inserted into the prompt template."""
     payload = case.payload
     values = {key: str(payload[key]) for key in ("meal_time", "mask_start", "mask_end") if key in payload}
-    if case.task.endswith("_meal_info"):
+    if case.definition.meal_info:
         values["meal_info"] = ", ".join(f"{key}: {value}" for key, value in payload["meal_info"].items())
     return PROMPTS[case.directory].substitute(values)
 
 
-def _classification(case: Case, records: tuple[TimedRecord, ...], prompt: str) -> ClassificationTask:
+def _classification(case: Case[GlucoseTaskDef], records: tuple[TimedRecord, ...], prompt: str) -> ClassificationTask:
     """Comparison labels are matched to input windows. Image tasks are given a meal marker.
 
     Returns:
         The classification task.
 
     Raises:
-        TimeFFormatError: If the comparison has no unique normal window.
+        TimeNetConnectorError: If the comparison has no unique normal window.
     """
     answer = case.payload[ANSWER_KEY]
-    if case.task == "meal_react_comparison":
+    if case.definition.separate_subjects:
         normal = [window for window, status in answer.items() if status == "Normal"]
         if len(normal) != 1:
-            raise TimeFFormatError(f"{case.id}: expected one normal window, found {len(normal)}")
+            raise TimeNetConnectorError(f"{case.id}: expected one normal window, found {len(normal)}")
         label = str(normal[0])
     else:
         label = answer
     inputs = tuple(built.record for built in records)
     task = classification_task(case, inputs, prompt, VOCABULARIES[case.directory], label=label)
-    if case.task == "meal_img_classification":
+    if case.definition.photographs:
         record, origin_us = records[0]
         marker = record.annotate(
             Annotation(
@@ -104,7 +104,7 @@ def _classification(case: Case, records: tuple[TimedRecord, ...], prompt: str) -
     return task
 
 
-def _forecast(case: Case, built: TimedRecord) -> tuple[tuple[Annotation, ...], Record]:
+def _forecast(case: Case[GlucoseTaskDef], built: TimedRecord) -> tuple[tuple[Annotation, ...], Record]:
     """Visible meals and expected glucose readings are placed on the input timeline.
 
     Returns:
@@ -123,13 +123,13 @@ def _forecast(case: Case, built: TimedRecord) -> tuple[tuple[Annotation, ...], R
             Annotation(key="meal_time", span=TimePoint.micros(meal_us), description=DESCRIPTIONS["meal_time"])
         )
     )
-    if case.task.endswith("_meal_info"):
+    if case.definition.meal_info:
         context.extend(record.add_annotations(_meal_annotations(payload["meal_info"], meal_us)))
     offsets = meal_us + np.arange(HELD_OUT_READINGS, dtype=np.int64) * US_PER_MINUTE
     return tuple(context), _answer_record(case, built, offsets, _readings(case))
 
 
-def _imputation(case: Case, built: TimedRecord, hidden: GlucoseMask) -> tuple[Annotation, Record]:
+def _imputation(case: Case[GlucoseTaskDef], built: TimedRecord, hidden: GlucoseMask) -> tuple[Annotation, Record]:
     offsets = hidden.offsets_us
     mask = built.record.annotate(
         Annotation(
@@ -141,12 +141,12 @@ def _imputation(case: Case, built: TimedRecord, hidden: GlucoseMask) -> tuple[An
     return mask, _answer_record(case, built, offsets, _readings(case))
 
 
-def _readings(case: Case) -> np.ndarray:
+def _readings(case: Case[GlucoseTaskDef]) -> np.ndarray:
     """The 30 expected glucose readings are returned as float64 values."""
     return np.asarray(_READINGS_ADAPTER.validate_python(case.payload[ANSWER_KEY]), dtype=np.float64)
 
 
-def _answer_record(case: Case, built: TimedRecord, offsets: np.ndarray, values: np.ndarray) -> Record:
+def _answer_record(case: Case[GlucoseTaskDef], built: TimedRecord, offsets: np.ndarray, values: np.ndarray) -> Record:
     """Expected readings are stored in a separate record on the input timeline."""
     record_id = f"{case.id}-GT"
     axis = axis_for_offsets(offsets)
