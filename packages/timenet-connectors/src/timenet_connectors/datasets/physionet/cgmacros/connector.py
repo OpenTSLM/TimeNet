@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 from timenet.connectors import BaseConnector
 from timenet.dataset import IrregularAxis, Record, RegularAxis, Signal, Source, TimeFDataset
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.types import Annotation, MissingReason, MissingValues, TimePoint, TimeSeriesSpec, ureg
 from timenet.values_backends import ValuesBackend
 from timenet_connectors.download import ensure_archive, find_dir_containing
@@ -59,33 +59,32 @@ class MealEvent(BaseModel):
     image_path: str | None = Field(default=None, alias="Image path")
 
 
-class CGMacrosConnector(BaseConnector[list[Path]]):
+class CGMacrosConnector(BaseConnector[Path]):
     """Participant measurements, supplementary tables, and photographs are read from CGMacros."""
 
     values_backend = ValuesBackend.ZARR
 
-    def download(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
+    def download(self, cache_dir: Path) -> Path:  # ruff: ignore[no-self-use]
         """The release archive is verified by checksum and extracted.
 
         Returns:
             The root of the extracted release.
         """
         root = asyncio.run(ensure_archive(URL, cache_dir, sha256=SHA256))
-        return [find_dir_containing(root, "bio.csv")]
+        return find_dir_containing(root, "bio.csv")
 
-    def convert(self, raw_refs: list[Path]) -> TimeFDataset:
+    def convert(self, root: Path) -> TimeFDataset:
         """Measurements are loaded on demand from the participant CSV files.
 
         Returns:
             The dataset with participant records and meal photographs.
 
         Raises:
-            TimeFFormatError: If no participant CSV files are found.
+            TimeNetConnectorError: If no participant CSV files are found.
         """
-        root = raw_refs[0]
         paths = sorted(root.glob("CGMacros-*/CGMacros-*.csv"))
         if not paths:
-            raise TimeFFormatError(f"CGMacros contains no participant recordings under {root}")
+            raise TimeNetConnectorError(f"CGMacros contains no participant recordings under {root}")
         dataset = TimeFDataset(metadata=self.metadata())
         supplementary = _supplementary(root)
         for path in paths:
@@ -119,14 +118,14 @@ def _timestamps_us(timestamps: "ArrayLike") -> "NDArray[np.int64]":
         The timestamps in their original order.
 
     Raises:
-        TimeFFormatError: If a timestamp is missing or invalid.
+        TimeNetConnectorError: If a timestamp is missing or invalid.
     """
     try:
         values = np.asarray(timestamps, dtype="datetime64[us]")
     except ValueError as error:
-        raise TimeFFormatError("Invalid CGMacros timestamp") from error
+        raise TimeNetConnectorError("Invalid CGMacros timestamp") from error
     if not values.size or np.isnat(values).any():
-        raise TimeFFormatError("Missing CGMacros timestamp")
+        raise TimeNetConnectorError("Missing CGMacros timestamp")
     return values.astype(np.int64)
 
 
@@ -212,10 +211,12 @@ def _supplementary(root: Path) -> dict[int, dict[str, Any]]:
             # Keep columns and cells separately: bio.csv repeats the header 'Time (t)'.
             for cells in reader:
                 if len(cells) != len(columns):
-                    raise TimeFFormatError(f"CGMacros {name}.csv row {reader.line_num} has the wrong number of fields")
+                    raise TimeNetConnectorError(
+                        f"CGMacros {name}.csv row {reader.line_num} has the wrong number of fields"
+                    )
                 tables = result.setdefault(int(cells[0]), {})
                 if name in tables:
-                    raise TimeFFormatError(f"CGMacros {name}.csv repeats participant {cells[0]}")
+                    raise TimeNetConnectorError(f"CGMacros {name}.csv repeats participant {cells[0]}")
                 tables[name] = {"columns": columns[1:], "values": cells[1:]}
     return result
 
