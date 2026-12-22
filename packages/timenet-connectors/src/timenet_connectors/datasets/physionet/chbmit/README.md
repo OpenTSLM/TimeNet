@@ -87,8 +87,8 @@ file.
 
 The connector refuses a `.seizures` file that states no rate, whose marks are not
 `[` and `]` in turn, whose seizure does not end after its onset or starts before the one before it
-ends, or whose mark is after the end of the EDF file or not at a whole second. All 394 marks it
-reads are at whole seconds *(measured)*.
+ends, or whose mark is after the end of the EDF file. All 394 marks of the release are at whole
+seconds *(measured)*.
 
 The connector looks for the `.seizures` file beside each EDF file. An EDF file with no `.seizures`
 file has no seizure. Each `chbNN-summary.txt` states the number of

@@ -13,19 +13,7 @@ _END_SYMBOL = "]"
 
 
 def read_seizure_intervals(path: Path) -> tuple[TimeInterval, ...]:
-    """Read the seizures of one EDF file as intervals from the file start, in onset order.
-
-    Args:
-        path: The ``.seizures`` file.
-
-    Returns:
-        One interval for each seizure. None of them overlap.
-
-    Raises:
-        TimeNetConnectorError: If ``wfdb`` cannot decode the file, it states no sampling rate, or its marks are not
-            pairs of an onset and a later end at whole seconds, in order.
-    """
-    # timenet/chbmit-seizure-detection imports this package for SEIZURE_KEY and builds without wfdb.
+    """Read the seizures of one EDF file as intervals from the file start, in onset order."""
     import wfdb  # ruff: ignore[import-outside-top-level]
 
     try:
@@ -34,7 +22,6 @@ def read_seizure_intervals(path: Path) -> tuple[TimeInterval, ...]:
     except Exception as exc:
         raise TimeNetConnectorError(f"{path}: wfdb cannot decode the file: {exc!r}") from exc
 
-    # The marks are sample numbers at the rate the file states, so a file without one cannot be read.
     if annotation.fs is None or annotation.fs <= 0:
         raise TimeNetConnectorError(f"{path}: states no sampling rate above 0: {annotation.fs!r}")
     sampling_rate_hz = annotation.fs
@@ -45,20 +32,16 @@ def read_seizure_intervals(path: Path) -> tuple[TimeInterval, ...]:
     if not symbols or symbols != [_ONSET_SYMBOL, _END_SYMBOL] * (len(symbols) // 2):
         raise TimeNetConnectorError(f"{path}: its marks are {symbols}, not '[' and ']' in turn")
 
-    if any(sample % sampling_rate_hz for sample in samples):
-        raise TimeNetConnectorError(f"{path}: a mark is not at a whole second: the samples {samples}")
-
     seizures: list[TimeInterval] = []
-    last_end_s = 0
+    last_end_sample = 0
     for onset_sample, end_sample in zip(samples[::2], samples[1::2], strict=True):
-        onset_s, end_s = int(onset_sample // sampling_rate_hz), int(end_sample // sampling_rate_hz)
-        if not last_end_s <= onset_s < end_s:
+        if not last_end_sample <= onset_sample < end_sample:
             raise TimeNetConnectorError(
-                f"{path}: a seizure from {onset_s} s to {end_s} s does not end after its onset, or starts before "
-                f"{last_end_s} s, where the file starts or the seizure before it ends"
+                f"{path}: a seizure from sample {onset_sample} to {end_sample} does not end after its onset, or "
+                f"starts before sample {last_end_sample}, where the file starts or the seizure before it ends"
             )
 
-        seizures.append(TimeInterval.seconds(onset_s, end_s))
-        last_end_s = end_s
+        seizures.append(TimeInterval.seconds(onset_sample / sampling_rate_hz, end_sample / sampling_rate_hz))
+        last_end_sample = end_sample
 
     return tuple(seizures)

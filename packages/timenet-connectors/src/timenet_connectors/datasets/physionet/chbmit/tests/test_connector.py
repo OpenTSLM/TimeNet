@@ -268,7 +268,6 @@ def test_an_edf_file_the_release_could_not_hold_is_refused(source, tmp_path, lab
     [
         ([3 * _RATE_HZ, 6 * _RATE_HZ], ["[", "["], r"marks are \['\[', '\['\]"),
         ([3 * _RATE_HZ], ["["], r"marks are \['\['\]"),
-        ([3 * _RATE_HZ + 1, 6 * _RATE_HZ], ["[", "]"], "not at a whole second"),
         # wfdb writes no sample before the one before it, so a seizure of no length stands for a wrong order.
         ([3 * _RATE_HZ, 3 * _RATE_HZ], ["[", "]"], "does not end after its onset"),
     ],
