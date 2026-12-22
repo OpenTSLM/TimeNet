@@ -19,10 +19,7 @@ Record 1:
 ```
 
 ```text
-The continuous glucose monitors (CGM) data for this subject is provided as the signal 'Libre GL', which holds the glucose values (mg/dL); its time axis gives the time of each reading in whole minutes from the start of the window. There is exactly one meal event in this 2-hour window. Please analyze the CGM data and output your final answer as a JSON object without any other text in the following format:
-{
-    "meal_timestamp": [float, timestamp (in minutes) when the meal starts]
-}
+The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL, with one reading per minute. There is exactly one meal event in this 2-hour window. Find the time, counted from the start of the window, at which the meal starts.
 ```
 
 ## Target

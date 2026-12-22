@@ -27,8 +27,8 @@ Record 1:
 ```
 
 ```text
-The CGM (continuous glucose monitoring) and activity calories consumption data for this subject is provided as the signals 'Libre GL' (CGM, mg/dL) and 'Calories (Activity)' (estimation of calories burned in the past minute by a smartwatch), with the timestamp of each reading.
-In this 2-hour window, a 30-min segment of CGM readings is corrupted (set to 0), start from 2020-06-12 09:54:00 and end at 2020-06-12 10:23:00. Please impute the missing CGM values in this segment using the calories and remaining CGM data. Then return your imputed values in order as a list.
+The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL, together with the activity calories (an estimate by a smartwatch of the calories burned in the past minute).
+In this 2-hour window, a 30-min segment of CGM readings is corrupted (set to 0), from 2020-06-12 09:54:00 to 2020-06-12 10:23:00. The annotation 'cgm_mask' marks this segment. Impute the missing CGM values in this segment, using the calories and the remaining CGM data.
 ```
 
 ## Target

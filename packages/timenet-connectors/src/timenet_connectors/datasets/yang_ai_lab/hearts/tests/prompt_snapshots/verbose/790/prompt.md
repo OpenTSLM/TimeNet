@@ -37,16 +37,12 @@ Record 1:
 ```
 
 ```text
-Analyze the cough audio in the signal 'audio' and the subject's symptoms to classify the subject as either healthy or covid positive.
+One audio recording of a cough is given, together with the subject's symptoms.
 
 Symptoms: Cough: yes, Fever: no, Cold: no, Diarrhoea: no, Loss of smell: no, Muscle pain: no, Sore throat: no, Breathing difficulty: no, Fatigue: no
 
 Based on the sound of the cough and the symptoms, classify the subject as either healthy or covid positive.
-
-Output your classification in JSON format:
-{
-    "prediction": "healthy" or "covid_positive"
-}
+Label set: covid_status
 Options:
   - healthy
   - covid_positive

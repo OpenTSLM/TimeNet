@@ -91,11 +91,11 @@ Record 1:
 ```
 
 ```text
-The CGM (continuous glucose monitoring) data for this subject's first three days is provided as the signal 'Libre GL' (CGM, mg/dL) of source 'reference_cgm_df', with the timestamp of each reading.
-All meal events for the first three days are provided as annotations on that timeline: at each meal's time, 'meal_type' names the meal and 'calories', 'carbs', 'protein', 'fat' and 'fiber' give its content. These meal events are for your reference.
-The CGM data for the 1 hour before the following meal event is provided as the signal 'Libre GL' of source 'window_df'.
-A meal event occurred at 2020-10-06 18:42:00.
-Please forecast the CGM values for the next 30 minutes (in mg/dL) after the meal starts. Return your forecasted values in order as a list. Make sure there are 30 values.
+The continuous glucose monitor (CGM) data of this subject's first three days is given as glucose values in mg/dL, for your reference.
+All meal events of the first three days are given as annotations at the time of each meal: 'meal_type' names the meal, and 'calories', 'carbs', 'protein', 'fat' and 'fiber' give its content. These meal events are for your reference.
+The CGM data for the 1 hour before the following meal event is also given.
+A meal event occurred at 2020-10-06 18:42:00. The annotation 'meal_time' marks it.
+Forecast the CGM values (in mg/dL) for the 30 minutes after the meal starts, with one value per minute.
 ```
 
 ## Target

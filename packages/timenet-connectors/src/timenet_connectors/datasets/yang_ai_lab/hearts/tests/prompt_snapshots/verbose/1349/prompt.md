@@ -8,6 +8,8 @@ The candidate signals are visible. Their matches are given only in the reply.
 
 ```text
 Record 1:
+  segment (The name of the segment in the question.):
+    A
   Source: respiration_dfs.respiration_A
 ```
 
@@ -20,6 +22,8 @@ Record 1:
 
 ```text
 Record 2:
+  segment (The name of the segment in the question.):
+    B
   Source: respiration_dfs.respiration_B
 ```
 
@@ -57,16 +61,11 @@ Candidate 2:
 ```text
 You are given 5-minute segments of respiration and heart rate signals from the same subject at different altitude phases.
 
-The respiration signals are the records respiration_A and respiration_B, each holding the signal 'rsp' with its timestamps.
+The two respiration signals are given first. The annotation 'segment' names them A and B.
 
-The heart rate signals are the records hr_1 and hr_2, each holding the signal 'hr' with its timestamps.
+The two heart rate signals are the candidates 1 and 2.
 
 Your task is to analyze the signals and pair which heart rate signal corresponds to which respiration signal, based on them being from the same altitude phase. The pairing should reflect which heart rate matches which respiration from the same phase.
-
-Output your pairing as a dictionary in JSON format without any other text, for example:
-{
-    "pairing": {"A": "1", "B": "2"} # or {"A": "2", "B": "1"}
-}
 ```
 
 ## Target
