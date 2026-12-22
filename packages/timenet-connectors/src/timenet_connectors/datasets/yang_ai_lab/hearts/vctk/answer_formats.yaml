@@ -1,0 +1,14 @@
+# Answer formats of the pinned HEARTS reference harness, used by HeartsPromptRenderer.
+# A format is found by the name of the label set, by the name of the scalar target, or by the task type.
+# The instructions keep the wording of the benchmark.
+
+# The benchmark also asks for a reason. The expected reply holds only the direction, because the release gives
+# no reference reason.
+direction:
+  keys: [direction]
+  instruction: |-
+    Output your final answer as a JSON object without any other text, in the following format:
+    {
+        "direction": "[forward|reversed]",
+        "reason": "[explanation of your choice]"
+    }

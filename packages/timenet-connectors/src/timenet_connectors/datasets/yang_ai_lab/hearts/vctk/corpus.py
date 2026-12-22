@@ -57,11 +57,27 @@ class VctkCorpus(HeartsCorpus[AudioTaskDef]):
         direction = _DIRECTION.validate_python(case.payload[ANSWER_KEY])
         record = _derive_record(case, original, parent, reverse=direction == 1)
         dataset.add_record(record=record)
-        prompt = PROMPTS[case.directory].substitute(speaker=case.subject("speaker_id"))
+        prompt = PROMPTS[case.directory].substitute(speaker=case.subject("speaker_id"), accent=_accent(case, original))
         task = classification_task(
             case, (record,), prompt, VOCABULARIES[case.directory], label=case.definition.options[direction]
         )
         dataset.add_tasks(tasks=[task])
+
+
+def _accent(case: Case[AudioTaskDef], original: Record) -> str:
+    """The accent of the speaker is read from the original recording.
+
+    Returns:
+        The accent as given in the speaker table of VCTK.
+
+    Raises:
+        TimeNetConnectorError: If the original recording gives no accent.
+    """
+    speaker = original.metadata.get("speaker")
+    accent = speaker.get("accent") if isinstance(speaker, Mapping) else None
+    if not isinstance(accent, str) or not accent.strip():
+        raise TimeNetConnectorError(f"{case.id}: the original VCTK recording gives no accent for the speaker")
+    return accent
 
 
 def _recording_key(case: Case[AudioTaskDef]) -> str:

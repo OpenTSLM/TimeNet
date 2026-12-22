@@ -12,7 +12,7 @@ _VCTK = Waveform(("waveform",), rate=TARGET_RATE)
 
 TASKS: dict[str, AudioTaskDef] = {
     "vctk/waveform_temporal_direction_detection": AudioTaskDef(
-        ClassificationTask, waveform=_VCTK, options=("forward", "reversed")
+        ClassificationTask, waveform=_VCTK, options=("forward", "reversed"), target_name="direction"
     ),
 }
 

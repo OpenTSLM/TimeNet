@@ -19,11 +19,8 @@ Record 1:
 ```
 
 ```text
-A raw audio waveform is provided as the signal 'audio'. This is a mono audio signal sampled at 16000 Hz. The waveform may be playing forward (normal) or time-reversed (backward). Speaker: p361. Determine whether the waveform is playing in the forward direction or has been time-reversed. Output your final answer as a JSON object without any other text, in the following format:
-{
-    "direction": "[forward|reversed]",
-    "reason": "[explanation of your choice]"
-}
+A raw audio waveform is given. This is a mono audio signal sampled at 16000 Hz. The waveform may be playing forward (normal) or time-reversed (backward). Speaker: p361 (accent: American). Determine whether the waveform is playing in the forward direction or has been time-reversed.
+Label set: direction
 Options:
   - forward
   - reversed
