@@ -1,0 +1,40 @@
+# Answer formats of the pinned HEARTS reference harness, used by HeartsPromptRenderer.
+# A format is found by the name of the label set, by the name of the scalar target, or by the task type.
+# The instructions keep the wording of the benchmark.
+
+has_cough:
+  keys: [has_cough]
+  instruction: |-
+    Output your answer in the following JSON format without any other text:
+    {
+        "has_cough": true/false
+    }
+is_covid:
+  keys: [is_covid]
+  instruction: |-
+    Output your answer in the following JSON format without any other text:
+    {
+        "is_covid": true/false
+    }
+diagnosis:
+  keys: [diagnosis]
+  instruction: |-
+    Output your answer in the following JSON format without any other text:
+    {
+        "diagnosis": "diagnosis_option"
+    }
+is_healthy:
+  keys: [is_healthy]
+  instruction: |-
+    Output your answer in the following JSON format without any other text:
+    {
+        "is_healthy": true/false
+    }
+mfcc_mean_std:
+  keys: [mfcc_mean, mfcc_std]
+  instruction: |-
+    Please output your final answer in the following JSON format without any other text:
+    {
+        "mfcc_mean": [list of 13 floats],
+        "mfcc_std": [list of 13 floats]
+    }

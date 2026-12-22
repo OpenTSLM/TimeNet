@@ -19,12 +19,8 @@ Record 1:
 ```
 
 ```text
-One audio recording is provided as the signal 'audio'. It is a cough audio sampled at 48 kHz. Analyze the audio and determine if a cough is present in the recording.
-
-Output your answer in the following JSON format without any other text:
-{
-    "has_cough": true/false
-}
+One audio recording is given. It is a cough audio sampled at 48 kHz. Analyze the audio and determine if a cough is present in the recording.
+Label set: has_cough
 Options:
   - true
   - false
