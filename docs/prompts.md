@@ -12,9 +12,8 @@ Prompt rendering turns a [Task](data-model/tasks.md) into ordered text and Signa
 model's input and expected reply. Each model then turns the parts into its own format, for example
 with its chat template.
 
-The two built-in renderers handle all eight [task types](data-model/tasks.md#built-in-task-types).
-Load a task from a dataset or register it with `add_task()` first. The prompt view relies on the
-checks that the dataset runs when it adds a task.
+All eight built-in [task types](data-model/tasks.md#built-in-task-types) can be rendered. Load
+tasks from a dataset or register them with `add_task()` before rendering.
 
 ## Render a task
 
@@ -88,26 +87,26 @@ the installed TimeNet has (hence, an upgrade that adds a value can change the dr
 
 ## Default renderers
 
-Choose a renderer for the amount of context that the model needs.
+Choose a renderer based on the information the model needs.
 
 | Renderer | Question |
 | --- | --- |
 | `BasicPromptRenderer` | The task's own prompt as it is. A classification task then gets its options, one per line, and the number of labels to answer with. The latter can be disabled with `show_options=False`. |
 | `VerbosePromptRenderer` | A prompt renderer that passes all available information to the rendered prompt. Useful for checking for information leakage in connector tests. `options=OptionSettings(...)` sets how it displays the classification options. A setting of `RANDOM` lets the seed vary it across tasks. |
 
-The reply starts with the rationale and a blank line when a rationale is present. The remaining
-items follow the order of the targets in the task.
+If a rationale is present, it is shown first, followed by a blank line. Targets are shown in
+task order.
 
 | Task | Input and reply |
 | --- | --- |
-| Classification and answer | Each label or answer takes one line. A label with a line break raises `TimeFValidationError`. |
-| Scalar prediction | The input names the quantity and unit when available. The basic renderer names them only if the task has no prompt. The reply gives the values. |
-| Temporal localization | The reply gives points and half-open intervals in seconds or steps. Target annotations retain their keys and spans. |
-| Forecasting, editing and generation | The reply contains the expected signals. An input scope does not trim the reply. |
-| Correspondence | The input lists the candidate records in order. Each match gives a one-based candidate number and, for a signal, its channel. |
+| Classification and answer | Each label or answer is shown on its own line. Line breaks in labels raise `TimeFValidationError`. |
+| Scalar prediction | The reply contains the expected values. Quantity and unit are shown where available. In basic prompts, they are used to form a question if the task has no prompt. |
+| Temporal localization | Points and intervals are shown in seconds or steps. Interval ends are excluded. Target annotations are shown with their keys and spans. |
+| Forecasting, editing and generation | The expected signals are shown in full in the reply. |
+| Correspondence | Candidates are shown in task order. Each reply names the match by candidate number, starting at 1. Signal matches also give the channel name. |
 
-A correspondence task needs an explicit candidate list. With a dataset-wide pool, the task
-alone cannot tell the renderer which choices to show, so rendering raises `TimeFValidationError`.
+Set `candidate_records` on correspondence tasks before rendering. Rendering raises
+`TimeFValidationError` if the list is empty.
 
 The renderers are part of TimeNet, so the TimeNet version fixes their text. Log `repr(renderer)`,
 which shows the renderer's class and settings, and the installed TimeNet version with a training
@@ -140,14 +139,19 @@ seconds. A selected annotation outside the scope fails with a `TimeFValidationEr
 The view holds raw values only, so the renderer decides what to write and how, for example
 `age_band: 38-52`. The basic renderer does not write the span, and the verbose renderer does.
 
-A `ScalarPredictionInputView` adds `target_name` and `unit`. A `TemporalLocalizationInputView` adds
-`mode`. A `TSCorrespondenceInputView` adds `candidates`. A `ClassificationInputView` adds
-`label_set`. All four extend `TaskInputView`.
+Some task types supply extra fields through subclasses of `TaskInputView`.
 
-The `TaskTargetView` holds the `input_view`, the `rationale` and the ordered `targets`.
-Targets can be text, numbers, annotations, spans, candidate matches, records or signals.
-Text renderers read labels and answers with `text_targets_or_raise()`. Calling that method
-on a structured reply raises `TimeFValidationError` so that a renderer cannot drop a target.
+| Input view | Extra fields |
+| --- | --- |
+| `ClassificationInputView` | `label_set` |
+| `ScalarPredictionInputView` | `target_name`, `unit` |
+| `TemporalLocalizationInputView` | `mode` |
+| `TSCorrespondenceInputView` | `candidates` |
+
+The `TaskTargetView` provides the input view, an optional rationale, and the targets in task order.
+Targets can be text, booleans, numbers, annotations, spans, candidate matches, records, or signals.
+For labels and text answers, use `text_targets_or_raise()`. A target of any other type raises
+`TimeFValidationError`.
 
 The view leaves out what a model must not see:
 

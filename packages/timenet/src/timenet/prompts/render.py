@@ -110,13 +110,13 @@ class PromptBuilder:
         return self
 
     def add_text(self, *lines: str) -> Self:
-        """Add lines of text to the prompt.
+        """Text lines are appended to the prompt.
 
         Returns:
-            The builder, so that calls can be chained.
+            The same builder for chained calls.
 
         Raises:
-            TimeFValidationError: If a line is not text, such as a target of another kind.
+            TimeFValidationError: If a line is not text.
         """
         for line in lines:
             if not isinstance(line, str):
@@ -250,23 +250,22 @@ def render(
     random_seed: int | str = 0,
     signal_formatter: SignalTextFormatter | None = None,
 ) -> RenderedPrompt:
-    """Render the input and the expected reply. For inference, use only the ``input`` parts.
+    """The model input and expected reply are rendered separately.
 
     Args:
-        task: A task in a dataset.
-        renderer: The renderer.
-        random_seed: The seed of a renderer that varies its text, such as one that shuffles the options. The
-            seed and the task's ID fix every draw, so one seed for a whole run or epoch gives each task its own
-            variant. Pass another seed, such as the next epoch, to get other variants. A str lets you combine
-            parts, such as ``f"{dataset_id}:{epoch}"``.
-        signal_formatter: How to write each Signal into the text. Without it, each Signal is a part of its own.
+        task: A task that is registered in a dataset.
+        renderer: The renderer used for both sections.
+        random_seed: An integer or string combined with the task ID to make
+            choices such as option shuffling repeatable.
+        signal_formatter: A formatter for placing signal values in the text.
+            By default, signals are returned as separate parts.
 
     Returns:
-        The input parts and the target parts.
+        The input parts and the expected reply parts.
 
     Raises:
-        TimeFValidationError: If the task is of another type, is not in a dataset, does not fit the renderer,
-            or breaks a rule of the views.
+        TimeFValidationError: If the task is unregistered, or if its type
+            or contents are unsupported by the views or renderer.
     """  # ruff: ignore[docstring-extraneous-exception] - raised by the helpers
     built = build_view(task)
     ctx = RenderContext._for_task(random_seed, str(task.id))
