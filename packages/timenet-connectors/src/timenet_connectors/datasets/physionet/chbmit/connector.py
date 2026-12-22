@@ -77,10 +77,12 @@ _AGE_DESCRIPTION = "The subject's age in years when the case was recorded, as th
 
 @dataclass(frozen=True)
 class ChbMitCase:
-    """The fetched EDF files of one case in name order. An EDF file with a seizure has its ``.seizures`` file beside it."""
+    """The fetched files of one case."""
 
     case_id: str
+    """The case as the release names it, such as ``chb01``."""
     edf_paths: tuple[Path, ...]
+    """Its EDF files in name order. An EDF file with a seizure has its ``.seizures`` file beside it."""
 
     @property
     def subject_id(self) -> str | None:
@@ -93,11 +95,14 @@ class ChbMitCase:
 
 @dataclass(frozen=True)
 class ChbMitSource:
-    """A small handle to the fetched release: the files of each case, ``SUBJECT-INFO`` and ``RECORDS``, by path."""
+    """A small handle to the fetched release, by path."""
 
     cases: tuple[ChbMitCase, ...]
+    """The fetched files of each case."""
     subject_info_path: Path
+    """``SUBJECT-INFO``: the sex and age of the subject of each case from chb01 to chb23."""
     records_path: Path
+    """``RECORDS``: every EDF file of the release."""
 
 
 @dataclass(frozen=True)

@@ -18,18 +18,14 @@ from timenet_connectors.bases.edf import reader
 
 @dataclass(frozen=True)
 class EdfChannel:
-    """One signal of an EDF header that becomes a time series.
-
-    ``index`` is its position among the signals of the header, counted from 0 and without EDF+
-    annotation signals, and ``label`` the label written there.
-    ``signal_name`` is the name of the Signal built from it. The caller derives it from the label
-    and gives a label that a header writes more than once a distinct name for each occurrence, so a
-    selection by name finds one Signal.
-    """
+    """One signal of an EDF header that becomes a time series."""
 
     index: int
+    """Position among the signals of the header, counted from 0 and without EDF+ annotation signals."""
     label: str
+    """The label the header writes for this signal."""
     signal_name: str
+    """Name of the Signal built from it. Distinct for each copy of a repeated label, so a selection by name finds one."""
     spec: TimeSeriesSpec
 
 
