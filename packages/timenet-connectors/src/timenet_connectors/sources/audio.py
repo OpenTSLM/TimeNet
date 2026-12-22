@@ -6,7 +6,7 @@ import numpy as np
 import pyarrow as pa
 
 from timenet.dataset import RegularAxis, Signal
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.types import InputModality, TimeSeriesSpec, ureg
 
 
@@ -18,13 +18,13 @@ def audio_signal(path: Path, *, name: str = "audio") -> Signal | None:
         have one value per channel at each step.
 
     Raises:
-        TimeFFormatError: If the file contains no channels.
+        TimeNetConnectorError: If the file contains no channels.
     """
     import soundfile as sf  # ruff: ignore[import-outside-top-level] - connector dependency
 
     info = sf.info(path)
     if info.channels <= 0:
-        raise TimeFFormatError(f"audio file {path} has no channels")
+        raise TimeNetConnectorError(f"audio file {path} has no channels")
     if info.frames == 0:
         return None
     shape = () if info.channels == 1 else (info.channels,)
@@ -32,7 +32,7 @@ def audio_signal(path: Path, *, name: str = "audio") -> Signal | None:
     def load() -> pa.Array:
         values, rate = sf.read(path, dtype="float32", always_2d=bool(shape))
         if rate != info.samplerate or len(values) != info.frames:
-            raise TimeFFormatError(f"audio file {path} changed after its header was read")
+            raise TimeNetConnectorError(f"audio file {path} changed after its header was read")
         return pa.FixedShapeTensorArray.from_numpy_ndarray(np.ascontiguousarray(values)) if shape else pa.array(values)
 
     return Signal.from_loader(

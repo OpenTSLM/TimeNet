@@ -45,13 +45,19 @@ class Waveform:
 
 @dataclass(frozen=True)
 class TaskDef:
-    """The task type, inputs, and allowed answers or scalar fields for a case."""
+    """The task type and allowed answers or scalar fields for a case."""
 
     task_type: type[Task]
-    inputs: tuple[str | tuple[str, ...] | Waveform, ...] = ()
     options: tuple[str, ...] = ()
     target_name: str | None = None
     fields: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, kw_only=True)
+class AudioTaskDef(TaskDef):
+    """A task definition for cases with one audio waveform as input."""
+
+    waveform: Waveform
 
 
 def load_prompts(path: Path) -> dict[str, Template]:
