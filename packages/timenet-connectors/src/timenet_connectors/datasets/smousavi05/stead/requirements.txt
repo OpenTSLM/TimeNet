@@ -1,0 +1,2 @@
+# h5py reads the waveform file, waveforms.hdf5.
+h5py>=3.10
