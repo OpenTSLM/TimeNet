@@ -3,22 +3,27 @@
 from pydantic import TypeAdapter
 
 from timenet.dataset import Record
-from timenet.errors import TimeFFormatError
+from timenet.errors import TimeNetConnectorError
 from timenet.types import Annotation, ClassificationTask
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.cases import Case
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.release import ANSWER_KEY, BooleanValue
-from timenet_connectors.datasets.yang_ai_lab.hearts_core.tasks import classification_task
-from timenet_connectors.datasets.yang_ai_lab.hearts_coswara.release import PROMPTS, SYMPTOM_NAMES, VOCABULARIES
+from timenet_connectors.datasets.yang_ai_lab.hearts.cases import Case
+from timenet_connectors.datasets.yang_ai_lab.hearts.coswara.release import (
+    PROMPTS,
+    SYMPTOM_NAMES,
+    VOCABULARIES,
+    CoswaraTaskDef,
+)
+from timenet_connectors.datasets.yang_ai_lab.hearts.release import ANSWER_KEY, BooleanValue
+from timenet_connectors.datasets.yang_ai_lab.hearts.tasks import classification_task
 
 
 _SYMPTOMS_ADAPTER = TypeAdapter(dict[str, BooleanValue])
 
 
-def convert_case(case: Case, inputs: tuple[Record, ...], participant: Record) -> ClassificationTask:
+def convert_case(case: Case[CoswaraTaskDef], inputs: tuple[Record, ...], participant: Record) -> ClassificationTask:
     """Symptoms are attached to the input record or, for survey-only cases, to the task."""
     flags = []
     values = {}
-    if "symptoms" in case.task:
+    if case.definition.symptoms:
         symptoms = _symptoms(case, participant)
         values["symptoms"] = ", ".join(
             f"{SYMPTOM_NAMES[key]}: {'yes' if value else 'no'}" for key, value in symptoms.items()
@@ -39,21 +44,21 @@ def convert_case(case: Case, inputs: tuple[Record, ...], participant: Record) ->
     return task
 
 
-def _symptoms(case: Case, participant: Record) -> dict[str, bool]:
+def _symptoms(case: Case[CoswaraTaskDef], participant: Record) -> dict[str, bool]:
     """Symptoms listed in the benchmark are compared with the Coswara survey.
 
     Returns:
         Boolean symptom values in benchmark order.
 
     Raises:
-        TimeFFormatError: If a symptom is unknown, missing from the survey, or inconsistent.
+        TimeNetConnectorError: If a symptom is unknown, missing from the survey, or inconsistent.
     """
     symptoms = _SYMPTOMS_ADAPTER.validate_python(case.payload["symptoms"])
     for key, reported in symptoms.items():
         # The pinned survey uses "True" for selected symptoms and empty cells for all other symptoms.
         value = participant.metadata.get(key)
         if key not in SYMPTOM_NAMES or not isinstance(value, str) or value not in {"True", ""}:
-            raise TimeFFormatError(f"{case.id}: unexpected Coswara symptom {key}={value!r}")
+            raise TimeNetConnectorError(f"{case.id}: unexpected Coswara symptom {key}={value!r}")
         if reported != (value == "True"):
-            raise TimeFFormatError(f"{case.id}: symptom {key} differs from the original participant metadata")
+            raise TimeNetConnectorError(f"{case.id}: symptom {key} differs from the original participant metadata")
     return symptoms
