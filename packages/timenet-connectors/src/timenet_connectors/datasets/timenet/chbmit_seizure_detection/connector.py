@@ -30,17 +30,31 @@ from timenet_connectors.datasets.timenet.chbmit_seizure_detection.windows import
 
 # Whole subjects, so no child is in two splits. Chosen by hand, as the README describes: validation
 # and test each hold four subjects, about 15 % of the 182 seizures, one boy and a spread of ages.
+# A literal with one line per subject, so ruff refuses a subject that is given twice.
 SUBJECT_SPLITS = {
-    **dict.fromkeys(("chb03", "chb10", "chb14", "chb23"), Split.VALIDATION),
-    **dict.fromkeys(("chb05", "chb08", "chb13", "chb18"), Split.TEST),
-    **dict.fromkeys(
-        (
-            "chb01", "chb02", "chb04", "chb06", "chb07", "chb09", "chb11",
-            "chb12", "chb15", "chb16", "chb17", "chb19", "chb20", "chb22",
-        ),
-        Split.TRAIN,
-    ),
-}  # fmt: skip
+    "chb03": Split.VALIDATION,
+    "chb10": Split.VALIDATION,
+    "chb14": Split.VALIDATION,
+    "chb23": Split.VALIDATION,
+    "chb05": Split.TEST,
+    "chb08": Split.TEST,
+    "chb13": Split.TEST,
+    "chb18": Split.TEST,
+    "chb01": Split.TRAIN,
+    "chb02": Split.TRAIN,
+    "chb04": Split.TRAIN,
+    "chb06": Split.TRAIN,
+    "chb07": Split.TRAIN,
+    "chb09": Split.TRAIN,
+    "chb11": Split.TRAIN,
+    "chb12": Split.TRAIN,
+    "chb15": Split.TRAIN,
+    "chb16": Split.TRAIN,
+    "chb17": Split.TRAIN,
+    "chb19": Split.TRAIN,
+    "chb20": Split.TRAIN,
+    "chb22": Split.TRAIN,
+}
 
 
 @dataclass(frozen=True)
