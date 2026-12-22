@@ -1,4 +1,4 @@
-"""Task definitions and prompts for HEARTS coswara."""
+"""Task definitions and prompt templates for HEARTS Coswara."""
 
 from pathlib import Path
 

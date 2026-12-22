@@ -1,4 +1,4 @@
-"""Derive Coswara benchmark inputs from original recordings and participant metadata."""
+"""HEARTS cases built from Coswara audio and participant metadata."""
 
 from pathlib import Path
 from typing import cast
@@ -23,22 +23,21 @@ from timenet_connectors.sources.huggingface_hub import hub_snapshot
 
 
 class HeartsCoswaraConnector(BaseConnector[list[Path]]):
-    """Keep Coswara originals separate from the HEARTS selection and labels."""
+    """Coswara audio and survey responses are selected for the HEARTS classification tasks."""
 
     async def download_async(self, cache_dir: Path) -> list[Path]:  # ruff: ignore[no-self-use]
-        """Fetch pinned benchmark selections and annotations.
+        """The Coswara cases are downloaded from the fixed HEARTS revision.
 
         Returns:
-            The frozen release root.
+            Paths to the downloaded release roots.
         """
         return [await hub_snapshot(REPO, REVISION, cache_dir, ("coswara/*/*.pkl",))]
 
     def compose(self, raw_refs: list[Path], context: BuildContext) -> TimeFDataset:
-        """Create child-owned mono recordings and the five Coswara task types.
+        """Coswara inputs are built with mono audio or symptom data, according to task type.
 
         Returns:
-            The benchmark child, with provenance for waveform and symptoms-only cases.
-
+            The HEARTS Coswara task dataset with references to its sources.
         """
         root = raw_refs[0]
         requested = set()
@@ -69,13 +68,13 @@ class HeartsCoswaraConnector(BaseConnector[list[Path]]):
 
 
 def _audio_record(case: Case, original: Record) -> Record:
-    """Build a mono benchmark recording with its audio quality annotation.
+    """A mono recording is built with its audio quality annotation.
 
     Returns:
-        The child-owned audio record.
+        The audio record used by the benchmark.
 
     Raises:
-        TimeFFormatError: If the original recording has no audio.
+        TimeFFormatError: If the source record has no audio.
     """
     if not original.signals:
         raise TimeFFormatError(f"{case.id}: original Coswara recording has no audio")
