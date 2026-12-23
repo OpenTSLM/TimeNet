@@ -44,7 +44,9 @@ ground motion. Also keep together the ids with nearly the same origin time and p
 rare: 77 ids cover events more than one minute apart *(measured)*.
 
 Noise needs a split too. 41,246 noise traces (17.5 %) share 18 s of samples with another noise trace
-of the same station *(measured)*, so keep the noise traces of one station together.
+of the same station *(measured)*, so keep the noise traces of one station together. A split by date
+does not work: 45 % of the noise traces are from 15 and 16 January 2018, and 0.1 % of the earthquake
+traces *(measured)*.
 
 ### Who picked an arrival
 
@@ -87,7 +89,7 @@ samples are in counts, and the release does not hold the instrument responses.
 ## Known problems of the release
 
 - **Noise is easy to tell from earthquakes for the wrong reasons.** The paper describes a de-signaling
-  step and a band-pass filter for the noise only. All 59,461 traces with the channel code `HN`
+  step for the noise only. All 59,461 traces with the channel code `HN`
   (accelerometers) are noise. In 17,009 noise traces (7.2 %) the three components are identical, and
   in no earthquake trace. All of these numbers are *(measured)*. The STEAD README says that fewer than
   4 % are identical. Do not show a model the start time or the station: only earthquake traces start
@@ -111,9 +113,9 @@ samples are in counts, and the release does not hold the instrument responses.
 - **Wrong distances.** 190 distances differ by more than 10 km and 5 % from the value that the
   coordinates give *(measured)*. In four of them the station coordinates are wrong instead: 67 traces
   of `B081.PB`, `S44A.N4` and `S39B.N4` state a position that is 2 to 4 degrees off *(measured)*.
-- **Uncertainties of 0 km.** `source_horizontal_uncertainty_km` is exactly 0 in 119,740 earthquake
-  traces, nearly all with ids that start with `ak` or `nn` *(measured)*. It probably means that the
-  catalog did not state one.
+- **Depths and uncertainties of 0 km.** The depth is exactly 0 in 15,936 earthquake traces,
+  `source_horizontal_uncertainty_km` in 119,740 and `source_depth_uncertainty_km` in 12,724
+  *(measured)*. Most of these zeros probably mean that the catalog did not determine a value.
 - **More than one magnitude for an earthquake.** 8,321 earthquake ids have traces with different
   magnitudes on the same scale. The difference is above 0.3 for 398 ids with 1,826 traces *(measured)*.
 - **S arrivals that do not fit the distance.** The distance divided by the time from P to S is about
