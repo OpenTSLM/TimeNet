@@ -37,6 +37,8 @@ packages/timenet-connectors/src/timenet_connectors/datasets/<org>/<name>/
   __init__.py      # re-exports CONNECTOR (and the class) from connector.py
   connector.py     # the BaseConnector subclass; ends with CONNECTOR = <YourClass>
   dataset.yaml     # the dataset card, read by metadata()
+  README.md        # notes for users; lists every data fix (required with the
+                   # `data-fixes` tag, otherwise optional)
   requirements.txt # the libraries this connector needs, installed into the
                    # environment its build runs in (optional)
 ```
