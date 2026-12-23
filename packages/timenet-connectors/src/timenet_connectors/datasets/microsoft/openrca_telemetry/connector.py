@@ -2,8 +2,9 @@
 
 from collections.abc import Callable, Iterator, Mapping
 import csv
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from functools import lru_cache, partial
 import hashlib
 from itertools import pairwise
@@ -23,13 +24,22 @@ import pyarrow.parquet as pq
 from timenet.dataset import Record, Signal, Source, TimeFDataset
 from timenet.dataset.axis import IrregularAxis
 from timenet.errors import TimeNetConnectorError, TimeNetDownloadError
-from timenet.types import InputModality, MissingReason, MissingValues, TimeInterval, TimeOrigin, TimeSeriesSpec
+from timenet.types import (
+    US_PER_S,
+    InputModality,
+    MissingReason,
+    MissingValues,
+    TimeInterval,
+    TimeOrigin,
+    TimeSeriesSpec,
+)
 from timenet.types.clock import unix_us
 from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
 
 
 _DIGESTS: dict[str, str] = json.loads(Path(__file__).with_name("checksums.json").read_text())
-_DAY_US = 86_400_000_000
+_DAY_US = 24 * 60 * 60 * US_PER_S
+_US_PER_MS = 1_000
 _EVENT_ROWS = 131_072
 _NUMBERS = {
     "rr",
@@ -48,22 +58,59 @@ _KEYS = ("cmdb_id", "kpi_name", "name", "bomc_id", "itemid", "tc", "service", "s
 _Load = Callable[[str, int], pa.Table]
 
 
+class Deployment(StrEnum):
+    """The two Market installations are recorded separately."""
+
+    BANK = "Bank"
+    MARKET_1 = "Market/cloudbed-1"
+    MARKET_2 = "Market/cloudbed-2"
+    TELECOM = "Telecom"
+
+
 @dataclass(frozen=True)
-class _Day:
-    system: str
+class RecordingDay:
+    """A recording is identified by its deployment and local calendar date."""
+
+    system: Deployment
     date: str
+    zone: ClassVar[ZoneInfo] = ZoneInfo("Asia/Shanghai")
+    timezone: str = field(init=False, default=zone.key)
+
+    @classmethod
+    def from_record(cls, record: Record) -> "RecordingDay":
+        """The recording identity is read from the stored metadata.
+
+        Returns:
+            The deployment and local recording day.
+
+        Raises:
+            TimeNetConnectorError: If the deployment, date or timezone is invalid.
+        """
+        try:
+            system = Deployment(record.metadata["system"])
+            date = record.metadata["date"]
+            if not isinstance(date, str) or record.metadata.get("timezone") != cls.zone.key:
+                raise TimeNetConnectorError(f"Invalid OpenRCA recording {record.id}: {record.metadata}")
+            datetime.strptime(date, "%Y_%m_%d")
+        except (KeyError, ValueError) as exc:
+            raise TimeNetConnectorError(f"Invalid OpenRCA recording {record.id}: {record.metadata}") from exc
+        return cls(system, date)
 
     @property
-    def midnight(self) -> int:
-        return unix_us(datetime.strptime(self.date, "%Y_%m_%d").replace(tzinfo=ZoneInfo("Asia/Shanghai")))
+    def midnight_us(self) -> int:
+        """Local midnight is expressed in Unix microseconds."""
+        return unix_us(datetime.strptime(self.date, "%Y_%m_%d").replace(tzinfo=self.zone))
 
-    def factor(self, kind: str) -> int:
+    def timestamp_factor_to_us(self, kind: str) -> int:
+        """The source clock unit is selected by deployment, table kind and date."""
         # The last three Bank trace files were published in seconds.
-        if self.system == "Telecom":
-            return 1000
-        if kind != "trace" or (self.system == "Bank" and self.date in {"2021_03_23", "2021_03_24", "2021_03_25"}):
-            return 1_000_000
-        return 1000
+        if self.system == Deployment.TELECOM:
+            return _US_PER_MS
+        if kind != "trace" or (
+            self.system == Deployment.BANK and self.date in {"2021_03_23", "2021_03_24", "2021_03_25"}
+        ):
+            return US_PER_S
+        return _US_PER_MS
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,13 +155,13 @@ class _Table:
     name: str
     specs: dict[str, TimeSeriesSpec]
     slices: list[_Slice]
-    factor: int
+    timestamp_factor_to_us: int
 
     def source(self, load: _Load, origin: int) -> Source:
         return Source(
             self.name,
             sources=[part.source(load, origin, self.specs) for part in self.slices],
-            metadata={"timestamp_factor_to_us": self.factor},
+            metadata={"timestamp_factor_to_us": self.timestamp_factor_to_us},
         )
 
 
@@ -158,9 +205,9 @@ def _slices(file: str, batch: int, rows: pa.Table, keys: list[str]) -> Iterator[
         yield _Slice(file, batch, start, stop - start, int(times[start]), int(times[stop - 1]), labels)
 
 
-def _stage(db: duckdb.DuckDBPyConnection, path: Path, member: str, day: _Day, root: Path) -> _Table:
+def _stage(db: duckdb.DuckDBPyConnection, path: Path, member: str, day: RecordingDay, root: Path) -> _Table:
     kind, filename = member.rsplit("/", 2)[-2:]
-    factor = day.factor(kind)
+    factor = day.timestamp_factor_to_us(kind)
     with path.open(encoding="utf-8-sig", newline="") as stream:
         header = next(csv.reader(stream), [])
     timestamp = "timestamp" if "timestamp" in header else "startTime"
@@ -206,16 +253,17 @@ def _stage(db: duckdb.DuckDBPyConnection, path: Path, member: str, day: _Day, ro
     return _Table(f"{kind}/{filename}", specs, slices, factor)
 
 
-def _record(day: _Day, tables: list[_Table], load: _Load) -> Record:
-    origin = min(day.midnight, *(s.first for table in tables for s in table.slices))
-    end = max(day.midnight + _DAY_US, max(s.last for table in tables for s in table.slices) + 1)
-    if origin < day.midnight - _DAY_US or end > day.midnight + 2 * _DAY_US:
+def _record(day: RecordingDay, tables: list[_Table], load: _Load) -> Record:
+    midnight = day.midnight_us
+    origin = min(midnight, *(s.first for table in tables for s in table.slices))
+    end = max(midnight + _DAY_US, max(s.last for table in tables for s in table.slices) + 1)
+    if origin < midnight - _DAY_US or end > midnight + 2 * _DAY_US:
         raise TimeNetConnectorError(f"{day}: timestamps outside the expected date range")
     return Record(
         start_time=TimeOrigin(origin),
         time_span=TimeInterval.micros(0, end - origin),
         sources=[table.source(load, origin) for table in tables],
-        metadata={"system": day.system, "date": day.date, "timezone": "Asia/Shanghai"},
+        metadata=asdict(day),
     )
 
 
@@ -225,7 +273,7 @@ class _Input:
     member: str
     digest: str
 
-    def prepare(self, db: duckdb.DuckDBPyConnection, day: _Day, root: Path) -> _Table:
+    def prepare(self, db: duckdb.DuckDBPyConnection, day: RecordingDay, root: Path) -> _Table:
         try:
             with self.path.open("rb") as stream:
                 if hashlib.file_digest(stream, "sha256").hexdigest() != self.digest:
@@ -257,10 +305,13 @@ class OpenRCATelemetryConnector(
         if files.keys() != self.DIGESTS.keys():
             raise TimeNetConnectorError(f"Unexpected OpenRCA file inventory: {files.keys() ^ self.DIGESTS.keys()}")
         dataset = TimeFDataset(metadata=self.metadata())
-        days: dict[_Day, list[_Input]] = {}
+        days: dict[RecordingDay, list[_Input]] = {}
         for member, digest in self.DIGESTS.items():
-            system, relative = member.split("/telemetry/")
-            day = _Day(system, relative.split("/")[0])
+            try:
+                system, relative = member.split("/telemetry/")
+                day = RecordingDay(Deployment(system), relative.split("/")[0])
+            except ValueError as exc:
+                raise TimeNetConnectorError(f"Unknown OpenRCA deployment in {member}") from exc
             days.setdefault(day, []).append(_Input(files[member], member, digest))
         # Each build has its own files. They are kept alive by the lazy loaders.
         staging = TemporaryDirectory(prefix="openrca-")
