@@ -46,14 +46,7 @@ class Tulu3PersonasIFConnector(
     """Connector for the Hub repo ``allenai/tulu-3-sft-personas-instruction-following``."""
 
     def convert(self, files: Mapping[str, Path]) -> TimeFDataset:
-        """Build one training task per row.
-
-        Args:
-            files: The parquet file of the train split.
-
-        Returns:
-            The dataset. It has tasks and no Records.
-        """
+        """Build one training task per row."""
         dataset = TimeFDataset(metadata=self.metadata())
         # The source also has a `prompt` column, which repeats the user message.
         reader = ParquetDataReader(
