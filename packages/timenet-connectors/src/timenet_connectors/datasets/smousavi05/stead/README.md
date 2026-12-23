@@ -58,7 +58,8 @@ The `source` of each `p_arrival` and `s_arrival` annotation is the status that t
 
 The `weight` in the occurrence metadata is the release's number between 0 and 1 for the quality of the
 pick. For `autopicker`, a higher weight is a more certain pick. For the other two, the release does
-not say what the number means, and 17,611 P weights and 74,898 S weights are exactly 0 *(measured)*.
+not say what the number means, and 17,611 of their P weights and 74,892 of their S weights are
+exactly 0 *(measured)*.
 
 ### The coda end is an annotation, not a target
 
@@ -80,6 +81,8 @@ samples are in counts, and the release does not hold the instrument responses.
   from the value that the coordinates give *(measured)*. The coordinates are in the record metadata.
 - **One coda end.** `TRF.AK_20150225093858_EV` states sample 6000, and its last sample is 5999.
 - **The distance in degrees.** It repeats the distance in km.
+- **The network code `NA`.** The SeisBench table lost this code, so the 44 traces of `SABA.NA` and
+  `SMRT.NA` have no `network_code` annotation. Their `trace_name` states it.
 
 ## Known problems of the release
 
@@ -89,6 +92,10 @@ samples are in counts, and the release does not hold the instrument responses.
   in no earthquake trace. All of these numbers are *(measured)*. The STEAD README says that fewer than
   4 % are identical. Do not show a model the start time or the station: only earthquake traces start
   at a fraction of a second, and 99 % of them do *(measured)*.
+- **The frequencies above about 20 Hz show the category too.** In 4,000 sampled traces, 29 % of the
+  earthquake traces hold almost no energy from 26 to 40 Hz, but only 3 % of the noise traces. For the
+  channel code `BH` it is nearly all earthquake traces and 17 % of the noise traces *(measured)*. To
+  compare the two fairly, filter both to the same lower band.
 - **The P arrival is easy to guess.** 78 % of the P arrivals lie exactly 4, 5, 6, 7, 8, 9 or 10 s after
   the start of the trace. For the `manual` and `automatic` picks it is 100 % *(measured)*. Cut each
   trace at a random position before you train or test a model that picks arrivals.
@@ -99,7 +106,10 @@ samples are in counts, and the release does not hold the instrument responses.
   and the same `earthquake_id`, with P arrivals at most 1 s apart *(measured)*. Most show the same
   recording, cut at another start time. A split by id keeps them together, but they count twice.
 - **Wrong distances.** 190 distances differ by more than 10 km and 5 % from the value that the
-  coordinates give *(measured)*.
+  coordinates give *(measured)*. In four of them the station coordinates are wrong instead: 67 traces
+  of `B081.PB`, `S44A.N4` and `S39B.N4` state a position that is 2 to 4 degrees off *(measured)*.
+- **More than one magnitude for an earthquake.** 8,321 earthquake ids have traces with different
+  magnitudes on the same scale. The difference is above 0.3 for 398 ids with 1,826 traces *(measured)*.
 - **S arrivals that do not fit the distance.** The distance divided by the time from P to S is about
   8 km/s in most traces, and above 15 km/s in 1,599 *(measured)*. Of these, 943 come from the stations
   `GDXB.NC`, `AAM1.ZQ`, `AAM2.ZQ`, `AAM3.ZQ` and `AAM4.ZQ`.
