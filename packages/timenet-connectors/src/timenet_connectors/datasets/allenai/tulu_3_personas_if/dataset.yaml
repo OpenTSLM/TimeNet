@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: allenai/tulu-3-personas-if
+dataset_version: 1.0.0
+name: Tülu 3 Personas Instruction Following
+description: >-
+  Text-only instruction following: 29,980 instructions written from the view of synthetic
+  personas, each with one to three constraints on the answer and one reply. The tasks have a
+  prompt and a target, and no time series.
+
+  The source has only a train split, so every task is in train. Every row is kept with its text
+  unchanged. The metadata of a task holds the id of the source row and its constraint labels, such
+  as "length constraints:number of words". There are 25 labels. They name the kind of constraint
+  and not its value.
+
+  Data quality note: 20 prompts are only a refusal, such as "I'm sorry, I can't assist with that
+  request." 19 of them have the same prompt and reply, so 18 rows repeat another row. About 190
+  other replies start with a refusal. More than 380 prompts contain the raw text of a constraint label,
+  such as "punctuation:use no comma". Some constraint labels do not match their prompt.
+
+  License note: the prompts and replies were generated with GPT-4o, as the Tülu 3 paper states.
+  The terms of OpenAI do not allow the use of output "to develop models that compete with OpenAI".
+  See https://openai.com/policies/row-terms-of-use/
+license: ODC-By-1.0
+source_url: https://huggingface.co/datasets/allenai/tulu-3-sft-personas-instruction-following
+citation: >-
+  Lambert et al. Tulu 3: Pushing Frontiers in Open Language Model Post-Training.
+  https://arxiv.org/abs/2411.15124
+domains:
+  - general
+tags:
+  - instruction-following
+  - text-only
+  - generated-supervision
+  - huggingface
