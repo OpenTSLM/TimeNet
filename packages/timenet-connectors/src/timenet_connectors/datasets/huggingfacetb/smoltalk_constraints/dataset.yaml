@@ -9,11 +9,13 @@ description: >-
   and a target, and no time series. The source is the smol-constraints config of SmolTalk.
 
   The train split (34,424 tasks) and the test split (1,812 tasks) are the splits of the source,
-  and every row is kept with its text unchanged. The source holds 126 exact duplicates of other
-  rows, and 173 test tasks have a prompt that is also in the train split. Some prompts state only
-  constraints and no question, so their replies are filler text. In 1,276 tasks (72 of them test
-  tasks) the prompt already contains the full reply. More than 2,800 prompts contain a slot of the
-  generation template, such as [keyword], and some of them never define it.
+  and every row is kept with its text unchanged.
+
+  Data quality note: the source holds 126 exact duplicates of other rows, and 173 test tasks have
+  a prompt that is also in the train split. Some prompts state only constraints and no question,
+  so their replies are filler text. In 1,276 tasks (72 of them test tasks) the prompt already
+  contains the full reply. More than 2,800 prompts contain a slot of the generation template,
+  such as [keyword], and some of them never define it.
 
   License note: the prompts and replies were generated with Qwen2.5-72B-Instruct. Its license
   asks for "Built with Qwen" or "Improved using Qwen" in the product documentation of a model
