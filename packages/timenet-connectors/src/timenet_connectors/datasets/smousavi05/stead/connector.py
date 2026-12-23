@@ -72,8 +72,6 @@ class AnnotationKey(StrEnum):
     CHANNEL_CODE = "channel_code"
 
 
-_LOCALIZED_KEYS = (AnnotationKey.P_ARRIVAL, AnnotationKey.S_ARRIVAL, AnnotationKey.CODA_END)
-
 _EARTHQUAKE = "earthquake"
 _NOISE = "noise"
 _TRACE_CATEGORIES = LabelSet(
@@ -85,7 +83,7 @@ _TRACE_CATEGORIES = LabelSet(
 )
 
 _CLASSIFICATION_PROMPT = "Does this seismogram show a local earthquake or only noise?"
-_LOCALIZATION_PROMPT = "Locate the P arrival, the S arrival and the end of the coda of the earthquake."
+_LOCALIZATION_PROMPT = "Locate the P arrival and the S arrival of the earthquake."
 _MAGNITUDE_PROMPT = "What is the magnitude of the earthquake, on the given scale?"
 
 # The columns that stay in the record metadata as the release states them. The other earthquake
@@ -206,12 +204,12 @@ def _iter_record_tasks(record: Record) -> Iterator[Task]:
         targets=_EARTHQUAKE if AnnotationKey.P_ARRIVAL in annotations else _NOISE,
         label_set=_TRACE_CATEGORIES,
     )
-    # The prompt asks for all three times, so a trace without a coda end gets no localization task.
-    if AnnotationKey.CODA_END in annotations:
+    if AnnotationKey.P_ARRIVAL in annotations:
         yield TemporalLocalizationTask(
             inputs=[record],
             prompt=_LOCALIZATION_PROMPT,
-            target_annotations=[annotations[key] for key in _LOCALIZED_KEYS],
+            # The coda end is no target: a fifth of them are limits of the algorithm (see README.md).
+            target_annotations=[annotations[AnnotationKey.P_ARRIVAL], annotations[AnnotationKey.S_ARRIVAL]],
             # Some traces hold a second earthquake that the release does not mark (see README.md).
             mode=LocalizationMode.SPARSE,
         )

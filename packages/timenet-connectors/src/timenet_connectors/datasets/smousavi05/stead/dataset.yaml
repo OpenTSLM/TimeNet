@@ -10,13 +10,14 @@ description: >-
   authors, and the instrument response is not removed.
 
   Each trace is one record. Each has a classification task, earthquake or noise. Each earthquake
-  trace also has a localization task, for its P arrival, S arrival and coda end, and a scalar
+  trace also has a localization task, for its P arrival and S arrival, and a scalar
   prediction task for its magnitude, given the magnitude scale. STEAD defines no split, so the
   tasks have none.
 
   Not every label comes from a person. The authors' PhaseNet model picked 24 % of the P arrivals
-  and 32 % of the S arrivals, and an algorithm computed the coda ends. The source of each arrival
-  annotation says who picked it.
+  and 32 % of the S arrivals, and the source of each arrival annotation says who picked it. An algorithm
+  computed the coda ends. They are annotations and not targets, because 19 % of them are one of four
+  fixed values.
 
   Warning: noise differs from earthquakes in more than the earthquake. The paper describes a
   de-signaling step and a band-pass filter for the noise only, every accelerometer trace (channel
@@ -24,9 +25,8 @@ description: >-
   arrivals lie at a whole second, 4 to 10 s after the start of the trace.
 
   The files come from the SeisBench copy of STEAD. This build leaves out its split and the back
-  azimuths, some of which are wrong. It also leaves out the localization task of one trace whose
-  coda end lies after its last sample, and the magnitude task of 17 traces without a magnitude
-  scale.
+  azimuths, some of which are wrong. It also leaves out one coda end that lies after its trace,
+  and the magnitude task of 17 traces without a magnitude scale.
 license: CC-BY-4.0
 source_url: https://github.com/smousavi05/STEAD
 citation: >-

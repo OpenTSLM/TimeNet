@@ -147,7 +147,6 @@ def test_earthquake_tasks_ask_for_category_arrivals_and_magnitude(dataset):
     assert [(one.key, one.span, one.source) for one in localization.target_annotations] == [
         ("p_arrival", TimePoint.micros(7_000_000), "manual"),
         ("s_arrival", TimePoint.micros(18_942_500), "autopicker"),
-        ("coda_end", TimePoint.micros(28_960_000), None),
     ]
 
     assert isinstance(magnitude, ScalarPredictionTask)
@@ -166,10 +165,10 @@ def test_trace_without_magnitude_scale_has_no_magnitude_task(dataset):
     assert task_types == [ClassificationTask, TemporalLocalizationTask]
 
 
-def test_trace_with_coda_end_after_the_last_sample_has_no_localization_task(dataset):
-    assert [type(task) for task in _tasks(dataset, _LATE_CODA)] == [ClassificationTask, ScalarPredictionTask]
-    spans = {one.key for one in _record(dataset, _LATE_CODA["trace_name_original"]).annotations if one.span}
-    assert spans == {"p_arrival", "s_arrival"}
+@pytest.mark.parametrize(("trace", "coda_ends"), [(_EARTHQUAKE, [TimePoint.micros(28_960_000)]), (_LATE_CODA, [])])
+def test_coda_end_is_an_annotation_unless_it_lies_after_the_last_sample(dataset, trace, coda_ends):
+    annotations = _record(dataset, trace["trace_name_original"]).annotations
+    assert [one.span for one in annotations if one.key == "coda_end"] == coda_ends
 
 
 @pytest.mark.parametrize(

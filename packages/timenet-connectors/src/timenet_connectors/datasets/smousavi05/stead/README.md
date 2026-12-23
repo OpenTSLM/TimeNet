@@ -14,7 +14,7 @@ train or test on the labels.
 | earthquake traces | 1,030,231, with 441,705 earthquake ids |
 | noise traces | 235,426 |
 | `ClassificationTask`: earthquake or noise | 1,265,657 |
-| `TemporalLocalizationTask`: P arrival, S arrival, coda end | 1,030,230 |
+| `TemporalLocalizationTask`: P arrival and S arrival | 1,030,231 |
 | `ScalarPredictionTask`: magnitude | 1,030,214 |
 
 All counts are *(measured)*. The conversion needs about 13 GB of memory, because every record stays
@@ -43,6 +43,9 @@ ids, but come from the same station with P arrivals at most 1 s apart *(measured
 ground motion. Also keep together the ids with nearly the same origin time and place. The reverse is
 rare: 77 ids cover events more than one minute apart *(measured)*.
 
+Noise needs a split too. 41,246 noise traces (17.5 %) share 18 s of samples with another noise trace
+of the same station *(measured)*, so keep the noise traces of one station together.
+
 ### Who picked an arrival
 
 The `source` of each `p_arrival` and `s_arrival` annotation is the status that the release states:
@@ -54,7 +57,15 @@ The `source` of each `p_arrival` and `s_arrival` annotation is the status that t
 | `automatic` | the software of a seismic network | 1.8 % | 0.6 % |
 
 The `weight` in the occurrence metadata is the release's measure of the uncertainty of the pick, from
-0 to 1. The `coda_end` comes from an algorithm that follows the envelope of the signal.
+0 to 1.
+
+### The coda end is an annotation, not a target
+
+An algorithm that follows the envelope of the signal computed the coda ends. 19.1 % of them are exactly
+sample 3199, 5900, 3100 or 5999 *(measured)*, which look like limits where the algorithm stopped. In
+400 sampled traces with the value 5900, the motion just before that sample is still about 11 times as
+strong as the noise before the P arrival *(measured)*. The localization task therefore asks for the P
+arrival and the S arrival only. The `coda_end` annotation keeps the value of the release.
 
 ### The magnitude comes with its scale
 
@@ -66,8 +77,7 @@ samples are in counts, and the release does not hold the instrument responses.
 
 - **Back azimuth.** The STEAD README says that some values are misplaced. 8.9 % differ by more than 5°
   from the value that the coordinates give *(measured)*. The coordinates are in the record metadata.
-- **One coda end.** `TRF.AK_20150225093858_EV` states sample 6000, and its last sample is 5999. The
-  trace has no localization task, because the prompt asks for the coda end.
+- **One coda end.** `TRF.AK_20150225093858_EV` states sample 6000, and its last sample is 5999.
 - **The distance in degrees.** It repeats the distance in km.
 
 ## Known problems of the release
@@ -83,6 +93,9 @@ samples are in counts, and the release does not hold the instrument responses.
 - **Second earthquakes.** In 479 traces, the P arrival of another STEAD earthquake at the same station
   lies inside the trace, and the trace does not mark it *(measured)*. The localization tasks are
   therefore `SPARSE`.
+- **Recordings that are in the release twice.** More than 19,000 pairs of traces have the same station
+  and the same `earthquake_id`, with P arrivals at most 1 s apart *(measured)*. Most show the same
+  recording, cut at another start time. A split by id keeps them together, but they count twice.
 - **Wrong distances.** 190 distances differ by more than 10 km and 5 % from the value that the
   coordinates give *(measured)*.
 - **Dead components.** At least one component is constant in 3,901 noise traces and 782 earthquake
