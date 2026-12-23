@@ -40,9 +40,11 @@ header clock to place each file, which crosses midnight correctly because the he
 It keeps that clock as the `recording_start_local` annotation of each record, whose description
 says that the date is a surrogate.
 
-`RECORDS` lists every EDF file of the release. The connector checks that a case holds exactly the
-files that `RECORDS` lists for it, because a case that misses its earliest file would start too
-late. `RECORDS` lists the same 686 EDF files as `SHA256SUMS.txt` *(measured)*.
+`SHA256SUMS.txt` lists every file of the release. The connector checks that a case holds exactly
+the EDF files that it lists for the case, because a case that misses its earliest file would start
+too late. It also checks that an EDF file has a `.seizures` file exactly when the list names one,
+because a missing one would read as no seizure. `RECORDS` lists the same 686 EDF files
+*(measured)*, and the connector does not read it.
 
 ### Channels come from each file
 
