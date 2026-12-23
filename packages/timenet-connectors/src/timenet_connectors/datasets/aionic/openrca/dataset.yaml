@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: aionic/openrca
+dataset_version: 1.0.0
+name: OpenRCA with direct time-series inputs
+description: >-
+  Aionic's experimental metrics-only version of Microsoft OpenRCA. Each of the 335
+  test questions includes selected time series from the incident and up to 30 minutes
+  of preceding history. Use BasicPromptRenderer to see the series and their captions.
+  The 72 single-failure questions asking only for a component or reason have class
+  labels. The other questions retain the original structured answers. Logs, traces
+  and unselected metrics are unavailable to the model. Some incidents may require
+  that evidence. Scores are not directly comparable with the agent benchmark.
+parents:
+  benchmark: microsoft/openrca@2.0.0
+license: CC-BY-NC-4.0
+license_url: https://creativecommons.org/licenses/by-nc/4.0/
+citation: >-
+  Xu, J., Zhang, Q., Zhong, Z., He, S., Zhang, C., Lin, Q., Pei, D., He, P., Zhang, D., and Zhang,
+  Q. (2025). OpenRCA: Can Large Language Models Locate the Root Cause of Software Failures? ICLR
+  2025. https://proceedings.iclr.cc/paper_files/paper/2025/hash/d29b8d53678015079e1d245c023e49d2-Abstract-Conference.html
+access: open
+domains:
+  - observability
+tags:
+  - observability
+  - root-cause-analysis
+  - aiops
+  - qa
+  - metrics
