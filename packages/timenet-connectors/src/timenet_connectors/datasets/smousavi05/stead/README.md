@@ -96,6 +96,9 @@ samples are in counts, and the release does not hold the instrument responses.
   earthquake traces hold almost no energy from 26 to 40 Hz, but only 3 % of the noise traces. For the
   channel code `BH` it is nearly all earthquake traces and 17 % of the noise traces *(measured)*. To
   compare the two fairly, filter both to the same lower band.
+- **So does the first sample.** Many traces fade in from exactly 0 and fade out to 0. In 3,000 sampled
+  traces of each category, 84 % of the earthquake traces and 45 % of the noise traces do
+  *(measured)*. Cut the first and the last 3 s of both.
 - **The P arrival is easy to guess.** 78 % of the P arrivals lie exactly 4, 5, 6, 7, 8, 9 or 10 s after
   the start of the trace. For the `manual` and `automatic` picks it is 100 % *(measured)*. Cut each
   trace at a random position before you train or test a model that picks arrivals.
@@ -108,6 +111,9 @@ samples are in counts, and the release does not hold the instrument responses.
 - **Wrong distances.** 190 distances differ by more than 10 km and 5 % from the value that the
   coordinates give *(measured)*. In four of them the station coordinates are wrong instead: 67 traces
   of `B081.PB`, `S44A.N4` and `S39B.N4` state a position that is 2 to 4 degrees off *(measured)*.
+- **Uncertainties of 0 km.** `source_horizontal_uncertainty_km` is exactly 0 in 119,740 earthquake
+  traces, nearly all with ids that start with `ak` or `nn` *(measured)*. It probably means that the
+  catalog did not state one.
 - **More than one magnitude for an earthquake.** 8,321 earthquake ids have traces with different
   magnitudes on the same scale. The difference is above 0.3 for 398 ids with 1,826 traces *(measured)*.
 - **S arrivals that do not fit the distance.** The distance divided by the time from P to S is about
