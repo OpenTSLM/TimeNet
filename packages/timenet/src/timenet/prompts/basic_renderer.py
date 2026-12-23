@@ -58,8 +58,7 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
         prompt += annotations_prompt(task.dataset_annotations)
         if isinstance(task, TSCorrespondenceInputView):
             for number, candidate in enumerate(task.candidates, start=1):
-                prompt.add_text(f"Candidate {number}:")
-                prompt += record_prompt(candidate)
+                prompt += record_prompt(candidate, name=f"Candidate {number}")
         prompt += question_prompt(task, show_options=self.show_options)
         return prompt
 
@@ -69,9 +68,11 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
         return target_prompt(task)
 
 
-def record_prompt(record: RecordView) -> PromptBuilder:
-    """Signals are shown before annotations on records and sources."""
+def record_prompt(record: RecordView, *, name: str | None = None) -> PromptBuilder:
+    """Signals are shown before the name of a candidate and before annotations on records and sources."""
     prompt = signals_prompt(record)
+    if name is not None:
+        prompt.add_text(name)
     prompt += annotations_prompt(record.annotations)
     prompt += annotations_prompt(source_annotations(record))
     return prompt

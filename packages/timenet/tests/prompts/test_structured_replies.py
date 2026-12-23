@@ -155,7 +155,18 @@ def test_selected_annotation_of_a_candidate_is_shown_with_the_candidate(capture:
     )
     text = "\n".join(_input_texts(task, renderer))
     assert "Context:" not in text
-    assert text.index("Candidate 1:") < text.index("site: clinic B")
+    assert text.index("Candidate 1") < text.index("site: clinic B")
+
+
+def test_basic_renderer_names_each_candidate_after_its_signals(capture: Capture):
+    other = Record(sources=(Source("other", signals=(capture.acceleration("z"),)),))
+    capture.dataset.add_record(other)
+    task = capture.add(
+        TSCorrespondenceTask(inputs=(capture.record,), candidate_records=(other, capture.record), targets=(other,))
+    )
+    parts = render(task, BasicPromptRenderer()).input
+    layout = [part.signal.name if isinstance(part, SignalPart) else part.text for part in parts]
+    assert layout == ["x", "y", "z", "z", "Candidate 1", "x", "y", "z", "Candidate 2"]
 
 
 def test_candidate_listed_twice_has_no_single_number(capture: Capture):
