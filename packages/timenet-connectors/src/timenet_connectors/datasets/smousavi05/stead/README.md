@@ -89,9 +89,9 @@ samples are in counts, and the release does not hold the instrument responses.
 ## Known problems of the release
 
 - **Noise is easy to tell from earthquakes for the wrong reasons.** The paper describes a de-signaling
-  step for the noise only. All 59,461 traces with the channel code `HN`
-  (accelerometers) are noise. In 17,009 noise traces (7.2 %) the three components are identical, and
-  in no earthquake trace. All of these numbers are *(measured)*. The STEAD README says that fewer than
+  step for the noise only. All 59,461 traces with the channel code `HN` (accelerometers)
+  are noise. In 17,009 noise traces (7.2 %) the three components are identical, and in no earthquake
+  trace. All of these numbers are *(measured)*. The STEAD README says that fewer than
   4 % are identical. Do not show a model the start time or the station: only earthquake traces start
   at a fraction of a second, and 99 % of them do *(measured)*.
 - **The frequencies above about 20 Hz show the category too.** In 4,000 sampled traces, 29 % of the
@@ -117,9 +117,9 @@ samples are in counts, and the release does not hold the instrument responses.
   `source_horizontal_uncertainty_km` in 119,740 and `source_depth_uncertainty_km` in 12,724
   *(measured)*. Most of these zeros probably mean that the catalog did not determine a value.
 - **More than one magnitude for an earthquake.** 8,321 earthquake ids have traces with different
-  magnitudes on the same scale. The difference is above 0.3 for 398 ids with 1,826 traces *(measured)*.
+  magnitudes on the same scale. The difference is above 0.3 for 297 ids with 1,382 traces *(measured)*.
 - **S arrivals that do not fit the distance.** The distance divided by the time from P to S is about
-  8 km/s in most traces, and above 15 km/s in 1,599 *(measured)*. Of these, 943 come from the stations
+  8 km/s in most traces, and above 15 km/s in 1,612 *(measured)*. Of these, 943 come from the stations
   `GDXB.NC`, `AAM1.ZQ`, `AAM2.ZQ`, `AAM3.ZQ` and `AAM4.ZQ`.
 - **Dead components.** At least one component is constant in 3,901 noise traces and 782 earthquake
   traces *(measured)*.
