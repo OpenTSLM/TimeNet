@@ -8,23 +8,23 @@ Cough audio and selected symptoms are supplied together.
 
 ```text
 Record 1:
-  cough (Cough):
+  cough (Cough, as reported in the Coswara survey.):
     True
-  fever (Fever):
+  fever (Fever, as reported in the Coswara survey.):
     False
-  cold (Cold):
+  cold (Cold, as reported in the Coswara survey.):
     False
-  diarrhoea (Diarrhoea):
+  diarrhoea (Diarrhoea, as reported in the Coswara survey.):
     False
-  loss_of_smell (Loss of smell):
+  loss_of_smell (Loss of smell, as reported in the Coswara survey.):
     False
-  mp (Muscle pain):
+  muscle_pain (Muscle pain, as reported in the Coswara survey.):
     False
-  st (Sore throat):
+  sore_throat (Sore throat, as reported in the Coswara survey.):
     False
-  bd (Breathing difficulty):
+  breathing_difficulty (Breathing difficulty, as reported in the Coswara survey.):
     False
-  ftg (Fatigue):
+  fatigue (Fatigue, as reported in the Coswara survey.):
     False
   Source: data.signal
 ```
