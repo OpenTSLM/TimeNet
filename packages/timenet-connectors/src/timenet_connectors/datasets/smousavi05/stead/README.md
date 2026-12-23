@@ -56,8 +56,9 @@ The `source` of each `p_arrival` and `s_arrival` annotation is the status that t
 | `autopicker` | the authors' PhaseNet model | 23.8 % | 32.4 % |
 | `automatic` | the software of a seismic network | 1.8 % | 0.6 % |
 
-The `weight` in the occurrence metadata is the release's measure of the uncertainty of the pick, from
-0 to 1.
+The `weight` in the occurrence metadata is the release's number between 0 and 1 for the quality of the
+pick. For `autopicker`, a higher weight is a more certain pick. For the other two, the release does
+not say what the number means, and 17,611 P weights and 74,898 S weights are exactly 0 *(measured)*.
 
 ### The coda end is an annotation, not a target
 
@@ -86,7 +87,8 @@ samples are in counts, and the release does not hold the instrument responses.
   step and a band-pass filter for the noise only. All 59,461 traces with the channel code `HN`
   (accelerometers) are noise. In 17,009 noise traces (7.2 %) the three components are identical, and
   in no earthquake trace. All of these numbers are *(measured)*. The STEAD README says that fewer than
-  4 % are identical.
+  4 % are identical. Do not show a model the start time or the station: only earthquake traces start
+  at a fraction of a second, and 99 % of them do *(measured)*.
 - **The P arrival is easy to guess.** 78 % of the P arrivals lie exactly 4, 5, 6, 7, 8, 9 or 10 s after
   the start of the trace. For the `manual` and `automatic` picks it is 100 % *(measured)*. Cut each
   trace at a random position before you train or test a model that picks arrivals.
@@ -98,6 +100,9 @@ samples are in counts, and the release does not hold the instrument responses.
   recording, cut at another start time. A split by id keeps them together, but they count twice.
 - **Wrong distances.** 190 distances differ by more than 10 km and 5 % from the value that the
   coordinates give *(measured)*.
+- **S arrivals that do not fit the distance.** The distance divided by the time from P to S is about
+  8 km/s in most traces, and above 15 km/s in 1,599 *(measured)*. Of these, 943 come from the stations
+  `GDXB.NC`, `AAM1.ZQ`, `AAM2.ZQ`, `AAM3.ZQ` and `AAM4.ZQ`.
 - **Dead components.** At least one component is constant in 3,901 noise traces and 782 earthquake
   traces *(measured)*.
 - **Wrong labels.** The authors estimate that less than 1 % of the traces have a wrong arrival, no

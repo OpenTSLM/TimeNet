@@ -49,6 +49,7 @@ _EARTHQUAKE = _NOISE | {
     "path_p_travel_sec": "17.08",
     "trace_s_arrival_sample": "1894.25",
     "trace_s_status": "autopicker",
+    "trace_s_weight": "0.9",
     "source_id": "8556349",
     "source_origin_time": "2015-01-01 23:59:50.88",
     "source_latitude_deg": "11.0",
@@ -135,6 +136,8 @@ def test_earthquake_record_states_the_release_values(dataset):
     # 2015-01-02T00:00:00.96Z in Unix microseconds.
     assert record.start_time.timestamp == 1_420_156_800_960_000
     assert "path_back_azimuth_deg" not in record.metadata
+    assert record.metadata["source_origin_time"] == "2015-01-01 23:59:50.88"
+    assert record.metadata["trace_snr_db"] == "[56.79999924 55.40000153 47.40000153]"
 
 
 def test_earthquake_tasks_ask_for_category_arrivals_and_magnitude(dataset):
@@ -144,9 +147,9 @@ def test_earthquake_tasks_ask_for_category_arrivals_and_magnitude(dataset):
 
     assert isinstance(localization, TemporalLocalizationTask)
     assert localization.mode is LocalizationMode.SPARSE
-    assert [(one.key, one.span, one.source) for one in localization.target_annotations] == [
-        ("p_arrival", TimePoint.micros(7_000_000), "manual"),
-        ("s_arrival", TimePoint.micros(18_942_500), "autopicker"),
+    assert [(one.key, one.span, one.source, one.occurrence_metadata) for one in localization.target_annotations] == [
+        ("p_arrival", TimePoint.micros(7_000_000), "manual", {"weight": 0.5}),
+        ("s_arrival", TimePoint.micros(18_942_500), "autopicker", {"weight": 0.9}),
     ]
 
     assert isinstance(magnitude, ScalarPredictionTask)
