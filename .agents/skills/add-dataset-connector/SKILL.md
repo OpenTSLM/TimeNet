@@ -110,9 +110,9 @@ raises `TimeNetDownloadError`, its subclass. Do not raise `TimeFFormatError` or
 invariant, which TimeNet's own checks report.
 
 If the user approved data fixes at the gate, follow "Fixing source data" in `docs/connectors.md`: add
-the `data-fixes` tag, and list every fix in the `description` in `dataset.yaml` and in a "Data fixes"
-section in `README.md`. Do not add the tag for changes that only represent the data in TimeF, or only
-because a parent dataset has it. Never fill in missing values.
+the `has-data-fixes` tag, and list every fix in the `description` in `dataset.yaml` and in a
+"Data fixes" section in `README.md`. Do not add the tag for changes that only represent the data in
+TimeF, or only because a parent dataset has it. Never fill in missing values.
 
 ### 7. Verify
 - Add a fixture-based test in `<org>/<name>/tests/`, mirroring the one at

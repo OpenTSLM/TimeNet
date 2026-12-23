@@ -106,12 +106,12 @@ name, and a source column that the connector does not read.
 
 If the connector fixes data, mark and document the fixes:
 
-1. Add `data-fixes` to the `tags` in `dataset.yaml`. Users can then find these datasets with a
+1. Add `has-data-fixes` to the `tags` in `dataset.yaml`. Users can then find these datasets with a
    search for the tag.
 
    ```yaml
    tags:
-     - data-fixes
+     - has-data-fixes
    ```
 
 2. List every fix in the `description` in `dataset.yaml`. If the source is a benchmark, state that
