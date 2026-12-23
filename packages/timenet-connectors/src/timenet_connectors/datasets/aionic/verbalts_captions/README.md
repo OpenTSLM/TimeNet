@@ -2,7 +2,7 @@
 
 `aionic/verbalts-captions@1.0.0` asks a model to describe one or two time series.
 Each `AnswerTask` takes the signal window that the [corrected generation dataset](../../aionic_fixed/verbalts/README.md)
-uses as its target. The original VerbalTS caption is the answer.
+uses as its target. The corrected generation caption is the answer.
 
 ## Test examples
 
@@ -19,9 +19,8 @@ Each task ID opens a complete Markdown snapshot with the signals, question and e
 ## What the model sees
 
 The 90,335 tasks keep their parent splits. The model receives the signals and a captioning
-instruction. The record's annotations, including trend and seasonality labels, stay out of the
-model input. In the two-channel task the instruction explains the source's conventions for
-flips and shifts without identifying which operation was used.
+instruction. The record's annotations and original text stay out of the model input. The
+two-channel prompt asks for the relationship without suggesting a transformation.
 
 The [VerbalTS authors](https://proceedings.mlr.press/v267/gu25a.html) generated the synthetic
 captions from signal parameters and the electricity and traffic captions from measured features.
@@ -29,9 +28,12 @@ Weather uses forecasts that can disagree with the observations. BlindWays descri
 surroundings outside the motion recording. Both components are excluded.
 
 The parent stores a generation instruction in the first paragraph of its prompt. The text after
-the first blank line is preserved verbatim as the answer, including source typos, sentence order
-and line breaks. Several descriptions can fit the same signal, so exact string matching can
-penalize a valid caption.
+the first blank line is used unchanged as the answer. The parent
+[corrects the templates](../../aionic_fixed/verbalts/README.md#caption-corrections) once for
+both tasks. Frequencies are expressed as cycles per window, and transformations refer to the
+stored signal values. Each record retains the source text in `metadata["original_caption"]`.
+Several descriptions can fit the same signal, so exact string matching can penalize a valid
+caption.
 
 ## Local build
 

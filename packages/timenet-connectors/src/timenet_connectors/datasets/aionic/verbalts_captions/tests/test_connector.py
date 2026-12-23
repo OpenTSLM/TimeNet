@@ -15,7 +15,8 @@ from timenet_connectors.datasets.aionic.verbalts_captions import VerbalTsCaption
 from timenet_connectors.datasets.aionic_fixed.verbalts import VerbalTsConnector
 
 
-_CAPTION = "The trend is linear and down.\n\nThere is a single peak at the beginning."
+_ORIGINAL = "The trend is linear and down.\nThere is a single peak at beginning."
+_CAPTION = "Variable 1 has a downward linear trend.\nAt the beginning, there is a single peak."
 _INSTRUCTION = "Generate 128 samples per channel at successive steps for synthetic_u."
 
 
@@ -26,6 +27,7 @@ def _parent(root: Path, prompt: str) -> None:
         signal = Signal.from_values([0.0, 1.0, -1.0], name="variable 1", time_axis=OrdinalAxis(), spec=spec)
         record = parent.add_record(
             Record(
+                metadata={"original_caption": _ORIGINAL},
                 sources=[Source(component, signals=[signal])],
                 annotations=[Annotation("component", value=component), Annotation("trend_direction", value="down")],
             )
@@ -47,10 +49,12 @@ def test_only_signal_based_captions_are_inherited(tmp_path: Path):
         inherited = reader.get(Record, 3, parent=ParentAlias("generation"))
         assert reader.record_ids() == (inherited.id,) == (task.inputs[0].id,)
         assert task.targets and read_value(task.targets[0]) == _CAPTION
+        assert task.inputs[0].metadata["original_caption"] == _ORIGINAL
         shown = render(task, BasicPromptRenderer())
         assert [p.signal.to_numpy().tolist() for p in shown.input if isinstance(p, SignalPart)] == [[0, 1, -1]]
         (question,) = [p.text for p in shown.input if isinstance(p, TextPart)]
         assert question.startswith("Describe") and _CAPTION not in question and _INSTRUCTION not in question
+        assert _ORIGINAL not in question
         assert not task.input_annotations
 
 

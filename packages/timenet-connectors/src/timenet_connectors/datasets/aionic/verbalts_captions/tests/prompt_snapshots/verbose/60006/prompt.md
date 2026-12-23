@@ -26,17 +26,17 @@ Record 1:
 ```
 
 ```text
-Describe the trend, seasonal cycles, high-frequency components and local features of variable 1. The first signal is variable 1. Explain how the second signal, variable 2, relates to it. Use the VerbalTS conventions. An x-axis flip reverses time and a y-axis flip negates values. Forward shifts move samples earlier and backward shifts move them later, with wraparound.
+Describe the trend, seasonal cycles, high-frequency components and local features of variable 1. Explain how variable 2 relates to variable 1.
 ```
 
 ## Target
 
 ```text
-The description of the variable 1:
-The time series has a high frequency signal of 32 frequencies.
-There is a season of 2.
-The time series has a linear and down trend.
-There is a single peak at beginning.The middle part has a sag.A single peak at end area.
-Flip the variable 1 along x-axis can get variable 2.
-
+The high-frequency component completes 32 cycles across the window.
+The seasonal component completes 2 cycles across the window.
+Variable 1 has a downward linear trend.
+At the beginning, there is a single peak.
+In the middle, there is a sag.
+At the end, there is a single peak.
+Variable 2 is variable 1 in reverse time order.
 ```

@@ -1,6 +1,6 @@
 # Task 78547
 
-The HUFL signal is supplied at 15-minute intervals and the original caption is the answer.
+The HUFL signal is supplied at 15-minute intervals and the corrected caption is the answer.
 
 `aionic/verbalts-captions@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
@@ -19,17 +19,17 @@ Record 1:
 ```
 
 ```text
-Describe the electricity series HUFL, sampled every 15 minutes.
+The electricity series HUFL is sampled every 15 minutes. Describe the distribution and overall trend. Which frequency from 1 to 9 cycles per window is strongest? Describe the trend and any peaks in each third. Count a peak only if it exceeds the 10 samples on each side within that third.
 ```
 
 ## Target
 
 ```text
-This sequence is HUFL.
-The main season cycles is around 1 pi.
-The distribution of the value in time series is shifted to the negative, and has low kurtosis.
-At the beginning: the time series going down rapidly.
-For the ovearll shape, the time series going up rapidly.
-At the middle: the time series has a sharp upward trend.
-At the end: there are 1 peaks, the time series going down rapidly.
+The series is HUFL.
+The strongest low-frequency component completes one cycle across the window.
+The distribution is negatively skewed with low kurtosis.
+At the beginning, the series falls sharply.
+Overall, the fitted line rises sharply.
+In the middle, the series rises sharply.
+At the end, the series falls sharply and has one peak.
 ```

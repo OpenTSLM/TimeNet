@@ -5,8 +5,9 @@ dataset_version: 1.0.0
 name: VerbalTS Captions
 description: >-
   Describe a time series from the corrected VerbalTS release. Each answer is the
-  original caption for a synthetic, electricity or traffic window. The source split
-  is preserved. Weather forecasts and BlindWays descriptions rely on information
+  corrected caption for a synthetic, electricity or traffic window. The original
+  wording is kept in record metadata and the source split is preserved.
+  Weather forecasts and BlindWays descriptions rely on information
   outside the recorded signals and are excluded.
 parents:
   generation: aionic-fixed/verbalts@1.0.0

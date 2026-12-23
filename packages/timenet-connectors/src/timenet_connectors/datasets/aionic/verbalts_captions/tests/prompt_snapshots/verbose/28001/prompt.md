@@ -25,8 +25,8 @@ Describe the trend, seasonal cycles, high-frequency components and local feature
 ## Target
 
 ```text
-The season cycle is 1.
-The high frequency component in the time series has the period equal to 64.
-The time series has a log and down trend.
-The beginning part has double peaks.
+The seasonal component completes one cycle across the window.
+The high-frequency component completes 64 cycles across the window.
+Variable 1 has a downward logistic trend.
+At the beginning, there are double peaks.
 ```

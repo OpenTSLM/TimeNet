@@ -12,15 +12,16 @@ from timenet.types.reference_keys import ParentAlias
 
 
 _SYNTHETIC = "Describe the trend, seasonal cycles, high-frequency components and local features of variable 1."
+_MEASURED = (
+    " Describe the distribution and overall trend. Which frequency from 1 to 9 cycles per window is strongest? "
+    "Describe the trend and any peaks in each third. Count a peak only if it exceeds the 10 samples "
+    "on each side within that third."
+)
 _PROMPTS = {
     "synthetic_u": _SYNTHETIC,
-    "synthetic_m": (
-        f"{_SYNTHETIC} The first signal is variable 1. Explain how the second signal, variable 2, relates to it. "
-        "Use the VerbalTS conventions. An x-axis flip reverses time and a y-axis flip negates values. "
-        "Forward shifts move samples earlier and backward shifts move them later, with wraparound."
-    ),
-    "ETTm1": "Describe the electricity series {channel}, sampled every 15 minutes.",
-    "istanbul_traffic": "Describe the Istanbul traffic index {channel}, sampled every 10 minutes.",
+    "synthetic_m": f"{_SYNTHETIC} Explain how variable 2 relates to variable 1.",
+    "ETTm1": "The electricity series {channel} is sampled every 15 minutes." + _MEASURED,
+    "istanbul_traffic": "The Istanbul traffic index {channel} is sampled every 10 minutes." + _MEASURED,
 }
 _EXCLUDED = {"Weather", "BlindWays"}
 _COMPONENTS = _PROMPTS.keys() | _EXCLUDED
@@ -57,6 +58,9 @@ def _caption(task: Task, record: Record, component: str) -> _Caption:
     instruction, _, caption = text.partition("\n\n")
     if not instruction.startswith("Generate ") or f"for {component}." not in instruction or not caption.strip():
         raise TimeNetConnectorError(f"Invalid VerbalTS generation prompt at task {task.id}")
+    original = record.metadata.get("original_caption")
+    if not isinstance(original, str) or not original.strip() or caption == original:
+        raise TimeNetConnectorError(f"Expected a corrected caption and its source text at VerbalTS task {task.id}")
     prompt = _PROMPTS[component].format(channel=record.signals[0].name)
     return _Caption(prompt, caption, task.split)
 
@@ -72,7 +76,7 @@ class VerbalTsCaptionsConnector(BaseConnector[None]):
         """Only windows with captions based on signal features are imported.
 
         Returns:
-            Answer tasks with inherited signals and the original caption text.
+            Answer tasks with inherited signals and the corrected caption text.
 
         Raises:
             TimeNetConnectorError: If generation windows are missing or repeated.
