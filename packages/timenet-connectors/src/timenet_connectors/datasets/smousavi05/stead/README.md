@@ -68,8 +68,14 @@ exactly 0 *(measured)*.
 An algorithm that follows the envelope of the signal computed the coda ends. 19.1 % of them are exactly
 sample 3199, 5900, 3100 or 5999 *(measured)*, which look like limits where the algorithm stopped. In
 400 sampled traces with the value 5900, the motion just before that sample is still about 11 times as
-strong as the noise before the P arrival *(measured)*. The localization task therefore asks for the P
-arrival and the S arrival only. The `coda_end` annotation keeps the value of the release.
+strong as the noise before the P arrival *(measured)*.
+
+The paper defines the coda end as the point where "the noise takes over". The other 80.9 % often come
+earlier: in 2,000 sampled traces, the motion in the 2 s before the coda end is more than 3 times as
+strong as the noise before the P arrival in 61 % *(measured)*.
+
+The localization task therefore asks for the P arrival and the S arrival only. The `coda_end`
+annotation keeps the value of the release.
 
 ### The magnitude comes with its scale
 
