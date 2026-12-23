@@ -19,7 +19,7 @@ Record 1:
 ```
 
 ```text
-The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL, with one reading per minute. There is exactly one meal event in this 2-hour window. Find the time, counted from the start of the window, at which the meal starts.
+The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL. There is exactly one meal event in this 2-hour window. Find the time, counted from the start of the window, at which the meal starts.
 ```
 
 ## Target
