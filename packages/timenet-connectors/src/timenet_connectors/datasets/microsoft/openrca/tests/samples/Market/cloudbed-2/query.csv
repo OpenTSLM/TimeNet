@@ -1,0 +1,7 @@
+task_index,instruction,scoring_points
+task_3,"The cloud service system, cloudbed-2, experienced two failures within the time range of March 20, 2022, from 08:30 to 09:00. The exact component that caused these failures is currently unknown. You are tasked with identifying the root cause component.","The 1-th predicted root cause component is recommendationservice2-0
+The 2-th predicted root cause component is node-6
+"
+task_3,"The cloud service system, cloudbed-2, experienced two failures within the time range of March 20, 2022, from 08:30 to 09:00. The specific component responsible for these failures is currently unknown. Please identify the root cause component.","The 1-th predicted root cause component is recommendationservice2-0
+The 2-th predicted root cause component is node-6
+"

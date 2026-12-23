@@ -1,0 +1,150 @@
+Bank:
+  components:
+  - apache01
+  - apache02
+  - Tomcat01
+  - Tomcat02
+  - Tomcat04
+  - Tomcat03
+  - MG01
+  - MG02
+  - IG01
+  - IG02
+  - Mysql01
+  - Mysql02
+  - Redis01
+  - Redis02
+  reasons:
+  - high CPU usage
+  - high memory usage
+  - network latency
+  - network packet loss
+  - high disk I/O read usage
+  - high disk space usage
+  - high JVM CPU load
+  - JVM Out of Memory (OOM) Heap
+Market:
+  components:
+  - node-1
+  - node-2
+  - node-3
+  - node-4
+  - node-5
+  - node-6
+  - frontend-0
+  - frontend-1
+  - frontend-2
+  - frontend2-0
+  - shippingservice-0
+  - shippingservice-1
+  - shippingservice-2
+  - shippingservice2-0
+  - checkoutservice-0
+  - checkoutservice-1
+  - checkoutservice-2
+  - checkoutservice2-0
+  - currencyservice-0
+  - currencyservice-1
+  - currencyservice-2
+  - currencyservice2-0
+  - adservice-0
+  - adservice-1
+  - adservice-2
+  - adservice2-0
+  - emailservice-0
+  - emailservice-1
+  - emailservice-2
+  - emailservice2-0
+  - cartservice-0
+  - cartservice-1
+  - cartservice-2
+  - cartservice2-0
+  - productcatalogservice-0
+  - productcatalogservice-1
+  - productcatalogservice-2
+  - productcatalogservice2-0
+  - recommendationservice-0
+  - recommendationservice-1
+  - recommendationservice-2
+  - recommendationservice2-0
+  - paymentservice-0
+  - paymentservice-1
+  - paymentservice-2
+  - paymentservice2-0
+  - frontend
+  - shippingservice
+  - checkoutservice
+  - currencyservice
+  - adservice
+  - emailservice
+  - cartservice
+  - productcatalogservice
+  - recommendationservice
+  - paymentservice
+  reasons:
+  - container CPU load
+  - container memory load
+  - container network packet retransmission
+  - container network packet corruption
+  - container network latency
+  - container packet loss
+  - container process termination
+  - container read I/O load
+  - container write I/O load
+  - node CPU load
+  - node CPU spike
+  - node memory consumption
+  - node disk read I/O consumption
+  - node disk write I/O consumption
+  - node disk space consumption
+Telecom:
+  components:
+  - os_001
+  - os_002
+  - os_003
+  - os_004
+  - os_005
+  - os_006
+  - os_007
+  - os_008
+  - os_009
+  - os_010
+  - os_011
+  - os_012
+  - os_013
+  - os_014
+  - os_015
+  - os_016
+  - os_017
+  - os_018
+  - os_019
+  - os_020
+  - os_021
+  - os_022
+  - docker_001
+  - docker_002
+  - docker_003
+  - docker_004
+  - docker_005
+  - docker_006
+  - docker_007
+  - docker_008
+  - db_001
+  - db_002
+  - db_003
+  - db_004
+  - db_005
+  - db_006
+  - db_007
+  - db_008
+  - db_009
+  - db_010
+  - db_011
+  - db_012
+  - db_013
+  reasons:
+  - CPU fault
+  - network delay
+  - network loss
+  - db connection limit
+  - db close

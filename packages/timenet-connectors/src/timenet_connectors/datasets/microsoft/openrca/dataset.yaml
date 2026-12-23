@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: microsoft/openrca
+dataset_version: 2.0.0
+name: OpenRCA
+description: >-
+  Microsoft's 335 root-cause analysis questions for Bank, Market and Telecom, in
+  source order. The test tasks share daily telemetry from microsoft/openrca-telemetry.
+  Use OpenRCAPromptRenderer with an agent that can query the recording. It supplies
+  the question, system context and answer format. The full day's observations remain
+  available for baseline calculations. The incident annotation includes the end second.
+parents:
+  telemetry: microsoft/openrca-telemetry@1.0.0
+license: CC-BY-NC-4.0
+license_url: https://creativecommons.org/licenses/by-nc/4.0/
+citation: >-
+  Xu, J., Zhang, Q., Zhong, Z., He, S., Zhang, C., Lin, Q., Pei, D., He, P., Zhang, D., and Zhang,
+  Q. (2025). OpenRCA: Can Large Language Models Locate the Root Cause of Software Failures? ICLR
+  2025. https://proceedings.iclr.cc/paper_files/paper/2025/hash/d29b8d53678015079e1d245c023e49d2-Abstract-Conference.html
+access: open
+domains:
+  - observability
+tags:
+  - observability
+  - root-cause-analysis
+  - aiops
+  - qa
+  - metrics
+  - traces
+  - logs
