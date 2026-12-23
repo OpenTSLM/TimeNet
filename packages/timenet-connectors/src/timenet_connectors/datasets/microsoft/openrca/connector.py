@@ -5,27 +5,21 @@ from dataclasses import dataclass, field
 import hashlib
 import json
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, TypeAlias
 from zipfile import BadZipFile
-
-from pydantic import TypeAdapter
-import yaml
 
 from timenet.connectors.context import BuildContext
 from timenet.dataset import Record, TimeFDataset
 from timenet.errors import TimeNetConnectorError, TimeNetDownloadError
-from timenet.types import US_PER_S, Annotation, AnswerTask, Split, TimeInterval
-from timenet.types.clock import unix_us
+from timenet.types import Annotation, AnswerTask, Split
 from timenet.types.reference_keys import ParentAlias
 from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
-from timenet_connectors.datasets.microsoft.openrca.questions import Candidates, Question, questions
+from timenet_connectors.datasets.microsoft.openrca.questions import CANDIDATES, IncidentWindow, Question, questions
+from timenet_connectors.datasets.microsoft.openrca_telemetry import Deployment, RecordingDay
 
 
 _DIGESTS: dict[str, str] = json.loads(Path(__file__).with_name("checksums.json").read_text())
-_CANDIDATES = TypeAdapter(dict[str, Candidates]).validate_python(
-    yaml.safe_load(Path(__file__).with_name("candidates.yaml").read_text())
-)
-_SYSTEMS = ("Bank", "Market/cloudbed-1", "Market/cloudbed-2", "Telecom")
+_WindowAnnotations: TypeAlias = dict[IncidentWindow, Annotation]
 _WORKBOOK = "AppTelecomDeploymentList.xlsx"
 
 
@@ -62,68 +56,45 @@ def _deployment(path: Path) -> list[str]:
         book.close()
 
 
-@dataclass(frozen=True)
-class _Day:
-    system: str
-    date: str
-
-
 @dataclass
 class _Recording:
     record: Record
     context: tuple[Annotation, ...]
-    windows: dict[int, Annotation] = field(default_factory=dict)
+    windows: _WindowAnnotations = field(default_factory=dict)
 
-    def task(self, system: str, query: Question) -> AnswerTask:
-        if query.start not in self.windows:
-            stamp = self.record.start_time.timestamp
-            span = self.record.time_span
-            if stamp is None or span is None:
-                raise TimeNetConnectorError(f"{system} row {query.row}: missing recording clock")
-            start = query.start * US_PER_S - unix_us(stamp)
-            # Times are rounded down to seconds and the end second is included by the official sampler.
-            end = min(start + 1801 * US_PER_S, span.end_us)
-            if start < span.start_us or end - start < 1800 * US_PER_S:
-                raise TimeNetConnectorError(f"{system} row {query.row}: incident outside the recording")
-            self.windows[query.start] = self.record.annotate(
-                Annotation("incident_window", span=TimeInterval.micros(start, end))
-            )
+    def annotation_for(self, window: IncidentWindow) -> Annotation:
+        if window not in self.windows:
+            span = window.relative_to(self.record)
+            self.windows[window] = self.record.annotate(Annotation("incident_window", span=span))
+        return self.windows[window]
+
+    def task(self, query: Question) -> AnswerTask:
         return AnswerTask(
             inputs=(self.record,),
-            input_annotations=(*self.context, self.windows[query.start]),
+            input_annotations=(*self.context, self.annotation_for(query.window)),
             prompt=query.prompt,
             targets=query.target,
             split=Split.TEST,
-            metadata={
-                "system": system,
-                "source_row": query.row,
-                "upstream_task_index": query.task_index,
-                "requested_fields": list(query.fields),
-                **({"time_tolerance_seconds": 60} if query.asks_time else {}),
-            },
+            metadata=query.metadata.to_metadata(),
         )
 
 
-def _recordings(dataset: TimeFDataset, context: BuildContext, deployment: list[str]) -> dict[_Day, _Recording]:
+def _recordings(dataset: TimeFDataset, context: BuildContext, deployment: list[str]) -> dict[RecordingDay, _Recording]:
     parent = context.parents[ParentAlias("telemetry")]
     imported = dataset.import_from(parent, records=parent.record_ids())
-    days: dict[_Day, _Recording] = {}
+    days: dict[RecordingDay, _Recording] = {}
     for record in imported.records.values():
-        system = record.metadata.get("system")
-        date = record.metadata.get("date")
-        if not isinstance(system, str) or system not in _SYSTEMS or not isinstance(date, str):
-            raise TimeNetConnectorError(f"Unknown OpenRCA recording {record.id}: {record.metadata}")
-        key = _Day(system, date)
+        key = RecordingDay.from_record(record)
         if key in days:
             raise TimeNetConnectorError(f"Duplicate recording for {key}")
-        vocab = _CANDIDATES[system.split("/")[0]]
+        vocab = CANDIDATES.for_deployment(key.system)
         facts = [
-            Annotation("deployment", value=system),
-            Annotation("timezone", value="Asia/Shanghai"),
+            Annotation("deployment", value=key.system.value),
+            Annotation("timezone", value=key.timezone),
             Annotation("components", value=list(vocab.components)),
             Annotation("reasons", value=list(vocab.reasons)),
         ]
-        if system == "Telecom":
+        if key.system == Deployment.TELECOM:
             facts.append(Annotation("topology", value=deployment))
         days[key] = _Recording(record, record.add_annotations(facts))
     return days
@@ -159,13 +130,12 @@ class OpenRCAConnector(
                 raise TimeNetDownloadError(f"{member}: checksum mismatch")
         dataset = TimeFDataset(metadata=self.metadata())
         days = _recordings(dataset, context, _deployment(files[_WORKBOOK]))
-        for system in _SYSTEMS:
-            vocab = _CANDIDATES[system.split("/")[0]]
-            for query in questions(files[f"{system}/query.csv"], files[f"{system}/record.csv"], vocab):
-                key = _Day(system, query.day)
+        for system in Deployment:
+            for query in questions(files[f"{system}/query.csv"], files[f"{system}/record.csv"], system):
+                key = query.day
                 if key not in days:
-                    raise TimeNetConnectorError(f"Missing telemetry for {key} at row {query.row}")
-                dataset.add_task(days[key].task(system, query))
+                    raise TimeNetConnectorError(f"Missing telemetry for {key} at row {query.metadata.source_row}")
+                dataset.add_task(days[key].task(query))
         unused = [day for day, recording in days.items() if not recording.windows]
         if unused:
             raise TimeNetConnectorError(f"No OpenRCA questions for {unused}")
