@@ -1,0 +1,280 @@
+"""One recording is built per system and day in the OpenRCA benchmark."""
+
+from collections.abc import Callable, Iterator, Mapping
+import csv
+from dataclasses import dataclass
+from datetime import datetime
+from functools import lru_cache, partial
+import hashlib
+from itertools import pairwise
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import ClassVar
+from zoneinfo import ZoneInfo
+
+import duckdb
+import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.csv as pacsv
+import pyarrow.parquet as pq
+
+from timenet.dataset import Record, Signal, Source, TimeFDataset
+from timenet.dataset.axis import IrregularAxis
+from timenet.errors import TimeNetConnectorError, TimeNetDownloadError
+from timenet.types import InputModality, MissingReason, MissingValues, TimeInterval, TimeOrigin, TimeSeriesSpec
+from timenet.types.clock import unix_us
+from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
+
+
+_DIGESTS: dict[str, str] = json.loads(Path(__file__).with_name("checksums.json").read_text())
+_DAY_US = 86_400_000_000
+_EVENT_ROWS = 131_072
+_NUMBERS = {
+    "rr",
+    "sr",
+    "cnt",
+    "mrt",
+    "count",
+    "avg_time",
+    "num",
+    "succee_num",
+    "succee_rate",
+    "duration",
+    "elapsedTime",
+}
+_KEYS = ("cmdb_id", "kpi_name", "name", "bomc_id", "itemid", "tc", "service", "serviceName")
+_Load = Callable[[str, int], pa.Table]
+
+
+@dataclass(frozen=True)
+class _Day:
+    system: str
+    date: str
+
+    @property
+    def midnight(self) -> int:
+        return unix_us(datetime.strptime(self.date, "%Y_%m_%d").replace(tzinfo=ZoneInfo("Asia/Shanghai")))
+
+    def factor(self, kind: str) -> int:
+        # The last three Bank trace files were published in seconds.
+        if self.system == "Telecom":
+            return 1000
+        if kind != "trace" or (self.system == "Bank" and self.date in {"2021_03_23", "2021_03_24", "2021_03_25"}):
+            return 1_000_000
+        return 1000
+
+
+@dataclass(frozen=True, slots=True)
+class _Slice:
+    file: str
+    batch: int
+    start: int
+    count: int
+    first: int
+    last: int
+    keys: dict[str, str]
+
+    def source(self, load: _Load, origin: int, specs: Mapping[str, TimeSeriesSpec]) -> Source:
+        axis = IrregularAxis(first_us=self.first - origin, last_us=self.last - origin)
+
+        def column(name: str) -> pa.Array:
+            return load(self.file, self.batch)[name].slice(self.start, self.count).combine_chunks()
+
+        def offsets() -> pa.Array:
+            return pc.call_function("subtract", [column("unix_us"), origin])
+
+        name = ", ".join(f"{key}={value}" for key, value in self.keys.items()) or f"events {self.batch:05d}"
+        return Source(
+            name,
+            metadata=dict(self.keys),
+            signals=[
+                Signal.from_loader(
+                    name=field,
+                    spec=spec,
+                    time_axis=axis,
+                    n_values=self.count,
+                    loader=partial(column, field),
+                    time_offsets_loader=offsets,
+                )
+                for field, spec in specs.items()
+            ],
+        )
+
+
+@dataclass(frozen=True)
+class _Table:
+    name: str
+    specs: dict[str, TimeSeriesSpec]
+    slices: list[_Slice]
+    factor: int
+
+    def source(self, load: _Load, origin: int) -> Source:
+        return Source(
+            self.name,
+            sources=[part.source(load, origin, self.specs) for part in self.slices],
+            metadata={"timestamp_factor_to_us": self.factor},
+        )
+
+
+def _type(kind: str, column: str) -> pa.DataType:
+    if column in {"timestamp", "startTime"}:
+        return pa.int64()
+    if column in _NUMBERS or (column == "value" and kind == "metric"):
+        return pa.float64()
+    if column == "success":
+        return pa.bool_()
+    return pa.string()
+
+
+def _spec(table: str, name: str, dtype: pa.DataType) -> TimeSeriesSpec:
+    return TimeSeriesSpec(
+        spec_type=f"openrca_{Path(table).stem}_{name}".lower(),
+        name=f"{table} {name}",
+        unit_value=None,
+        dtype="str" if pa.types.is_string(dtype) else "bool" if pa.types.is_boolean(dtype) else "float64",
+        modality=InputModality.TEXT if pa.types.is_string(dtype) else InputModality.TIME_SERIES,
+        missing=MissingValues(
+            reason=MissingReason.NOT_RECORDED, description="The field is absent from the source row."
+        ),
+    )
+
+
+def _slices(file: str, batch: int, rows: pa.Table, keys: list[str]) -> Iterator[_Slice]:
+    if rows["unix_us"].null_count:
+        raise TimeNetConnectorError(f"{file}: missing timestamp")
+    times = rows["unix_us"].to_numpy()
+    changed = np.zeros(len(rows), dtype=bool)
+    for key in keys:
+        values = rows[key]
+        # Some Telecom service metrics have a name and item ID but an empty BOMC code.
+        if key != "bomc_id" and pc.call_function("any", [pc.call_function("equal", [values, ""])]).as_py():
+            raise TimeNetConnectorError(f"{file}: missing metric identifier {key}")
+        changed[1:] |= pc.call_function("not_equal", [values.slice(1), values.slice(0, len(rows) - 1)]).to_numpy()
+    starts = [0, *np.flatnonzero(changed).tolist(), len(rows)]
+    for start, stop in pairwise(starts):
+        labels = {key: rows[key][start].as_py() for key in keys}
+        yield _Slice(file, batch, start, stop - start, int(times[start]), int(times[stop - 1]), labels)
+
+
+def _stage(db: duckdb.DuckDBPyConnection, path: Path, member: str, day: _Day, root: Path) -> _Table:
+    kind, filename = member.rsplit("/", 2)[-2:]
+    factor = day.factor(kind)
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        header = next(csv.reader(stream), [])
+    timestamp = "timestamp" if "timestamp" in header else "startTime"
+    keys = [key for key in _KEYS if kind == "metric" and key in header]
+    types = {field: _type(kind, field) for field in header}
+    specs = {
+        field: _spec(filename, field, dtype)
+        for field, dtype in types.items()
+        if field != timestamp and field not in keys
+    }
+    if timestamp not in types or (kind == "metric" and not keys) or not specs:
+        raise TimeNetConnectorError(f"{member}: unsupported columns {header}")
+    reader = pacsv.open_csv(
+        path,
+        read_options=pacsv.ReadOptions(block_size=16 << 20),
+        parse_options=pacsv.ParseOptions(newlines_in_values=True),
+        convert_options=pacsv.ConvertOptions(column_types=types, null_values=[""], strings_can_be_null=False),
+    )
+    db.register("incoming", reader)
+    order = ", ".join([*keys, "unix_us", "row_id"])
+    # The original row order is retained for events with the same timestamp.
+    # ruff: ignore[hardcoded-sql-expression] (only fixed column names and unit factors are used)
+    ordered = db.sql(f"""
+        SELECT * EXCLUDE ({timestamp}, row_id), {timestamp} * {factor} AS unix_us
+        FROM (SELECT *, row_number() OVER () AS row_id FROM incoming)
+        ORDER BY {order}
+    """)
+    destination = (root / member).with_suffix(".parquet")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    slices = []
+    batches = ordered.to_arrow_reader(batch_size=_EVENT_ROWS)
+    # A metric series can cross a batch boundary. Each daily metric table fits in memory.
+    tables = [batches.read_all()] if keys else (pa.Table.from_batches([batch]) for batch in batches)
+    with pq.ParquetWriter(destination, batches.schema, compression="zstd") as writer:
+        for index, rows in enumerate(tables):
+            if not len(rows):
+                continue
+            slices.extend(_slices(member, index, rows, keys))
+            writer.write_table(rows, row_group_size=len(rows))
+    db.unregister("incoming")
+    if not slices:
+        raise TimeNetConnectorError(f"{member}: empty table")
+    return _Table(f"{kind}/{filename}", specs, slices, factor)
+
+
+def _record(day: _Day, tables: list[_Table], load: _Load) -> Record:
+    origin = min(day.midnight, *(s.first for table in tables for s in table.slices))
+    end = max(day.midnight + _DAY_US, max(s.last for table in tables for s in table.slices) + 1)
+    if origin < day.midnight - _DAY_US or end > day.midnight + 2 * _DAY_US:
+        raise TimeNetConnectorError(f"{day}: timestamps outside the expected date range")
+    return Record(
+        start_time=TimeOrigin(origin),
+        time_span=TimeInterval.micros(0, end - origin),
+        sources=[table.source(load, origin) for table in tables],
+        metadata={"system": day.system, "date": day.date, "timezone": "Asia/Shanghai"},
+    )
+
+
+@dataclass(frozen=True)
+class _Input:
+    path: Path
+    member: str
+    digest: str
+
+    def prepare(self, db: duckdb.DuckDBPyConnection, day: _Day, root: Path) -> _Table:
+        try:
+            with self.path.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != self.digest:
+                    raise TimeNetDownloadError(f"{self.member}: checksum mismatch")
+            return _stage(db, self.path, self.member, day, root)
+        except (OSError, UnicodeError, csv.Error, duckdb.Error, pa.ArrowException) as exc:
+            raise TimeNetConnectorError(f"Cannot prepare {self.member}: {exc}") from exc
+
+
+class OpenRCATelemetryConnector(
+    BaseHuggingFaceConnector,
+    hf_repo="tracer-cloud/opensre",
+    source_revision="07714872ea2cec77c13f9dec17a688e9df9621d1",
+    source_files={member: member for member in _DIGESTS},
+):
+    """The daily metric series and event tables are shared by all questions on that day."""
+
+    DIGESTS: ClassVar[Mapping[str, str]] = _DIGESTS
+
+    def convert(self, files: Mapping[str, Path]) -> TimeFDataset:
+        """The verified files are sorted once and read on demand from temporary Parquet tables.
+
+        Returns:
+            The daily recordings, without questions or labels.
+
+        Raises:
+            TimeNetConnectorError: If the input files differ from the pinned inventory.
+        """
+        if files.keys() != self.DIGESTS.keys():
+            raise TimeNetConnectorError(f"Unexpected OpenRCA file inventory: {files.keys() ^ self.DIGESTS.keys()}")
+        dataset = TimeFDataset(metadata=self.metadata())
+        days: dict[_Day, list[_Input]] = {}
+        for member, digest in self.DIGESTS.items():
+            system, relative = member.split("/telemetry/")
+            day = _Day(system, relative.split("/")[0])
+            days.setdefault(day, []).append(_Input(files[member], member, digest))
+        # Each build has its own files. They are kept alive by the lazy loaders.
+        staging = TemporaryDirectory(prefix="openrca-")
+
+        @lru_cache(maxsize=1)
+        def load(member: str, index: int) -> pa.Table:
+            with pq.ParquetFile((Path(staging.name) / member).with_suffix(".parquet")) as table:
+                return table.read_row_group(index)
+
+        with duckdb.connect(config={"threads": 1}) as db:
+            for day, members in days.items():
+                tables = [member.prepare(db, day, Path(staging.name)) for member in members]
+                dataset.add_record(_record(day, tables, load))
+        return dataset
+
+
+CONNECTOR = OpenRCATelemetryConnector
