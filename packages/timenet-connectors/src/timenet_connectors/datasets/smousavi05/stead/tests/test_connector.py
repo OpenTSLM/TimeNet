@@ -135,16 +135,21 @@ def test_earthquake_record_states_the_release_values(dataset):
     }
     assert {one.key: one.unit for one in record.annotations if one.unit} == {"distance": "km", "depth": "km"}
     assert all(signal.time_axis == RegularAxis.from_rate_hz(100) for signal in record.signals)
+    assert {str(signal.spec.unit_value) for signal in record.signals} == {"count"}
     # 2015-01-02T00:00:00.96Z in Unix microseconds.
     assert record.start_time.timestamp == 1_420_156_800_960_000
-    assert "path_back_azimuth_deg" not in record.metadata
-    assert [record.metadata[f"station_{column}"] for column in ("latitude_deg", "longitude_deg", "elevation_m")] == [
-        10.5,
-        -20.25,
-        150.0,
-    ]
-    assert record.metadata["source_origin_time"] == "2015-01-01 23:59:50.88"
-    assert record.metadata["trace_snr_db"] == "[56.79999924 55.40000153 47.40000153]"
+    assert record.metadata == {
+        "trace_name": "AAA.XX_20150102000000_EV",
+        "seisbench_trace_name": "bucket0$1,:3,:6000",
+        "station_latitude_deg": 10.5,
+        "station_longitude_deg": -20.25,
+        "station_elevation_m": 150.0,
+        "path_p_travel_sec": 17.08,
+        "source_origin_time": "2015-01-01 23:59:50.88",
+        "source_latitude_deg": 11.0,
+        "source_longitude_deg": -20.0,
+        "trace_snr_db": "[56.79999924 55.40000153 47.40000153]",
+    }
 
 
 def test_earthquake_tasks_ask_for_category_arrivals_and_magnitude(dataset):
@@ -173,6 +178,11 @@ def test_noise_trace_has_only_the_classification_task(dataset):
 def test_trace_without_magnitude_scale_has_no_magnitude_task(dataset):
     task_types = [type(task) for task in _tasks(dataset, _WITHOUT_SCALE)]
     assert task_types == [ClassificationTask, TemporalLocalizationTask]
+
+
+def test_empty_cells_give_no_annotation(dataset):
+    record = _record(dataset, _WITHOUT_SCALE["trace_name_original"])
+    assert _annotation_values(record).keys().isdisjoint({"depth", "network_code", "magnitude_scale"})
 
 
 @pytest.mark.parametrize(("trace", "coda_ends"), [(_EARTHQUAKE, [TimePoint.micros(28_960_000)]), (_LATE_CODA, [])])
