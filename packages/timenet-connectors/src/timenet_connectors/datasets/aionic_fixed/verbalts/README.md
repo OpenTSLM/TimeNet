@@ -1,0 +1,88 @@
+# VerbalTS · Aionic corrected edition
+
+`aionic-fixed/verbalts@1.0.0` pairs a text prompt with one time-series window. Each prompt
+specifies the sample count, cadence or step axis, channel order and scale, followed by the
+original caption. The target starts at zero. The record's `source_record_id` preserves the
+component, original split and zero-based row number, including gaps left by exclusions.
+
+This edition changes the training distribution and evaluation set. Use the
+[authors' release](https://github.com/seqml/VerbalTS) to reproduce the
+[ICML 2025 paper](https://proceedings.mlr.press/v267/gu25a.html).
+
+```bash
+uv run timenet-build build aionic-fixed/verbalts --keep-cache --auto-build
+```
+
+All six components come from the same
+[VerbalTS distribution](https://drive.google.com/drive/folders/1N0zxkLdvpdjkwayKA2OZIJYP4nfzhOeF).
+The connector checks the 60 file hashes in [files.csv](files.csv) and uses the published splits.
+It needs no parent dataset or additional station download. Original data providers have separate
+terms of use.
+
+## Retained windows and rendered test examples
+
+Each link opens the model input and the complete expected reply, including every channel.
+Record annotations are shown separately.
+
+| Component | Train | Validation | Test | Steps × channels | Example |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Synthetic univariate | 24,000 | 4,000 | 4,000 | 128 × 1 | [28001](tests/examples/task-28001.pdf) |
+| Synthetic multivariate | 24,000 | 4,000 | 4,000 | 128 × 2 | [60006](tests/examples/task-60006.pdf) |
+| Jena weather | 10,076 | 1,451 | 1,418 | 36 × 21 | [75528](tests/examples/task-75528.pdf) |
+| BlindWays | 823 | 103 | 103 | 600 × 72 | [77872](tests/examples/task-77872.pdf) |
+| ETTm1 | 12,936 | 1,610 | 1,610 | 120 × 1 | [92521](tests/examples/task-92521.pdf) |
+| Istanbul traffic | 8,163 | 1,008 | 1,008 | 144 × 1 | [103302](tests/examples/task-103302.pdf) |
+| **Total** | **79,998** | **12,172** | **12,139** | | |
+
+## Weather correction
+
+The [Jena roof station archives](https://www.bgc-jena.mpg.de/wetter/weather_data.html)
+from the Max Planck Institute for Biogeochemistry contain missing readings encoded as
+`-9999`. VerbalTS included these readings when calculating training means and standard
+deviations. For example, the wind speed at 07:40 on 20 February 2020 became a z-score of
+−138.93 in training row 3281. Even the valid wind speeds were compressed by the inflated
+standard deviation.
+
+The five exact encoded values in [source.py](source.py) were checked against the station
+files. The pinned release contains 1,223 such readings across wind speed (19), maximum wind
+speed (20), carbon dioxide (1,026), maximum photosynthetically active radiation (157) and
+shortwave radiation (1). The connector drops each affected window in full, including
+116 training, 9 validation and 30 test windows. No readings are interpolated.
+
+For each channel, the connector calculates the mean and population standard deviation of
+the remaining training values. It applies the same transformation to all three splits.
+Standardizing the clean values again cancels the original shift and positive scale.
+For an upstream value `z = (x - a) / b` with `b > 0`,
+
+```text
+(z - mean_train(z)) / std_train(z) = (x - mean_train(x)) / std_train(x)
+```
+
+For verification, the 36-sample pressure changes in each retained window were matched to
+the station archives. Standardizing the corresponding raw measurements independently
+reproduced the stored values across all 21 channels to within 1.4 × 10⁻⁹.
+
+The [reference loader](https://github.com/seqml/VerbalTS/blob/62a4a001a3bebaea5c728a2d769851204a2ae931/data/data.py#L45-L57)
+randomly selects one of three captions per Weather window. This edition always uses the
+first, so each target has the same weight and repeated builds give the same prompts.
+Forecast captions and their attributes can differ from actual station measurements.
+
+## Other source conventions and corrections
+
+- ETTm1 has 56 constant training windows labelled as falling. These windows are excluded.
+  The final window of each variable appears four times in ETTm1 and six times in Istanbul,
+  with reordered captions. Only the first copy is kept in each split. This removes 63 ETTm1
+  and 45 Istanbul repeats. Other overlapping windows and the original split boundaries
+  remain, including the shared boundary sample. Relative axes start at zero so the model
+  does not have to predict a source offset from the caption.
+- BlindWays uses 600 frames at 60 Hz. The 24 coordinate triples follow the
+  [Xsens order in the authors' visualizer](https://github.com/blindways/BlindWays_vizualisation/blob/main/visualize_blindways.py).
+  The last triple describes the prop. The flattened channel order was checked against
+  [the original recording](https://drive.google.com/file/d/1R7Nntw1Ku_Tw0ivh3xLdC8hB5vyi-C0r/view)
+  corresponding to VerbalTS training row 207.
+- In the synthetic captions, an x-axis flip means time reversal and a y-axis flip means
+  negation. Forward shifts move samples earlier with wraparound. The two-channel prompt
+  states those conventions. Each synthetic validation and test split contains 4,000
+  windows in the files, although the paper reports 2,400.
+- Source attributes are decoded as record annotations. They are excluded from model inputs.
+  The published captions retain their original wording and typos.

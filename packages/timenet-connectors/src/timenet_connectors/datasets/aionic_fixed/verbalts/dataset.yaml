@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card.schema.json
+yaml_schema_version: 1
+dataset_id: aionic-fixed/verbalts
+dataset_version: 1.0.0
+name: VerbalTS (Aionic corrected edition)
+description: >-
+  Aionic's curated text-to-time-series generation tasks from VerbalTS. The original
+  captions are paired with explicit generation instructions. Weather is standardized
+  again after windows with missing measurements are excluded. Constant electricity
+  windows and repeated electricity and traffic targets are omitted. Each retained
+  window has one task in its published split. Results differ from the original benchmark.
+license: OTHER
+license_url: https://github.com/seqml/VerbalTS
+domains: [environment, transport, energy, motion, general]
+tags: [captions, text-to-time-series, weather, traffic, motion-capture, electricity, synthetic, verbalts, curated]
+source_url: https://drive.google.com/drive/folders/1N0zxkLdvpdjkwayKA2OZIJYP4nfzhOeF
+citation: >-
+  Gu, S., Li, C., Jing, B., and Ren, K. (2025). VerbalTS: Generating Time Series from Texts.
+  Proceedings of the 42nd International Conference on Machine Learning, PMLR 267.
+  https://proceedings.mlr.press/v267/gu25a.html
+access: open
