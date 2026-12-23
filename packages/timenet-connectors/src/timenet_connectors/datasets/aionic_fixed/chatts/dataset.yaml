@@ -1,16 +1,16 @@
 # yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
 yaml_schema_version: 1
-dataset_id: aionic/chatts
+dataset_id: aionic-fixed/chatts
 dataset_version: 1.0.0
 name: ChatTS (Aionic curated edition)
 description: >-
   Aionic curated this training-only edition of ChatTS. The original development set
   repeats training examples. It and the instruction-following set with incorrect
   lengths are excluded. The remaining alignment and supervised fine-tuning questions
-  are filtered for length errors, duplicates, conflicting answers and unreliable
-  question types. Identical recordings are shared. The original synthetic measurements
-  and retained answers are preserved. Generated answers can still contain errors.
-  Use ChatTSPromptRenderer to place signals inline.
+  are filtered for doubled lengths, mismatched intervals, comparisons with modified
+  series, conflicting answers and duplicates. Identical recordings are shared. The
+  original synthetic measurements and retained answers are preserved. Generated answers
+  can still contain errors. Use ChatTSPromptRenderer to place signals inline.
 license: MIT
 license_url: https://huggingface.co/datasets/ChatTSRepo/ChatTS-Training-Dataset/blob/1e2ae56ae0b858d8f7b45ab935ed4346f98df83d/LICENSE
 source_url: https://huggingface.co/datasets/ChatTSRepo/ChatTS-Training-Dataset

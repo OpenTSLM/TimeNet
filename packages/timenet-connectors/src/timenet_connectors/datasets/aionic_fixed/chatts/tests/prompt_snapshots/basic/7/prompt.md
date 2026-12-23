@@ -1,8 +1,8 @@
-# Task 8
+# Task 7
 
 In align_256 line 10 the numbered series is shown with the basic renderer.
 
-`aionic/chatts@1.0.0` · `BasicPromptRenderer(shuffle_options=False, show_options=True)`
+`aionic-fixed/chatts@1.0.0` · `BasicPromptRenderer(shuffle_options=False, show_options=True)`
 
 ## Input
 

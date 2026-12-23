@@ -1,8 +1,8 @@
-# Task 178922
+# Task 162124
 
 In sft line 18 the observed trend is compared with an expected increase.
 
-`aionic/chatts@1.0.0` · `ChatTSPromptRenderer()`
+`aionic-fixed/chatts@1.0.0` · `ChatTSPromptRenderer()`
 
 ## Input
 

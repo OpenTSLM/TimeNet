@@ -1,16 +1,12 @@
 """ChatTS questions are rendered with each signal in its original position."""
 
-import re
-
 from typing_extensions import override
 
 from timenet.errors import TimeFValidationError
 from timenet.prompts.formatting import target_prompt
 from timenet.prompts.render import PromptBuilder, PromptRenderer, RenderContext
 from timenet.prompts.views import AnswerInputView, TaskInputView, TaskTargetView
-
-
-_REFERENCE = re.compile(r"\[(s\d+)\]")
+from timenet_connectors.datasets.aionic_fixed.chatts.signal_references import split_question_at_signal_references
 
 
 class ChatTSPromptRenderer(PromptRenderer):
@@ -27,13 +23,19 @@ class ChatTSPromptRenderer(PromptRenderer):
             TimeFValidationError: If the references do not match one recording in order.
         """
         if not isinstance(task, AnswerInputView) or len(task.input_records) != 1 or not task.prompt:
-            raise TimeFValidationError("ChatTS requires a question with one input recording")
+            raise TimeFValidationError(
+                "ChatTS requires an answer task with a question and one input recording, "
+                f"got {type(task).__name__} with {len(task.input_records)} recordings"
+            )
         signals = task.input_records[0].signals
-        parts = _REFERENCE.split(task.prompt)
-        if not signals or parts[1::2] != [signal.name for signal in signals]:
-            raise TimeFValidationError("ChatTS references must match the input signals in order")
-        builder = PromptBuilder().add_text(parts[0])
-        for signal, text in zip(signals, parts[2::2], strict=True):
+        texts, referenced_names = split_question_at_signal_references(task.prompt)
+        signal_names = [signal.name for signal in signals]
+        if not signals or referenced_names != signal_names:
+            raise TimeFValidationError(
+                f"The ChatTS question refers to {referenced_names}, but its recording holds {signal_names}"
+            )
+        builder = PromptBuilder().add_text(texts[0])
+        for signal, text in zip(signals, texts[1:], strict=True):
             builder.add_signal(signal).add_text(text)
         return builder
 
