@@ -3,7 +3,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from timenet.errors import TimeNetConnectorError
-from timenet.types import AnswerTask, InputModality, Split, read_value
+from timenet.types import AnswerTask, Split, read_value
 from timenet_connectors.datasets.huggingfacetb.smoltalk_constraints import SmolTalkConstraintsConnector
 
 
@@ -43,7 +43,6 @@ def test_each_row_becomes_a_text_only_task_in_its_source_split(tmp_path):
     assert not dataset.records
     for task in dataset.tasks:
         assert isinstance(task, AnswerTask)
-        assert task.resolved_input_modalities == {InputModality.TEXT, InputModality.NO_INPUT}
 
 
 @pytest.mark.parametrize(

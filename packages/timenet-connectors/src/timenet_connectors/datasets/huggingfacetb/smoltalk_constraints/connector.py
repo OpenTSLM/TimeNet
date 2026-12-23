@@ -8,10 +8,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
-
 from timenet.dataset import TimeFDataset
 from timenet.types import AnswerTask, Split
+from timenet.types.metadata_fields import NonEmptyText
 from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
 from timenet_connectors.sources.readers import DataRow, ParquetDataReader
 
@@ -20,14 +19,14 @@ class _UserMessage(DataRow):
     """The instruction of a conversation."""
 
     role: Literal["user"]
-    content: str = Field(min_length=1)
+    content: NonEmptyText
 
 
 class _AssistantMessage(DataRow):
     """The reply to the instruction."""
 
     role: Literal["assistant"]
-    content: str = Field(min_length=1)
+    content: NonEmptyText
 
 
 class _SingleTurnConversation(DataRow):
