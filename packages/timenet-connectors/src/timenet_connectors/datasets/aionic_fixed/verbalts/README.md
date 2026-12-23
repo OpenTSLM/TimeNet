@@ -21,17 +21,17 @@ terms of use.
 
 ## Retained windows and rendered test examples
 
-Each link opens the model input and the complete expected reply, including every channel.
-Record annotations are shown separately.
+Each task ID links to a Markdown snapshot of the input and the complete expected reply.
+The snapshot test renders all six tasks from a local fixture without downloading the source data.
 
 | Component | Train | Validation | Test | Steps × channels | Example |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Synthetic univariate | 24,000 | 4,000 | 4,000 | 128 × 1 | [28001](tests/examples/task-28001.pdf) |
-| Synthetic multivariate | 24,000 | 4,000 | 4,000 | 128 × 2 | [60006](tests/examples/task-60006.pdf) |
-| Jena weather | 10,076 | 1,451 | 1,418 | 36 × 21 | [75528](tests/examples/task-75528.pdf) |
-| BlindWays | 823 | 103 | 103 | 600 × 72 | [77872](tests/examples/task-77872.pdf) |
-| ETTm1 | 12,936 | 1,610 | 1,610 | 120 × 1 | [92521](tests/examples/task-92521.pdf) |
-| Istanbul traffic | 8,163 | 1,008 | 1,008 | 144 × 1 | [103302](tests/examples/task-103302.pdf) |
+| Synthetic univariate | 24,000 | 4,000 | 4,000 | 128 × 1 | [28001](tests/prompt_snapshots/verbose/28001/prompt.md) |
+| Synthetic multivariate | 24,000 | 4,000 | 4,000 | 128 × 2 | [60006](tests/prompt_snapshots/verbose/60006/prompt.md) |
+| Jena weather | 10,076 | 1,451 | 1,418 | 36 × 21 | [75528](tests/prompt_snapshots/verbose/75528/prompt.md) |
+| BlindWays | 823 | 103 | 103 | 600 × 72 | [77872](tests/prompt_snapshots/verbose/77872/prompt.md) |
+| ETTm1 | 12,936 | 1,610 | 1,610 | 120 × 1 | [92521](tests/prompt_snapshots/verbose/92521/prompt.md) |
+| Istanbul traffic | 8,163 | 1,008 | 1,008 | 144 × 1 | [103302](tests/prompt_snapshots/verbose/103302/prompt.md) |
 | **Total** | **79,998** | **12,172** | **12,139** | | |
 
 ## Weather correction
