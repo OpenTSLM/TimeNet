@@ -111,8 +111,10 @@ samples are in counts, and the release does not hold the instrument responses.
   the start of the trace. For the `manual` and `automatic` picks it is 100 % *(measured)*. Cut each
   trace at a random position before you train or test a model that picks arrivals.
 - **Second earthquakes.** In 479 traces, the P arrival of another STEAD earthquake at the same station
-  lies inside the trace, and the trace does not mark it *(measured)*. The localization tasks are
-  therefore `SPARSE`.
+  lies inside the trace, and the trace does not mark it *(measured)*. This list is not complete: only
+  one of these traces is also among the 149 of the study under "Wrong labels" *(measured)*. The
+  localization tasks are therefore `SPARSE`, although more than 99 % of the traces probably have
+  complete labels, by the estimate of the authors.
 - **Recordings that are in the release twice.** More than 19,000 pairs of traces have the same station
   and the same `earthquake_id`, with P arrivals at most 1 s apart *(measured)*. Most show the same
   recording, cut at another start time. A split by id keeps them together, but they count twice.
@@ -131,7 +133,8 @@ samples are in counts, and the release does not hold the instrument responses.
   traces *(measured)*.
 - **Wrong labels.** The authors estimate that less than 1 % of the traces have a wrong arrival, no
   earthquake, or a second earthquake. Aguilar Suarez and Beroza (arXiv:2511.09805) list the traces
-  where they found an unlabelled earthquake: 149 earthquake traces and about 200 noise traces. Three
+  where they found an unlabelled earthquake: 149 earthquake traces and about 200 noise traces. They
+  call their numbers a lower bound. Three
   noise traces show an earthquake that STEAD itself holds *(measured)*: `CWC.CI_20180115052900_NO`,
   `BEL.CI_20180115043836_NO` and `RED.AV_20180115091218_NO`.
 - **Order of the signal-to-noise ratios.** `trace_snr_db` in the record metadata lists three values
