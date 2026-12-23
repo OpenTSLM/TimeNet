@@ -18,20 +18,20 @@ segment: A
 
 ```text
 segment: B
-Candidate 1:
 ```
 
 <!-- signal: hr, 0-300 s, 300 values -->
 ![hr](signal-3-hr.svg)
 
 ```text
-Candidate 2:
+Candidate 1
 ```
 
 <!-- signal: hr, 0-300 s, 300 values -->
 ![hr](signal-4-hr.svg)
 
 ```text
+Candidate 2
 You are given 5-minute segments of respiration and heart rate signals from the same subject at different altitude phases.
 
 The two respiration signals are given first. The annotation 'segment' names them A and B.
