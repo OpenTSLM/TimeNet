@@ -9,10 +9,10 @@ The univariate synthetic target uses a step axis with 128 samples.
 ```text
 Generate 128 samples per channel at successive steps for synthetic_u. Return these channels in order: variable 1. Values are dimensionless z-scores.
 
-The season cycle is 1.
-The high frequency component in the time series has the period equal to 64.
-The time series has a log and down trend.
-The beginning part has double peaks.
+The seasonal component completes one cycle across the window.
+The high-frequency component completes 64 cycles across the window.
+Variable 1 has a downward logistic trend.
+At the beginning, there are double peaks.
 ```
 
 ## Target

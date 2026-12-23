@@ -32,7 +32,16 @@ def release(tmp_path):
             width = max(len(component.channels), 1)
             values = np.arange(3 * component.steps * width, dtype=np.float64).reshape(3, component.steps, width)
             codes = np.zeros((3, len(component.attributes)), dtype=np.int64)
-            captions = [[f"{split} row {i}"] for i in range(3)]
+            captions = [
+                ["The trend type is linear.The trend direction is up.\nThere is 0 season cycle."] for _ in range(3)
+            ]
+            if component.name == "synthetic_m":
+                values[:, :, 1] = -values[:, :, 0] - 0.059551802733068
+                codes[:, 3] = 1
+                for caption in captions:
+                    caption[0] += "\nFlip the variable 1 along y-axis can get variable 2."
+            if component.name == "BlindWays":
+                captions = [["A person walks with a cane."] for _ in range(3)]
             if component.name == "Weather":
                 values[0] = -1 + offset
                 values[1, 9, 11] = -138.92862523853114
@@ -40,7 +49,17 @@ def release(tmp_path):
                 captions = [[f"{split} row {i}", "Another forecast.", "Third forecast."] for i in range(3)]
             if component.name in {"ETTm1", "istanbul_traffic"}:
                 variable = "HUFL" if component.name == "ETTm1" else "TI"
-                captions = [[f"This sequence is {variable}.\n{split} row {i}"] for i in range(3)]
+                caption = (
+                    f"This sequence is {variable}.\n"
+                    "The main season cycles is around 1 pi.\n"
+                    "The distribution of the value in time series is symmetrical, and has low kurtosis.\n"
+                    "For the ovearll shape, the time series going up rapidly.\n"
+                    "At the beginning: the time series going up rapidly.\n"
+                    "At the middle: the time series going up rapidly.\n"
+                    "At the end: the time series going up rapidly."
+                )
+                captions = [[caption] for _ in range(3)]
+                codes[:, 3] = 2
                 values[0] = 0
                 if component.name == "ETTm1":
                     codes[0, 2] = -1
@@ -79,15 +98,30 @@ def test_generation_targets_survive_a_mixed_release(release):
         for name, variable in (("ETTm1", "HUFL"), ("istanbul_traffic", "TI")):
             task = by_window[f"verbalts-{name}-test-00001"]
             prompt = read_value(task.prompt)
-            assert prompt and prompt.endswith("test row 1")
+            assert prompt and "one cycle across the window" in prompt
+            assert "Overall, the fitted line rises sharply." in prompt
+            original = _target(task).metadata["original_caption"]
+            assert "ovearll" in original and "1 pi" in original and original not in prompt
             assert _target(task).signals[0].name == variable
 
         task = by_window["verbalts-synthetic_m-test-00002"]
+        prompt = read_value(task.prompt)
+        assert prompt and "Variable 1 has an upward linear trend." in prompt
         rendered = render(task, VerbosePromptRenderer())
         assert not any(isinstance(part, SignalPart) for part in rendered.input)
         signals = [part.signal for part in rendered.target if isinstance(part, SignalPart)]
         assert [signal.name for signal in signals] == ["variable 1", "variable 2"]
-        assert [signal.to_numpy()[0] for signal in signals] == [512, 513]
+        assert "shifted down by about 0.06" in prompt
+        assert [signal.to_numpy()[0] for signal in signals] == pytest.approx([512, -512.0595518027331])
+
+
+def test_unknown_frequency_is_rejected_with_its_source_row(release):
+    path = release / "synthetic_u" / "train_text_caps.npy"
+    captions = np.load(path).astype("U150")
+    captions[1, 0] += "\nThere is a high frequency component with a period of 128."
+    np.save(path, captions)
+    with pytest.raises(TimeNetConnectorError, match=r"verbalts-synthetic_u-train-00001.*128"):
+        VerbalTsConnector().convert(release)
 
 
 @pytest.mark.parametrize("file", ["train_attrs_idx.npy", "train_text_caps.npy"])

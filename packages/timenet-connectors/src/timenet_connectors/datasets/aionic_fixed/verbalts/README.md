@@ -2,7 +2,7 @@
 
 `aionic-fixed/verbalts@1.0.0` pairs a text prompt with one time-series window. Each prompt
 specifies the sample count, cadence or step axis, channel order and scale, followed by the
-original caption. The target starts at zero. The record's `source_record_id` preserves the
+caption. The target starts at zero. The record's `source_record_id` preserves the
 component, original split and zero-based row number, including gaps left by exclusions.
 
 This edition changes the training distribution and evaluation set. Use the
@@ -67,6 +67,24 @@ randomly selects one of three captions per Weather window. This edition always u
 first, so each target has the same weight and repeated builds give the same prompts.
 Forecast captions and their attributes can differ from actual station measurements.
 
+## Caption corrections
+
+The synthetic, electricity and traffic captions are generated from templates. In those 90,335
+windows, the connector rewrites the templates in complete sentences and preserves their order.
+Each record stores the exact selected source text in `metadata["original_caption"]`. Weather
+forecasts and BlindWays descriptions are kept verbatim. Unknown templates raise a connector error.
+
+- Synthetic captions use the full trend names from Appendix A.1 of the paper. For example,
+  `log` is logistic. The high-frequency values 16, 32 and 64 count cycles across 128 samples.
+  A value of 64 corresponds to roughly two samples per cycle.
+- In electricity and traffic captions, `n pi` is the index of a Fourier component. The captions
+  now give its cycle count across the window. The low-frequency range is bins 1 through 9.
+  Across all 26,335 retained windows the label matches the strongest component in that range.
+  Six electricity windows have a stronger component at a higher frequency.
+- Overall and local trends describe fitted lines over the window and its thirds. The source
+  strength labels are retained. The end value can be lower than the start even when the
+  fitted slope is positive.
+
 ## Other source conventions and corrections
 
 - ETTm1 has 56 constant training windows labelled as falling. These windows are excluded.
@@ -80,9 +98,10 @@ Forecast captions and their attributes can differ from actual station measuremen
   The last triple describes the prop. The flattened channel order was checked against
   [the original recording](https://drive.google.com/file/d/1R7Nntw1Ku_Tw0ivh3xLdC8hB5vyi-C0r/view)
   corresponding to VerbalTS training row 207.
-- In the synthetic captions, an x-axis flip means time reversal and a y-axis flip means
-  negation. Forward shifts move samples earlier with wraparound. The two-channel prompt
-  states those conventions. Each synthetic validation and test split contains 4,000
-  windows in the files, although the paper reports 2,400.
+- In the synthetic captions, an x-axis flip means time reversal. In all 8,021 windows
+  labelled as a y-axis flip, the two stored signals sum to approximately −0.05955 at
+  every step. The captions describe the inversion and the downward offset. Forward shifts
+  move samples earlier with wraparound.
+- Each synthetic validation and test split contains 4,000 windows in the files, although
+  the paper reports 2,400.
 - Source attributes are decoded as record annotations. They are excluded from model inputs.
-  The published captions retain their original wording and typos.

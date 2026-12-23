@@ -9,13 +9,13 @@ The HUFL electricity window starts at zero and contains 120 samples at 15-minute
 ```text
 Generate 120 samples per channel every 15 minutes for ETTm1. Return these channels in order: HUFL. Values are dimensionless z-scores.
 
-This sequence is HUFL.
-The main season cycles is around 1 pi.
-The distribution of the value in time series is shifted to the negative, and has low kurtosis.
-At the beginning: the time series going down rapidly.
-For the ovearll shape, the time series going up rapidly.
-At the middle: the time series has a sharp upward trend.
-At the end: there are 1 peaks, the time series going down rapidly.
+The series is HUFL.
+The strongest low-frequency component completes one cycle across the window.
+The distribution is negatively skewed with low kurtosis.
+At the beginning, the series falls sharply.
+Overall, the fitted line rises sharply.
+In the middle, the series rises sharply.
+At the end, the series falls sharply and has one peak.
 ```
 
 ## Target

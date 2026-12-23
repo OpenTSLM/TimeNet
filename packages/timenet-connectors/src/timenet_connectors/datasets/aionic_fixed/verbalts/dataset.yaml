@@ -4,9 +4,10 @@ dataset_id: aionic-fixed/verbalts
 dataset_version: 1.0.0
 name: VerbalTS (Aionic corrected edition)
 description: >-
-  Aionic's curated text-to-time-series generation tasks from VerbalTS. The original
-  captions are paired with explicit generation instructions. Weather is standardized
-  again after windows with missing measurements are excluded. Constant electricity
+  Aionic's curated text-to-time-series generation tasks from VerbalTS. Corrected
+  captions are paired with explicit generation instructions. Original wording is saved
+  in record metadata. Weather is standardized again after windows
+  with missing measurements are excluded. Constant electricity
   windows and repeated electricity and traffic targets are omitted. Each retained
   window has one task in its published split. Results differ from the original benchmark.
 license: OTHER
