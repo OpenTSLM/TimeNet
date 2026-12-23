@@ -96,13 +96,13 @@ prompt, write a function that builds the Task, as
 
 ## Fixing source data
 
-Some sources contain wrong data, for example an answer that does not match its question. A connector
-can drop, edit or relabel such content. It can also keep the content, and then the card states the
-problem.
+Some source datasets may contain errors in their data. A connector author might decide to keep such
+content, or they might choose to drop, edit or relabel the content. In either case these decisions
+should be documented both in the dataset card and (potentially in more detail) in the `README.md`
+associated with the connector.
 
-A change is a data fix if you make it only because the source content is wrong. Changes that only
-represent the data in TimeF are not data fixes. Examples are a format conversion, a translated split
-name, and a source column that the connector does not read.
+A data fix is a change made because the source content is wrong. Converting correct data to TimeF is
+not a data fix, even if its structure or format changes.
 
 If the connector fixes data, mark and document the fixes:
 
@@ -120,7 +120,7 @@ If the connector fixes data, mark and document the fixes:
    number of affected rows, an example, and the place where a user finds the original content.
 
 Fix only problems that you found in the pinned source. If another row breaks an assumption of the
-connector, raise `TimeNetConnectorError`. Never fill in missing values. Keep them null, and declare
+connector, raise `TimeNetConnectorError`. Never guess missing values. Keep them null, and declare
 them with `MissingValues` on the spec.
 
 The tag of a [child dataset](#compose-a-child-dataset) describes only the fixes of its own connector.

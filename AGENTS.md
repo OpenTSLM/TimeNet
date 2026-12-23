@@ -145,8 +145,8 @@ a breaking label also marks the change with `!` in its title (see Conventions).
   appropriate TimeNet exception on data issues so the user can explicitly correct their data.
 - Exception to the rule above: a connector can drop, edit or relabel source content that is wrong. It
   must have the `has-data-fixes` tag and list every fix in its `dataset.yaml` and `README.md`.
-  Follow [Fixing source data](docs/connectors.md#fixing-source-data). It must still never fill in
-  missing data.
+  Follow [Fixing source data](docs/connectors.md#fixing-source-data). It must still never guess
+  missing values.
 - Don't delete user-owned files unless explicitly asked.
 - Match the existing style instead of reformatting adjacent code.
 - Add type hints; both packages ship `py.typed`, so `ty` must stay green.

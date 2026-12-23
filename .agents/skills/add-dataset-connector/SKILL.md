@@ -35,7 +35,8 @@ Understand the raw data before designing anything:
 - Sampling rate and physical units (Hz, seconds, mV, dimensionless).
 - Labels, questions/answers, rationales, splits, and any per-row metadata.
 - Data problems: wrong or missing answers, prompts that do not match their answer, duplicate rows, rows
-  in more than one split. Count the affected rows and keep an example of each problem.
+  in more than one split, data leakage between splits, etc. Count the affected rows and keep an
+  example of each problem.
 
 For HuggingFace, inspect columns via the dataset viewer or the datasets-server API, and list the
 repo's files at the commit you will pin (`https://huggingface.co/api/datasets/<repo>/refs` gives the
@@ -111,8 +112,8 @@ invariant, which TimeNet's own checks report.
 
 If the user approved data fixes at the gate, follow "Fixing source data" in `docs/connectors.md`: add
 the `has-data-fixes` tag, and list every fix in the `description` in `dataset.yaml` and in a
-"Data fixes" section in `README.md`. Do not add the tag for changes that only represent the data in
-TimeF, or only because a parent dataset has it. Never fill in missing values.
+"Data fixes" section in `README.md`. Do not add the tag only because a parent dataset has it. Never
+guess missing values.
 
 ### 7. Verify
 - Add a fixture-based test in `<org>/<name>/tests/`, mirroring the one at
