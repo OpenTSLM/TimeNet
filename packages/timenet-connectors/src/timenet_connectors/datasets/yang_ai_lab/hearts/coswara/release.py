@@ -20,6 +20,18 @@ SYMPTOM_NAMES: dict[str, str] = {
     "ftg": "Fatigue",
 }
 
+
+def symptom_annotation_key(survey_key: str) -> str:
+    """The name of a symptom is written in snake case, such as ``muscle_pain`` for the survey key ``mp``.
+
+    The survey keys are abbreviations. A prompt shows the key of an annotation, so the key is a full name.
+
+    Returns:
+        The annotation key of the symptom.
+    """
+    return SYMPTOM_NAMES[survey_key].lower().replace(" ", "_")
+
+
 _COVID = ("healthy", "covid_positive")
 
 _COSWARA = Waveform(("data", "signal"), rate=("data", "sr"))

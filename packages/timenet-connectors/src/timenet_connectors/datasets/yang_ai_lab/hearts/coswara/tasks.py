@@ -11,6 +11,7 @@ from timenet_connectors.datasets.yang_ai_lab.hearts.coswara.release import (
     SYMPTOM_NAMES,
     VOCABULARIES,
     CoswaraTaskDef,
+    symptom_annotation_key,
 )
 from timenet_connectors.datasets.yang_ai_lab.hearts.release import ANSWER_KEY, BooleanValue
 from timenet_connectors.datasets.yang_ai_lab.hearts.tasks import classification_task
@@ -28,7 +29,14 @@ def convert_case(case: Case[CoswaraTaskDef], inputs: tuple[Record, ...], partici
         values["symptoms"] = ", ".join(
             f"{SYMPTOM_NAMES[key]}: {'yes' if value else 'no'}" for key, value in symptoms.items()
         )
-        flags = [Annotation(key=key, value=value, description=SYMPTOM_NAMES[key]) for key, value in symptoms.items()]
+        flags = [
+            Annotation(
+                key=symptom_annotation_key(key),
+                value=value,
+                description=f"{SYMPTOM_NAMES[key]}, as reported in the Coswara survey.",
+            )
+            for key, value in symptoms.items()
+        ]
     task = classification_task(
         case,
         inputs,
