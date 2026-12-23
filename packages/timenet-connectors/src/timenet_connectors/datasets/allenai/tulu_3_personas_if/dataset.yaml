@@ -4,27 +4,35 @@ dataset_id: allenai/tulu-3-personas-if
 dataset_version: 1.0.0
 name: Tülu 3 Personas Instruction Following
 description: >-
-  Text-only instruction following: 29,980 instructions written from the view of synthetic
-  personas, each with one to three constraints on the answer and one reply. The tasks have a
-  prompt and a target, and no time series.
+  Text-only instruction following: 29,980 instructions that GPT-4o wrote for synthetic personas,
+  each with one to three constraints on the answer and one reply. The tasks have a prompt and a
+  target, and no time series. About 4% of the replies are not in English, and most of these are in
+  Spanish.
 
   The source has only a train split, so every task is in train. Every row is kept with its text
   unchanged. The metadata of a task holds the id of the source row and its constraint labels, such
-  as "length constraints:number of words". There are 25 labels. They name the kind of constraint
-  and not its value.
+  as "length constraints:number of words". The 25 labels are the constraint types of the IFEval
+  benchmark, so IFEval is not an independent test for a model that is trained on this dataset. A
+  label names the kind of constraint and not its value.
 
-  Data quality note: 20 prompts are only a refusal, such as "I'm sorry, I can't assist with that
-  request." 19 of them have the same prompt and reply, so 18 rows repeat another row. About 190
-  other replies start with a refusal. More than 380 prompts contain the raw text of a constraint label,
-  such as "punctuation:use no comma". Some constraint labels do not match their prompt.
+  Data quality note: many replies break a constraint of their prompt. For example, most replies to
+  a prompt that asks for "exactly N words" have another number of words. About 300 replies start
+  with a refusal or say that the model cannot do the task. Another 20 prompts are only a refusal,
+  such as "I'm sorry, I can't assist with that request." 19 of them have the same prompt and reply,
+  so 18 rows repeat another row. 55 prompts contain the generation prompt of the authors, "Create a
+  verifiable instruction that the following persona might ask you to do". More than 380 prompts
+  contain the raw text of a constraint label, such as "punctuation:use no comma". Some prompts have
+  constraints that conflict, or refer to a text that is missing. Some constraint labels do not
+  match their prompt.
 
   License note: the prompts and replies were generated with GPT-4o, as the Tülu 3 paper states.
-  The terms of OpenAI do not allow the use of output "to develop models that compete with OpenAI".
-  See https://openai.com/policies/row-terms-of-use/
+  The OpenAI Services Agreement, which covers the API, does not allow customers to "use Output to
+  develop artificial intelligence models that compete with OpenAI's products and services", with
+  some exceptions. See https://openai.com/policies/services-agreement/
 license: ODC-By-1.0
 source_url: https://huggingface.co/datasets/allenai/tulu-3-sft-personas-instruction-following
 citation: >-
-  Lambert et al. Tulu 3: Pushing Frontiers in Open Language Model Post-Training.
+  Lambert et al. Tülu 3: Pushing Frontiers in Open Language Model Post-Training.
   https://arxiv.org/abs/2411.15124
 domains:
   - general

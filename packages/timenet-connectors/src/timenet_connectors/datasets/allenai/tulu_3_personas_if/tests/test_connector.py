@@ -27,14 +27,14 @@ _FIRST_ROW = _source_row(
 
 def _write_rows(path, rows):
     pq.write_table(pa.Table.from_pylist(rows), path)
-    return {"train": path}
 
 
 def test_each_row_becomes_a_text_only_training_task(tmp_path):
     repeated_row = _FIRST_ROW | {"id": "personas_IF_b"}
-    files = _write_rows(tmp_path / "train.parquet", [_FIRST_ROW, repeated_row])
+    source_path = tmp_path / "train.parquet"
+    _write_rows(source_path, [_FIRST_ROW, repeated_row])
 
-    dataset = Tulu3PersonasIFConnector().convert(files)
+    dataset = Tulu3PersonasIFConnector().convert({"train": source_path})
 
     # The repeated text and the outer whitespace of texts and labels stay as they are in the source.
     assert [
@@ -63,7 +63,8 @@ def test_each_row_becomes_a_text_only_training_task(tmp_path):
     ],
 )
 def test_a_row_that_is_not_one_question_and_one_reply_is_refused(tmp_path, messages):
-    files = _write_rows(tmp_path / "train.parquet", [_FIRST_ROW, _source_row("personas_IF_b", [], *messages)])
+    source_path = tmp_path / "train.parquet"
+    _write_rows(source_path, [_FIRST_ROW, _source_row("personas_IF_b", [], *messages)])
 
     with pytest.raises(TimeNetConnectorError, match=r"train\.parquet: row 2"):
-        Tulu3PersonasIFConnector().convert(files)
+        Tulu3PersonasIFConnector().convert({"train": source_path})
