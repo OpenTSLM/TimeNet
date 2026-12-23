@@ -10,7 +10,7 @@ The same task with the basic renderer, with the options true and false.
 ![audio](signal-1-audio.svg)
 
 ```text
-One audio recording is given. It is a cough audio sampled at 48 kHz. Analyze the audio and determine if a cough is present in the recording.
+One audio recording is given, which is sampled at 48 kHz. Analyze the audio and determine if a cough is present in the recording.
 Options:
 - true
 - false
