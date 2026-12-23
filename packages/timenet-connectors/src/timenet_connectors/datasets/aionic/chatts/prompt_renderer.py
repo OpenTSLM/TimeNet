@@ -1,0 +1,43 @@
+"""ChatTS questions are rendered with each signal in its original position."""
+
+import re
+
+from typing_extensions import override
+
+from timenet.errors import TimeFValidationError
+from timenet.prompts.formatting import target_prompt
+from timenet.prompts.render import PromptBuilder, PromptRenderer, RenderContext
+from timenet.prompts.views import AnswerInputView, TaskInputView, TaskTargetView
+
+
+_REFERENCE = re.compile(r"\[(s\d+)\]")
+
+
+class ChatTSPromptRenderer(PromptRenderer):
+    """The numbered references in a ChatTS question are replaced with signal inputs."""
+
+    @override
+    def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:
+        """Each series is placed next to its description.
+
+        Returns:
+            The question with inline signals.
+
+        Raises:
+            TimeFValidationError: If the references do not match one recording in order.
+        """
+        if not isinstance(task, AnswerInputView) or len(task.input_records) != 1 or not task.prompt:
+            raise TimeFValidationError("ChatTS requires a question with one input recording")
+        signals = task.input_records[0].signals
+        parts = _REFERENCE.split(task.prompt)
+        if not signals or parts[1::2] != [signal.name for signal in signals]:
+            raise TimeFValidationError("ChatTS references must match the input signals in order")
+        builder = PromptBuilder().add_text(parts[0])
+        for signal, text in zip(signals, parts[2::2], strict=True):
+            builder.add_signal(signal).add_text(text)
+        return builder
+
+    @override
+    def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
+        """The retained source answer is used as the target."""
+        return target_prompt(task)
