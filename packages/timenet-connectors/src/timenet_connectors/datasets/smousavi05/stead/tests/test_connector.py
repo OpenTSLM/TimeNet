@@ -5,7 +5,7 @@ import h5py
 import numpy as np
 import pytest
 
-from timenet.dataset import Record, TimeFDataset
+from timenet.dataset import Record, RegularAxis, TimeFDataset
 from timenet.errors import TimeNetConnectorError
 from timenet.types import (
     ClassificationTask,
@@ -133,9 +133,16 @@ def test_earthquake_record_states_the_release_values(dataset):
         "depth": 0.45,
         "earthquake_id": "8556349",
     }
+    assert {one.key: one.unit for one in record.annotations if one.unit} == {"distance": "km", "depth": "km"}
+    assert all(signal.time_axis == RegularAxis.from_rate_hz(100) for signal in record.signals)
     # 2015-01-02T00:00:00.96Z in Unix microseconds.
     assert record.start_time.timestamp == 1_420_156_800_960_000
     assert "path_back_azimuth_deg" not in record.metadata
+    assert [record.metadata[f"station_{column}"] for column in ("latitude_deg", "longitude_deg", "elevation_m")] == [
+        10.5,
+        -20.25,
+        150.0,
+    ]
     assert record.metadata["source_origin_time"] == "2015-01-01 23:59:50.88"
     assert record.metadata["trace_snr_db"] == "[56.79999924 55.40000153 47.40000153]"
 
@@ -180,6 +187,7 @@ def test_coda_end_is_an_annotation_unless_it_lies_after_the_last_sample(dataset,
         ([_NOISE, _NOISE], "two rows name the trace"),
         ([_NOISE | {"trace_category": "earthquake_local"}], "wrong cells for its category"),
         ([_EARTHQUAKE | {"trace_p_status": "guessed"}], "trace_p_status"),
+        ([_NOISE | {"trace_start_time": "2015-13-02 00:00:00"}], "trace_start_time"),
     ],
 )
 def test_broken_row_stops_the_build(tmp_path, rows, message):

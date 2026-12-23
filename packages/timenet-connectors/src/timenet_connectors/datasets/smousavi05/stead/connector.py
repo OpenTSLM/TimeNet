@@ -8,7 +8,7 @@ with the labels.
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC
 from enum import StrEnum, unique
 from functools import partial
 from pathlib import Path
@@ -189,7 +189,7 @@ def _build_record(row: TraceRow, reader: WaveformReader) -> Record:
     ]
     return Record(
         sources=[Source(_SOURCE_NAME, signals=signals)],
-        start_time=TimeOrigin(datetime.fromisoformat(row.trace_start_time).replace(tzinfo=UTC)),
+        start_time=TimeOrigin(row.trace_start_time.replace(tzinfo=UTC)),
         annotations=annotations,
         metadata=metadata,
     )

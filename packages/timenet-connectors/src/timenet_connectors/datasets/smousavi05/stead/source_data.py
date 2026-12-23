@@ -1,5 +1,6 @@
 """Read the two files of the SeisBench copy of STEAD: the metadata table and the waveforms."""
 
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 import re
@@ -74,7 +75,7 @@ class TraceRow(DataRow):
     trace_name: str
     trace_name_original: str
     trace_category: Literal["earthquake_local", "noise"]
-    trace_start_time: str
+    trace_start_time: datetime
     trace_channel: str
     station_network_code: str | None = None
     station_code: str
