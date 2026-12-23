@@ -15,7 +15,7 @@ cgmacros/meal_react_comparison: |-
 
   Decide which window (A or B) is from the normal subject.
 cgmacros/meal_time_localization: |-
-  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL, with one reading per minute. There is exactly one meal event in this 2-hour window. Find the time, counted from the start of the window, at which the meal starts.
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL. There is exactly one meal event in this 2-hour window. Find the time, counted from the start of the window, at which the meal starts.
 cgmacros/meal_forecasting: |-
   The continuous glucose monitor (CGM) data of this subject's first three days is given as glucose values in mg/dL, for your reference.
   All meal events of the first three days are given as annotations at the time of each meal: 'meal_type' names the meal, and 'calories', 'carbs', 'protein', 'fat' and 'fiber' give its content. These meal events are for your reference.
