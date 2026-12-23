@@ -52,6 +52,13 @@ _EARTHQUAKE = _NOISE | {
     "trace_s_weight": "0.9",
     "source_id": "8556349",
     "source_origin_time": "2015-01-01 23:59:50.88",
+    "source_origin_uncertainty_sec": "0.1",
+    "source_error_sec": "0.2",
+    "source_gap_deg": "30.0",
+    "source_horizontal_uncertainty_km": "0.4",
+    "source_depth_uncertainty_km": "0.5",
+    "source_magnitude_author": "CI",
+    "source_mechanism_strike_dip_rake": "[10. 20. 30.]",
     "source_latitude_deg": "11.0",
     "source_longitude_deg": "-20.0",
     "source_depth_km": "0.45",
@@ -68,6 +75,7 @@ _WITHOUT_SCALE = _EARTHQUAKE | {
     "trace_name": "bucket1$0,:3,:6000",
     "trace_name_original": "BBB.XX_20150102000000_EV",
     "station_network_code": "",
+    "trace_p_weight": "",
     "source_depth_km": "None",
     "source_magnitude_type": "none",
 }
@@ -146,6 +154,13 @@ def test_earthquake_record_states_the_release_values(dataset):
         "station_elevation_m": 150.0,
         "path_p_travel_sec": 17.08,
         "source_origin_time": "2015-01-01 23:59:50.88",
+        "source_origin_uncertainty_sec": 0.1,
+        "source_error_sec": 0.2,
+        "source_gap_deg": 30.0,
+        "source_horizontal_uncertainty_km": 0.4,
+        "source_depth_uncertainty_km": 0.5,
+        "source_magnitude_author": "CI",
+        "source_mechanism_strike_dip_rake": "[10. 20. 30.]",
         "source_latitude_deg": 11.0,
         "source_longitude_deg": -20.0,
         "trace_snr_db": "[56.79999924 55.40000153 47.40000153]",
@@ -159,12 +174,14 @@ def test_earthquake_tasks_ask_for_category_arrivals_and_magnitude(dataset):
 
     assert isinstance(localization, TemporalLocalizationTask)
     assert localization.mode is LocalizationMode.SPARSE
+    assert "P arrival" in str(read_value(localization.prompt))
     assert [(one.key, one.span, one.source, one.occurrence_metadata) for one in localization.target_annotations] == [
         ("p_arrival", TimePoint.micros(7_000_000), "manual", {"weight": 0.5}),
         ("s_arrival", TimePoint.micros(18_942_500), "autopicker", {"weight": 0.9}),
     ]
 
     assert isinstance(magnitude, ScalarPredictionTask)
+    assert "magnitude" in str(read_value(magnitude.prompt))
     assert [read_value(one.value) for one in magnitude.input_annotations] == ["ml"]
     assert [one.value for one in magnitude.target_annotations] == [3.6]
 
@@ -180,9 +197,10 @@ def test_trace_without_magnitude_scale_has_no_magnitude_task(dataset):
     assert task_types == [ClassificationTask, TemporalLocalizationTask]
 
 
-def test_empty_cells_give_no_annotation(dataset):
+def test_empty_cells_give_no_annotation_and_no_weight(dataset):
     record = _record(dataset, _WITHOUT_SCALE["trace_name_original"])
     assert _annotation_values(record).keys().isdisjoint({"depth", "network_code", "magnitude_scale"})
+    assert [one.occurrence_metadata for one in record.annotations if one.key == "p_arrival"] == [{}]
 
 
 @pytest.mark.parametrize(("trace", "coda_ends"), [(_EARTHQUAKE, [TimePoint.micros(28_960_000)]), (_LATE_CODA, [])])
