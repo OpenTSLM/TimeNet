@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card.schema.json
+yaml_schema_version: 1
+dataset_id: leochen085/slip-captions
+dataset_version: 1.0.0
+name: SLIP signal captions (curated)
+description: >-
+  Modified captioning tasks derived from the SLIP pretraining corpus. Each of the
+  513,279 training windows is paired with one description of signal features from
+  caption0. The 48 all-zero windows are omitted. The source templates are rewritten for clarity.
+  Dataset introductions, contextual labels and unreliable period lengths are
+  excluded from the answers. All four original texts
+  are retained as annotations. The reported features are upstream estimates.
+parents:
+  corpus: leochen085/slip@2.0.0
+source_url: https://huggingface.co/datasets/LeoChen085/SlipDataset
+source_revision: e5e4871a9f376ff5377ed16c598e7a84a160664a
+license: OTHER
+license_url: https://huggingface.co/datasets/LeoChen085/SlipDataset
+citation: >-
+  Chen, Y., Pillai, A., Wu, Y. Y., Regmi, S., Griffin, T. Z., Marsch, L., Heinz,
+  M. V., Jacobson, N. C., and Campbell, A. (2026). Learning Transferable Sensor
+  Models via Language-Informed Pretraining. https://arxiv.org/abs/2603.11950
+access: open
+domains: [general, health, activity, environment, energy, transport]
+tags: [sensor, captioning, time-series-to-text, curated, huggingface]
