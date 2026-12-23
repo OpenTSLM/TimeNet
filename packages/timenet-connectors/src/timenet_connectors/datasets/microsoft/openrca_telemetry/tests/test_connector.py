@@ -7,7 +7,12 @@ from timenet.errors import TimeNetDownloadError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet.types import TimeInterval
-from timenet_connectors.datasets.microsoft.openrca_telemetry import OpenRCATelemetryConnector, iter_telemetry
+from timenet_connectors.datasets.microsoft.openrca_telemetry import (
+    Deployment,
+    OpenRCATelemetryConnector,
+    RecordingDay,
+    iter_telemetry,
+)
 
 
 def test_metric_identity_and_event_order_survive_storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -36,6 +41,9 @@ def test_metric_identity_and_event_order_survive_storage(tmp_path: Path, monkeyp
     release = OpenRCATelemetryConnector().convert(files).write(path=tmp_path / "registry")
     with TimeFReader(open_local_version(release)) as reader:
         (record,) = reader.iter_records()
+        day = RecordingDay.from_record(record)
+        assert day == RecordingDay(Deployment.BANK, "2021_03_04")
+        assert day.midnight_us == 1614787200000000
         assert record.start_time.timestamp == 1614787199628000
         tables = {table.name: table for table in record.sources}
         metrics = {source.name: source.signals[0] for source in tables["metric/metric_container.csv"].sources}
