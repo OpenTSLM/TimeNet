@@ -19,10 +19,14 @@ uv run timenet-build build microsoft/openrca
 
 ## Inspect a question
 
-The [paper][paper] describes a tool-using benchmark. Give the agent the rendered input and a
-way to query the daily recording. The input lists the tables, the possible answers and the
-requested answer format. The host must provide the query tool. Keep the task, its targets and
-its metadata private. The reference answer is included in each example for review.
+Every question has time series in its incident window. The [paper][paper] describes how an
+agent can query telemetry to diagnose a failure. `OpenRCAPromptRenderer` lists the tables and
+answer format in text. It leaves the observations in the recording. A model given only that
+text cannot inspect the evidence.
+
+Give the agent the rendered input and a tool that calls `iter_telemetry` with the recording and
+incident window. Keep the task, its targets and its metadata private. The reference answer is
+included in each example for review.
 
 - [Bank, task 50](tests/prompt_snapshots/50/prompt.md) asks for two times and components.
 - [Market, task 137](tests/prompt_snapshots/137/prompt.md) asks for a component and reason.
@@ -82,10 +86,11 @@ against the scoring points in `query.csv`. The [official evaluator][scorer] read
 in the order time, component, reason, skipping unrequested fields. Time predictions have a
 one-minute tolerance. The allowed components and reasons are taken from the upstream prompts.
 
-The samples in `tests/samples` contain rows 3, 50 and 53 of Bank, row 1 of Market cloudbed-1,
+The samples in `tests/samples` contain rows 3, 50, 53 and 9 of Bank, row 1 of Market cloudbed-1,
 rows 1 and 2 of Market cloudbed-2, row 1 of Telecom and the original deployment workbook.
 Rows are numbered from one, excluding the CSV header. Tests use miniature daily recordings
 with the same table names so that the prompts can be checked without fetching raw telemetry.
+The Bank test also uses four original MG02 CPU readings around the boundaries of task 50.
 
 Data and examples are from Xu et al., *OpenRCA*, ICLR 2025, under [CC BY-NC 4.0][license].
 The table layout, agent instructions and answer serialization are adapted for TimeNet.
