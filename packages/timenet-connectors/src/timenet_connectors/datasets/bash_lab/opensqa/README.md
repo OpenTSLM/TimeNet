@@ -1,6 +1,6 @@
 # OpenSQA
 
-`bash-lab/opensqa@2.0.0` contains 379,322 training questions and generated answers from the
+`bash-lab/opensqa@2.0.1` contains 379,322 training questions and generated answers from the
 [OpenSQA release](https://huggingface.co/datasets/BASH-Lab/OpenSQA/tree/ed16a14854a531ba9e71a6786e92a8f427b06b95)
 used in [LLaSA](https://arxiv.org/abs/2406.14498). The source versions v1 and v2 ask different
 questions about the same recordings. Both use the records from
@@ -41,14 +41,31 @@ question layout or a change in the number of tasks stops the build.
 
 The source stores several questions and answers in one message. Numbered headings separate
 the pairs, including instructions that end with a period. List markers and heading formatting
-are removed. The following exclusions apply to this release.
+are removed.
 
-- The 206 rows listed under `excluded` have ambiguous boundaries, inconsistent numbering or
-  incomplete pairs. The lists in the manifest use one-based line numbers.
-- On 984 rows listed under `truncated`, only the unfinished final block is dropped.
-- Seven targets give a hint instead of an answer. Another 7,582 questions match the
-  [text filter](parser.py) for references to captions, narrations, summaries or other withheld
-  context. The filter uses explicit phrases and cannot identify every implicit reference.
+## Data fixes
+
+The dropped text is still in the
+[original files](https://huggingface.co/datasets/BASH-Lab/OpenSQA/tree/ed16a14854a531ba9e71a6786e92a8f427b06b95/data).
+An example gives the name of the file in [release.json](release.json) and the one-based line in it.
+
+| Fix | Affected | Example |
+| --- | ---: | --- |
+| PAMAP2 is left out | 9,672 rows | Every row of `pamap2_v2` |
+| Rows with incomplete or inseparable questions are dropped | 206 of 52,576 rows | `motion_v1`, line 358 |
+| The unfinished last question is dropped | 984 rows | `hhar_v1`, line 65 |
+| Questions about withheld context are dropped | 7,582 questions | `motion_v1`, line 9, question 3 |
+| Questions with a hint in place of an answer are dropped | 7 questions | `shoaib_v1`, line 8525, question 8 |
+
+- **PAMAP2:** the questions name the wrong sensor channels, as the introduction describes.
+- **Incomplete or inseparable questions:** the boundaries are ambiguous, the numbering is
+  inconsistent or an answer is missing. In the example, questions 9 and 10 have no answers. The rows
+  are listed under `excluded` in `release.json`.
+- **Unfinished last question:** the generated text stops in the middle of a sentence. The other
+  questions of the row are kept. The rows are listed under `truncated` in `release.json`.
+- **Withheld context:** the generator saw a narration, a caption and derived features that the model
+  does not receive. The question in the example asks about “the narration's mention of heavier steps”.
+  The [text filter](parser.py) uses explicit phrases and cannot identify every implicit reference.
 
 ## Signals and timing
 
