@@ -1,27 +1,27 @@
 # Task 81481
 
-In align_random line 737 the two numbered series are shown with the basic renderer.
+In align_random line 737 the trend of the second of two series is requested.
 
-`aionic-fixed/chatts@1.0.0` · `BasicPromptRenderer(shuffle_options=False, show_options=True)`
+`chattsrepo/chatts-training-dataset@2.0.0` · `ChatTSPromptRenderer()`
 
 ## Input
+
+```text
+There are 2 time series: Time series 1 is of length 304: 
+```
 
 <!-- signal: s01, 304 steps, 304 values -->
 ![s01](signal-1-s01.svg)
 
 ```text
-series: s01
+; Time series 2 is of length 304: 
 ```
 
 <!-- signal: s02, 304 steps, 304 values -->
 ![s02](signal-2-s02.svg)
 
 ```text
-series: s02
-```
-
-```text
-There are 2 time series: Time series 1 is of length 304: [s01]; Time series 2 is of length 304: [s02]. Analyze the trend of time series 2 in detail.
+. Analyze the trend of time series 2 in detail.
 ```
 
 ## Target

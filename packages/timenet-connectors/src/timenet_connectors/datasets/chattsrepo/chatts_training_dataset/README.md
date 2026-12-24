@@ -1,9 +1,10 @@
-# ChatTS — Aionic curated edition
+# ChatTS training dataset
 
-**Aionic publishes `aionic-fixed/chatts@1.0.0` for training only.** We selected questions from the
+**`chattsrepo/chatts-training-dataset@2.0.0` is for training only.** We selected questions from the
 [ChatTS training files][data] described in the [ChatTS paper][paper]. We removed known sources
 of error and kept the original samples and answer text. Generated answers can still contain
-incorrect calculations, descriptions or speculative explanations.
+incorrect calculations, descriptions or speculative explanations. Version 1.0.0 has all rows of the
+five source files.
 
 | Source file | Source rows | Training questions kept |
 | --- | ---: | ---: |
@@ -14,7 +15,10 @@ incorrect calculations, descriptions or speculative explanations.
 | `dev` | 1,000 | 0 |
 | Total | 262,295 | 200,285 |
 
-## What Aionic excluded
+## Data fixes
+
+The `data_fixes` field of the dataset card lists these fixes. The dropped rows are still in the
+[original files][data].
 
 All 1,000 development rows also appear in `align_random`. Their training copies remain eligible.
 Do not use the upstream development set to evaluate a model trained on this edition.
@@ -66,9 +70,9 @@ its marker appeared, use the connector renderer.
 ```python
 from timenet import TimeNet
 from timenet.prompts import render
-from timenet_connectors.datasets.aionic_fixed.chatts import ChatTSPromptRenderer
+from timenet_connectors.datasets.chattsrepo.chatts_training_dataset import ChatTSPromptRenderer
 
-with TimeNet().open("aionic-fixed/chatts@1.0.0") as reader:
+with TimeNet().open("chattsrepo/chatts-training-dataset@2.0.0") as reader:
     task = next(reader.iter_tasks())
     prompt = render(task, ChatTSPromptRenderer())
 ```

@@ -6,7 +6,9 @@ from timenet.errors import TimeFValidationError
 from timenet.prompts.formatting import target_prompt
 from timenet.prompts.render import PromptBuilder, PromptRenderer, RenderContext
 from timenet.prompts.views import AnswerInputView, TaskInputView, TaskTargetView
-from timenet_connectors.datasets.aionic_fixed.chatts.signal_references import split_question_at_signal_references
+from timenet_connectors.datasets.chattsrepo.chatts_training_dataset.signal_references import (
+    split_question_at_signal_references,
+)
 
 
 class ChatTSPromptRenderer(PromptRenderer):

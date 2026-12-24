@@ -20,7 +20,7 @@ from timenet.dataset.axis import OrdinalAxis
 from timenet.errors import TimeNetConnectorError
 from timenet.types import Annotation, AnswerTask, Split, TimeSeriesSpec
 from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
-from timenet_connectors.datasets.aionic_fixed.chatts.signal_references import (
+from timenet_connectors.datasets.chattsrepo.chatts_training_dataset.signal_references import (
     SOURCE_MARKER,
     replace_source_markers_with_signal_references,
     signal_name_at_position,

@@ -8,8 +8,8 @@ from timenet.errors import TimeNetConnectorError
 from timenet.reader import LoadPlan, TimeFReader
 from timenet.registry import open_local_version
 from timenet.types import AnswerTask, read_value
-from timenet_connectors.datasets.aionic_fixed.chatts import ChatTSConnector
-from timenet_connectors.datasets.aionic_fixed.chatts.connector import ChatTSSelection, Exclusion
+from timenet_connectors.datasets.chattsrepo.chatts_training_dataset import ChatTSConnector
+from timenet_connectors.datasets.chattsrepo.chatts_training_dataset.connector import ChatTSSelection, Exclusion
 
 
 def _row(question: str, answer: str, series: list[list[float]]) -> str:

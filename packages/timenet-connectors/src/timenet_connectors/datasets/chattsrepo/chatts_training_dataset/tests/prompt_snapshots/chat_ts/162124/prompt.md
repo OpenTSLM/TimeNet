@@ -2,7 +2,7 @@
 
 In sft line 18 the observed trend is compared with an expected increase.
 
-`aionic-fixed/chatts@1.0.0` · `ChatTSPromptRenderer()`
+`chattsrepo/chatts-training-dataset@2.0.0` · `ChatTSPromptRenderer()`
 
 ## Input
 

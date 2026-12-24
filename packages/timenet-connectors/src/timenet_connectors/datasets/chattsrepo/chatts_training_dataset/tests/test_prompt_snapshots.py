@@ -1,5 +1,5 @@
 from timenet.prompts import BasicPromptRenderer
-from timenet_connectors.datasets.aionic_fixed.chatts import ChatTSPromptRenderer
+from timenet_connectors.datasets.chattsrepo.chatts_training_dataset import ChatTSPromptRenderer
 from timenet_connectors.prompt_snapshots import PromptSnapshot
 
 
