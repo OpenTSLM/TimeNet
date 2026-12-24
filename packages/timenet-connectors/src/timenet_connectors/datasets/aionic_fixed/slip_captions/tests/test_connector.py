@@ -1,0 +1,106 @@
+from pathlib import Path
+
+import pytest
+
+from timenet import TimeNet
+from timenet.dataset import OrdinalAxis, Record, Signal, Source, TimeFDataset
+from timenet.engine import open_parents, store_dataset
+from timenet.errors import TimeNetConnectorError
+from timenet.prompts import BasicPromptRenderer, SignalPart, TextPart, render
+from timenet.registry import LocalRegistry
+from timenet.types import Annotation, AnswerTask, Split, TimeSeriesSpec, read_value
+from timenet.types.reference_keys import ParentAlias
+from timenet_connectors.datasets.aionic_fixed.slip import SlipConnector
+from timenet_connectors.datasets.aionic_fixed.slip_captions import connector
+from timenet_connectors.datasets.aionic_fixed.slip_captions.captions import read_reliable_claims_by_channel
+
+
+SPEC = TimeSeriesSpec(spec_type="slip_series", name="SLIP sensor series", unit_value=None)
+LEFT = "Left Hemisphere Electroencephalography"
+OCCIPITAL = "Occipital Electroencephalography"
+PARIETAL = "Parietal Region Electroencephalography"
+
+
+def _window(row: int, source: str, caption: str, signals: dict[str, list[float]]) -> Record:
+    return Record(
+        metadata={"source_record_id": f"train-00000-of-00001:{row}"},
+        sources=[
+            Source(
+                source,
+                signals=[
+                    Signal.from_values(values, name=name, spec=SPEC, time_axis=OrdinalAxis())
+                    for name, values in signals.items()
+                ],
+            )
+        ],
+        annotations=[
+            Annotation("domain", value="IoT"),
+            Annotation("caption0", value=caption),
+            Annotation("caption1", value="A paraphrase."),
+        ],
+    )
+
+
+def test_the_question_names_each_feature_of_the_answer(tmp_path: Path):
+    parent = TimeFDataset(metadata=SlipConnector().metadata())
+    parent.add_record(
+        _window(
+            0,
+            "Web Traffic",
+            "Daily counts.The readings has high noise, the readings has no trend. "
+            "The series shows a long cycle with a period of about 360 steps.",
+            {"Web Traffic": [0, 1, 0]},
+        )
+    )
+    parent.add_record(
+        _window(
+            1,
+            "auditory",
+            f"Brain signals at 65 Hz.For {PARIETAL}, the readings also has a trend of decrease from 0 to 2, "
+            f"the readings has high noise. For {LEFT}, The statistics summary of the time series: mean is -0.00, "
+            "std is 0.41, min is -0.50 at position 0, max is 0.50 at position 2. "
+            "The series shows a long cycle with a period of about 360 steps. The subject is listening.",
+            {PARIETAL: [3, 2, 1], LEFT: [-0.5, 0, 0.5], OCCIPITAL: [1, 2, 1]},
+        )
+    )
+    store_dataset(parent, tmp_path)
+    child = connector.SlipCaptionsConnector()
+    with open_parents(child.metadata(), LocalRegistry(tmp_path)) as context:
+        store_dataset(child.compose(None, context), tmp_path)
+
+    with TimeNet(sources=[tmp_path]).open("aionic-fixed/slip-captions@1.0.0") as reader:
+        (task,) = reader.read_tasks()
+        assert isinstance(task, AnswerTask) and task.split == Split.TRAIN
+        inherited = reader.get(Record, 2, parent=ParentAlias("corpus"))
+        assert reader.record_ids() == (inherited.id,) == (task.inputs[0].id,)
+        assert [annotation.key for annotation in inherited.annotations] == ["domain"]
+        shown = render(task, BasicPromptRenderer())
+        assert [part.signal.to_numpy().tolist() for part in shown.input if isinstance(part, SignalPart)] == [
+            [-0.5, 0, 0.5],
+            [1, 2, 1],
+            [3, 2, 1],
+        ]
+        assert [part.text for part in shown.input if isinstance(part, TextPart)] == [
+            f"The channels in order are {LEFT}, {OCCIPITAL}, {PARIETAL}. "
+            "Answer the questions about each channel below. Sample positions start at zero.\n"
+            f"{PARIETAL}: Is the linear trend from sample 0 to sample 2 upward or downward?\n"
+            f"{LEFT}: What are the mean, the standard deviation, the minimum and the maximum, rounded to two "
+            "decimals? Give one sample position for the minimum and one for the maximum."
+        ]
+        assert [read_value(target) for target in task.targets or ()] == [
+            f"{PARIETAL}: The linear trend from sample 0 to sample 2 is downward.\n"
+            f"{LEFT}: The mean is 0.00 and the standard deviation is 0.41. "
+            "The minimum is -0.50 at sample 0 and the maximum is 0.50 at sample 2."
+        ]
+
+
+@pytest.mark.parametrize(
+    ("caption", "message"),
+    [
+        ("Sensor data.The readings also has a trend of increase from 0 to nan.", "1: unknown feature"),
+        ("Sensor data.For Frontal EEG, the readings has low noise.", "1: caption0 describes the unknown channel"),
+    ],
+)
+def test_text_that_is_not_understood_is_not_silently_dropped(caption: str, message: str):
+    with pytest.raises(TimeNetConnectorError, match=message):
+        read_reliable_claims_by_channel(caption, ["Web Traffic"], "train-00000-of-00001:1")
