@@ -1,0 +1,18 @@
+task_index,instruction,scoring_points
+task_6,"During the specified time range of March 6, 2021, from 06:00 to 06:30, there was a single failure in the system. The component responsible for this failure and the reason behind it remain unknown. Please determine the root cause component and the root cause reason.","The only predicted root cause component is Tomcat01
+The only predicted root cause reason is high memory usage
+"
+task_5,"During the specified time range of March 4, 2021, from 19:30 to 20:00, there were two failures detected. The exact time of occurrence for the root cause and the specific components involved in these failures are currently unknown. Your task is to identify the root cause occurrence datetime and the affected components.","The 1-th root cause occurrence time is within 1 minutes (i.e., <=1min) of 2021-03-04 19:36:00
+The 1-th predicted root cause component is MG02
+The 2-th root cause occurrence time is within 1 minutes (i.e., <=1min) of 2021-03-04 19:49:00
+The 2-th predicted root cause component is Tomcat03
+"
+task_6,"During the time range of March 4, 2021, from 19:30 to 20:00, there were two recorded failures in the system. However, the exact component that caused the failures and the reason behind these failures remain unknown. Your task is to identify the root cause component and the root cause reason for these issues.","The 1-th predicted root cause component is MG02
+The 1-th predicted root cause reason is JVM Out of Memory (OOM) Heap
+The 2-th predicted root cause component is Tomcat03
+The 2-th predicted root cause reason is high disk I/O read usage
+"
+task_7,"During the specified time range of March 6, 2021, from 23:30 to March 7, 2021, at 00:00, there was one failure observed. The exact root cause component, the time at which the root cause occurred, and the underlying reason for this failure remain unknown. You are required to identify the root cause occurrence time, the affected component, and the reason behind the failure.","The only root cause occurrence time is within 1 minutes (i.e., <=1min) of 2021-03-06 23:36:00
+The only predicted root cause component is MG01
+The only predicted root cause reason is network latency
+"

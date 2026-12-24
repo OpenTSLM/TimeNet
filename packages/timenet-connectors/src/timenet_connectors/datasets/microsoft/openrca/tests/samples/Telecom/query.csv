@@ -1,0 +1,3 @@
+task_index,instruction,scoring_points
+task_2,"During the specified time range of April 11, 2020, from 00:00 to 00:30, there was one failure reported. The exact reason for this failure is currently unknown. Your task is to identify the root cause reason for the failure during this period.","The only predicted root cause reason is CPU fault
+"

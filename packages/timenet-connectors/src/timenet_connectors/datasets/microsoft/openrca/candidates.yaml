@@ -1,0 +1,172 @@
+# The notes, components and reasons are taken from the prompts of the OpenRCA agent:
+# https://github.com/microsoft/OpenRCA/tree/c1bd4af7f635171a1c31cdd567c07d698dff6abc/rca/baseline/rca_agent/prompt
+Bank:
+  notes:
+  - The system is a banking platform made of microservices.
+  - metric/metric_app.csv has the measurements rr, sr, cnt and mrt for each service in the tc column.
+  - metric/metric_container.csv has many different metrics. Their names are in the kpi_name column.
+  components:
+  - apache01
+  - apache02
+  - Tomcat01
+  - Tomcat02
+  - Tomcat04
+  - Tomcat03
+  - MG01
+  - MG02
+  - IG01
+  - IG02
+  - Mysql01
+  - Mysql02
+  - Redis01
+  - Redis02
+  reasons:
+  - high CPU usage
+  - high memory usage
+  - network latency
+  - network packet loss
+  - high disk I/O read usage
+  - high disk space usage
+  - high JVM CPU load
+  - JVM Out of Memory (OOM) Heap
+Market:
+  notes:
+  - The system is an e-commerce platform made of microservices, with a failover mechanism.
+  - Components are nodes such as node-1, pods such as frontend-0, or services such as frontend. A pod is the same as a container.
+  - Each service runs in four pods, such as frontend-0, frontend-1, frontend-2 and frontend2-0. They can run on different nodes.
+  - If all pods of a service are faulty, the root cause is the service itself. The metrics of the service are then clearly affected, and the fault can spread to other services through the call chain.
+  - If a single pod is faulty, the root cause is that pod. The metrics of its service may be barely affected.
+  - metric/metric_service.csv has the measurements rr, sr, mrt and count for each service and protocol, such as adservice-grpc.
+  - The other metric tables have many different metrics. Their names are in the kpi_name column.
+  - In metric/metric_container.csv, cmdb_id joins the node and the pod, such as node-5.adservice-2. In metric/metric_node.csv, it is the node.
+  - In metric/metric_mesh.csv, cmdb_id is a connection between services, such as cartservice-1.source.cartservice.redis-cart. In metric/metric_runtime.csv, it is an application and its port, such as adservice.ts:8088.
+  - In log and trace tables, cmdb_id is the pod.
+  components:
+  - node-1
+  - node-2
+  - node-3
+  - node-4
+  - node-5
+  - node-6
+  - frontend-0
+  - frontend-1
+  - frontend-2
+  - frontend2-0
+  - shippingservice-0
+  - shippingservice-1
+  - shippingservice-2
+  - shippingservice2-0
+  - checkoutservice-0
+  - checkoutservice-1
+  - checkoutservice-2
+  - checkoutservice2-0
+  - currencyservice-0
+  - currencyservice-1
+  - currencyservice-2
+  - currencyservice2-0
+  - adservice-0
+  - adservice-1
+  - adservice-2
+  - adservice2-0
+  - emailservice-0
+  - emailservice-1
+  - emailservice-2
+  - emailservice2-0
+  - cartservice-0
+  - cartservice-1
+  - cartservice-2
+  - cartservice2-0
+  - productcatalogservice-0
+  - productcatalogservice-1
+  - productcatalogservice-2
+  - productcatalogservice2-0
+  - recommendationservice-0
+  - recommendationservice-1
+  - recommendationservice-2
+  - recommendationservice2-0
+  - paymentservice-0
+  - paymentservice-1
+  - paymentservice-2
+  - paymentservice2-0
+  - frontend
+  - shippingservice
+  - checkoutservice
+  - currencyservice
+  - adservice
+  - emailservice
+  - cartservice
+  - productcatalogservice
+  - recommendationservice
+  - paymentservice
+  reasons:
+  - container CPU load
+  - container memory load
+  - container network packet retransmission
+  - container network packet corruption
+  - container network latency
+  - container packet loss
+  - container process termination
+  - container read I/O load
+  - container write I/O load
+  - node CPU load
+  - node CPU spike
+  - node memory consumption
+  - node disk read I/O consumption
+  - node disk write I/O consumption
+  - node disk space consumption
+Telecom:
+  notes:
+  - The system is a telecom database system.
+  - Components are nodes such as os_001, pods such as docker_001, or database services such as db_001. A pod is the same as a container.
+  - metric/metric_app.csv has the measurements avg_time, num, succee_num and succee_rate for each service in the serviceName column.
+  - The other metric tables have many different metrics. Their names are in the name column.
+  components:
+  - os_001
+  - os_002
+  - os_003
+  - os_004
+  - os_005
+  - os_006
+  - os_007
+  - os_008
+  - os_009
+  - os_010
+  - os_011
+  - os_012
+  - os_013
+  - os_014
+  - os_015
+  - os_016
+  - os_017
+  - os_018
+  - os_019
+  - os_020
+  - os_021
+  - os_022
+  - docker_001
+  - docker_002
+  - docker_003
+  - docker_004
+  - docker_005
+  - docker_006
+  - docker_007
+  - docker_008
+  - db_001
+  - db_002
+  - db_003
+  - db_004
+  - db_005
+  - db_006
+  - db_007
+  - db_008
+  - db_009
+  - db_010
+  - db_011
+  - db_012
+  - db_013
+  reasons:
+  - CPU fault
+  - network delay
+  - network loss
+  - db connection limit
+  - db close
