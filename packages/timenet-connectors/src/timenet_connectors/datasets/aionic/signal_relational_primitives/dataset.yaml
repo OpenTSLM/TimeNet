@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: aionic/signal-relational-primitives
+dataset_version: 1.0.0
+name: Signal & Relational Primitives
+description: >-
+  Deterministic, counterfactual-paired synthetic time-series reasoning dataset covering
+  three foundational signal-understanding families: multi-series relational and lead-lag
+  causality, noise/stationarity/trend physics, and multi-channel anomaly/regime
+  localization. Each source group emits paired counterfactual examples kept within the
+  same split so models must inspect the time series rather than rely on language priors.
+license: Apache-2.0
+domains:
+  - general
+tags:
+  - synthetic
+  - reasoning
+  - multivariate
+  - causality
+  - anomaly-detection
+  - counterfactual
