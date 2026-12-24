@@ -19,7 +19,13 @@ Record 1:
 ```
 
 ```text
-The electricity series HUFL is sampled every 15 minutes. Describe the distribution and overall trend. Which frequency from 1 to 9 cycles per window is strongest? Describe the trend and any peaks in each third. Count a peak only if it exceeds the 10 samples on each side within that third.
+The electricity series HUFL is sampled every 15 minutes. Describe the distribution and overall trend. Which frequency from 1 to 9 cycles per window is strongest? Describe the trend and any peaks in each third.
+
+Use these definitions:
+- Trend: fit a straight line to the window or third. Multiply its slope per sample by the number of samples. Within ±0.1, there is no clear trend. Within ±0.2, the series rises or falls slowly. Within ±0.3, it rises or falls. Beyond ±0.3, it rises or falls sharply.
+- Skewness: within ±0.5, the distribution is roughly symmetric. Otherwise, it is positively or negatively skewed.
+- Kurtosis: excess kurtosis is low below -0.5, normal within ±0.5 and high above 0.5.
+- Peak: count a peak only if it exceeds the 10 samples on each side within that third.
 ```
 
 ## Target

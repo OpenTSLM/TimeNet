@@ -1,4 +1,4 @@
-"""VerbalTS generation targets are reused as inputs for captioning."""
+"""Turns the VerbalTS generation targets into inputs of captioning tasks."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,10 +12,18 @@ from timenet.types.reference_keys import ParentAlias
 
 
 _SYNTHETIC = "Describe the trend, seasonal cycles, high-frequency components and local features of variable 1."
+# These definitions reproduce every trend, skewness, kurtosis and peak label in the electricity and traffic captions.
 _MEASURED = (
     " Describe the distribution and overall trend. Which frequency from 1 to 9 cycles per window is strongest? "
-    "Describe the trend and any peaks in each third. Count a peak only if it exceeds the 10 samples "
-    "on each side within that third."
+    "Describe the trend and any peaks in each third.\n\n"
+    "Use these definitions:\n"
+    "- Trend: fit a straight line to the window or third. Multiply its slope per sample by the number of samples. "
+    "Within ±0.1, there is no clear trend. Within ±0.2, the series rises or falls slowly. "
+    "Within ±0.3, it rises or falls. Beyond ±0.3, it rises or falls sharply.\n"
+    "- Skewness: within ±0.5, the distribution is roughly symmetric. "
+    "Otherwise, it is positively or negatively skewed.\n"
+    "- Kurtosis: excess kurtosis is low below -0.5, normal within ±0.5 and high above 0.5.\n"
+    "- Peak: count a peak only if it exceeds the 10 samples on each side within that third."
 )
 _PROMPTS = {
     "synthetic_u": _SYNTHETIC,
@@ -66,17 +74,17 @@ def _caption(task: Task, record: Record, component: str) -> _Caption:
 
 
 class VerbalTsCaptionsConnector(BaseConnector[None]):
-    """One caption is requested per eligible window in the parent's original split."""
+    """Builds one captioning task for each window whose caption describes only the signals."""
 
     def download(self, cache_dir: Path) -> None:
-        """All signals and captions are provided by the pinned generation release."""
+        """Downloads nothing, because the parent release holds all signals and captions."""
 
     # ruff: ignore[unused-method-argument] (all inputs are supplied by the parent)
     def compose(self, source: None, context: BuildContext) -> TimeFDataset:
-        """Only windows with captions based on signal features are imported.
+        """Imports the eligible windows from the parent and adds one task for each.
 
         Returns:
-            Answer tasks with inherited signals and the corrected caption text.
+            Answer tasks with the signals and the corrected captions of the parent.
 
         Raises:
             TimeNetConnectorError: If generation windows are missing or repeated.
@@ -96,13 +104,9 @@ class VerbalTsCaptionsConnector(BaseConnector[None]):
 
         dataset = TimeFDataset(metadata=self.metadata())
         imported = dataset.import_from(parent, records=captions)
-        dataset.set_task_stream(
-            [AnswerTask],
-            lambda: (
-                AnswerTask(inputs=(imported.records[key],), prompt=item.prompt, targets=item.text, split=item.split)
-                for key, item in captions.items()
-            ),
-        )
+        for key, item in captions.items():
+            record = imported.records[key]
+            dataset.add_task(AnswerTask(inputs=(record,), prompt=item.prompt, targets=item.text, split=item.split))
         return dataset
 
 

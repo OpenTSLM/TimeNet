@@ -12,7 +12,7 @@ from timenet.registry import LocalRegistry
 from timenet.types import Annotation, AnswerTask, Split, TimeSeriesSpec, TSGenerationTask, read_value
 from timenet.types.reference_keys import ParentAlias
 from timenet_connectors.datasets.aionic.verbalts_captions import VerbalTsCaptionsConnector
-from timenet_connectors.datasets.aionic_fixed.verbalts import VerbalTsConnector
+from timenet_connectors.datasets.seqml.verbalts import VerbalTsConnector
 
 
 _ORIGINAL = "The trend is linear and down.\nThere is a single peak at beginning."
