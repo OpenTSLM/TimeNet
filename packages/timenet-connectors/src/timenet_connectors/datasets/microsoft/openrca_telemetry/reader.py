@@ -14,7 +14,7 @@ from timenet.types.clock import unix_us
 def iter_telemetry(
     record: Record, table: str, *, window: TimeInterval | None = None, **identifiers: str
 ) -> Iterator[pa.Table]:
-    """Rows are read in batches from one table on an OpenRCA system day.
+    """Yields the rows of one telemetry table, optionally limited to a time window or metric.
 
     Args:
         record: A daily recording from either OpenRCA release.

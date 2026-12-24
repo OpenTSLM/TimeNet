@@ -10,6 +10,21 @@ checksums match the [original archives][archives]. Each build checks a SHA-256 d
 file. Only dates with benchmark questions are included. Market's two cloudbeds have separate
 recordings even on the same calendar date.
 
+## Build
+
+```sh
+uv run timenet-build build microsoft/openrca-telemetry
+```
+
+Allow about 80 GB of free disk space. The source files take 63 GB, the temporary files roughly
+10 GB and the finished release 6 GB. The temporary files are deleted when the build ends.
+
+The source files are sorted before they are converted. Metric files mix the samples of all
+components and metrics, and some log and trace rows are out of time order. The largest files are
+almost 4 GB, so the connector sorts them with DuckDB, which moves data to disk when memory runs
+low. Each sorted file is stored as temporary Parquet. There, each metric series and each batch of
+events is one range of rows, which is read only when the release is written.
+
 ## Read one metric
 
 Each top-level source names a table. Its children identify a component and metric, a service

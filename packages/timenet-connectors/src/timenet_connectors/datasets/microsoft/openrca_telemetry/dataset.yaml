@@ -15,6 +15,7 @@ citation: >-
   Xu, J., Zhang, Q., Zhong, Z., He, S., Zhang, C., Lin, Q., Pei, D., He, P., Zhang, D., and Zhang,
   Q. (2025). OpenRCA: Can Large Language Models Locate the Root Cause of Software Failures? ICLR
   2025. https://proceedings.iclr.cc/paper_files/paper/2025/hash/d29b8d53678015079e1d245c023e49d2-Abstract-Conference.html
+source_url: https://huggingface.co/datasets/tracer-cloud/opensre
 access: open
 domains:
   - observability

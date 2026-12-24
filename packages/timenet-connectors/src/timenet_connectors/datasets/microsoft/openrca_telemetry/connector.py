@@ -1,4 +1,4 @@
-"""One recording is built per system and day in the OpenRCA benchmark."""
+"""Connector for the telemetry of the OpenRCA benchmark, with one recording per deployment and day."""
 
 from collections.abc import Callable, Iterator, Mapping
 import csv
@@ -59,7 +59,7 @@ _Load = Callable[[str, int], pa.Table]
 
 
 class Deployment(StrEnum):
-    """The two Market installations are recorded separately."""
+    """Systems that are recorded in OpenRCA. Market has two separate installations."""
 
     BANK = "Bank"
     MARKET_1 = "Market/cloudbed-1"
@@ -69,7 +69,7 @@ class Deployment(StrEnum):
 
 @dataclass(frozen=True)
 class RecordingDay:
-    """A recording is identified by its deployment and local calendar date."""
+    """The deployment and local date that identify one recording."""
 
     system: Deployment
     date: str
@@ -78,7 +78,7 @@ class RecordingDay:
 
     @classmethod
     def from_record(cls, record: Record) -> "RecordingDay":
-        """The recording identity is read from the stored metadata.
+        """Reads the deployment and date from the metadata of a record.
 
         Returns:
             The deployment and local recording day.
@@ -98,11 +98,11 @@ class RecordingDay:
 
     @property
     def midnight_us(self) -> int:
-        """Local midnight is expressed in Unix microseconds."""
+        """The start of the local day in Unix microseconds."""
         return unix_us(datetime.strptime(self.date, "%Y_%m_%d").replace(tzinfo=self.zone))
 
     def timestamp_factor_to_us(self, kind: str) -> int:
-        """The source clock unit is selected by deployment, table kind and date."""
+        """Returns the number of microseconds in one timestamp unit of a source table."""
         # The last three Bank trace files were published in seconds.
         if self.system == Deployment.TELECOM:
             return _US_PER_MS
@@ -206,6 +206,20 @@ def _slices(file: str, batch: int, rows: pa.Table, keys: list[str]) -> Iterator[
 
 
 def _stage(db: duckdb.DuckDBPyConnection, path: Path, member: str, day: RecordingDay, root: Path) -> _Table:
+    """Sorts one source file into a temporary Parquet file.
+
+    Metric files mix the samples of all components and metrics, and event files are not fully ordered by
+    time. The rows are therefore sorted by metric and time, or by time alone for events. DuckDB is used
+    because source files can be several gigabytes large. It sorts them in parts and moves data to disk when
+    memory runs low. Each metric series and each batch of events is then one range of rows, which is read
+    only when its values are needed.
+
+    Returns:
+        The table with the position of each metric series or event batch in the Parquet file.
+
+    Raises:
+        TimeNetConnectorError: If the columns are unknown or the file has no rows.
+    """
     kind, filename = member.rsplit("/", 2)[-2:]
     factor = day.timestamp_factor_to_us(kind)
     with path.open(encoding="utf-8-sig", newline="") as stream:
@@ -289,12 +303,12 @@ class OpenRCATelemetryConnector(
     source_revision="07714872ea2cec77c13f9dec17a688e9df9621d1",
     source_files={member: member for member in _DIGESTS},
 ):
-    """The daily metric series and event tables are shared by all questions on that day."""
+    """Builds one recording per OpenRCA deployment and day from its metric, log and trace files."""
 
     DIGESTS: ClassVar[Mapping[str, str]] = _DIGESTS
 
     def convert(self, files: Mapping[str, Path]) -> TimeFDataset:
-        """The verified files are sorted once and read on demand from temporary Parquet tables.
+        """Sorts each source file and builds one record per deployment and day.
 
         Returns:
             The daily recordings, without questions or labels.
@@ -321,7 +335,8 @@ class OpenRCATelemetryConnector(
             with pq.ParquetFile((Path(staging.name) / member).with_suffix(".parquet")) as table:
                 return table.read_row_group(index)
 
-        with duckdb.connect(config={"threads": 1}) as db:
+        # DuckDB would otherwise move data to a ".tmp" folder in the working directory.
+        with duckdb.connect(config={"threads": 1, "temp_directory": staging.name}) as db:
             for day, members in days.items():
                 tables = [member.prepare(db, day, Path(staging.name)) for member in members]
                 dataset.add_record(_record(day, tables, load))
