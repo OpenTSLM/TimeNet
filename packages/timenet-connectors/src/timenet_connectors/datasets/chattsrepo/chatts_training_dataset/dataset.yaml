@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: chattsrepo/chatts-training-dataset
+dataset_version: 2.0.0
+name: ChatTS training dataset
+description: >-
+  ChatTS questions about synthetic time series, for training only. The dataset has 200,285
+  of the original alignment and supervised fine-tuning questions. Identical recordings are
+  shared. The original synthetic measurements and retained answers are preserved. Generated
+  answers can still contain errors. Use ChatTSPromptRenderer to place signals inline.
+data_fixes:
+  - Drop the 1,000 development questions, which repeat training questions.
+  - Drop the 6,373 instruction-following questions, which state twice the length of the series.
+  - Drop 32,052 questions with a number that is twice the length of a series.
+  - Drop 16,804 questions that get mean values for another interval than they ask for.
+  - Drop 5,002 comparisons with a modified series, which can describe changes missing from the data.
+  - Drop 496 questions that have different answers for the same signals.
+  - Drop 283 exact repeats.
+license: MIT
+license_url: https://huggingface.co/datasets/ChatTSRepo/ChatTS-Training-Dataset/blob/1e2ae56ae0b858d8f7b45ab935ed4346f98df83d/LICENSE
+source_url: https://huggingface.co/datasets/ChatTSRepo/ChatTS-Training-Dataset
+citation: >-
+  Xie et al. ChatTS: Aligning Time Series with LLMs via Synthetic Data for Enhanced
+  Understanding and Reasoning. PVLDB 18(8), 2025. doi:10.14778/3742728.3742735.
+domains:
+  - general
+tags:
+  - has-data-fixes
+  - curated
+  - synthetic
+  - qa
+  - reasoning
+  - huggingface
