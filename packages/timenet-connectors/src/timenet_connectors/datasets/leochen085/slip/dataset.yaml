@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card.schema.json
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
 # The pinned release contains captioned pretraining series from 37 datasets and labeled
 # windows from eleven evaluation collections. MIT applies to the packaging and captions.
 # The contributing datasets retain their own licenses.
