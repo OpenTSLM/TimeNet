@@ -11,7 +11,7 @@ readings. For example, the third column called gyroscope Z is magnetometer X in 
 [original PAMAP2 recordings](https://archive.ics.uci.edu/dataset/231/pamap2+physical+activity+monitoring).
 The corrected SensorCaps labels cannot fix the generated text. No PAMAP2 question file is
 requested and no PAMAP2 record is imported into this dataset. To opt in, load
-[`bash-lab/opensqa-pamap2@1.0.0`](../opensqa_pamap2/README.md) separately.
+[`bash-lab/opensqa-pamap2@1.0.1`](../opensqa_pamap2/README.md) separately.
 
 ## What the model receives
 
