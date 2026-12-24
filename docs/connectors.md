@@ -94,6 +94,41 @@ prompt, write a function that builds the Task, as
 
 ---
 
+## Fixing source data
+
+Some source datasets may contain errors in their data. A connector author might decide to keep such
+content, or they might choose to drop, edit or relabel the content. In either case these decisions
+should be documented both in the dataset card and (potentially in more detail) in the `README.md`
+associated with the connector.
+
+A data fix is a change made because the source content is wrong. Converting correct data to TimeF is
+not a data fix, even if its structure or format changes.
+
+If the connector fixes data, mark and document the fixes:
+
+1. Add `has-data-fixes` to the `tags` in `dataset.yaml`. Users can then find these datasets with a
+   search for the tag.
+
+   ```yaml
+   tags:
+     - has-data-fixes
+   ```
+
+2. List every fix in the `description` in `dataset.yaml`. If the source is a benchmark, state that
+   scores are not directly comparable with published scores.
+3. Add a "Data fixes" section to the `README.md` of the connector. For each fix, give the reason, the
+   number of affected rows, an example, and the place where a user finds the original content.
+
+Fix only problems that you found in the pinned source. If another row breaks an assumption of the
+connector, raise `TimeNetConnectorError`. Never guess missing values. Keep them null, and declare
+them with `MissingValues` on the spec.
+
+The tag of a [child dataset](#compose-a-child-dataset) describes only the fixes of its own connector.
+A child that fixes data of its parent has the tag. A child that only builds on a parent with the tag
+does not. Its manifest holds a copy of the parent's card, which shows the tag of the parent.
+
+---
+
 ## Assigning dataset splits
 
 Use `timenet_connectors.splitting` during conversion to assign source samples to partitions.

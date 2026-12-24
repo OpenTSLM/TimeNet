@@ -34,6 +34,9 @@ Understand the raw data before designing anything:
 - Series shape: univariate vs multivariate, number of signals, length.
 - Sampling rate and physical units (Hz, seconds, mV, dimensionless).
 - Labels, questions/answers, rationales, splits, and any per-row metadata.
+- Data problems: wrong or missing answers, prompts that do not match their answer, duplicate rows, rows
+  in more than one split, data leakage between splits, etc. Count the affected rows and keep an
+  example of each problem.
 
 For HuggingFace, inspect columns via the dataset viewer or the datasets-server API, and list the
 repo's files at the commit you will pin (`https://huggingface.co/api/datasets/<repo>/refs` gives the
@@ -67,8 +70,10 @@ with `curl -fsSL <url> | shasum -a 256`. curl cannot read `s3://`, so for an S3 
 **STOP. Do not write any connector code yet.** Present, and wait for explicit approval:
 - the proposed `org/name` id,
 - the source and the base connector you'll reuse,
-- the task type, and
-- a concrete example-row sketch (signals + units + annotations + task payload).
+- the task type,
+- a concrete example-row sketch (signals + units + annotations + task payload), and
+- each data problem you found, with its row count, an example, and your proposal: fix it, or keep the
+  data and state the problem in the card. The user decides what counts as wrong.
 
 Only continue once the user confirms. If they change the task or shape, revise the sketch and re-confirm.
 
@@ -78,6 +83,7 @@ Create `packages/timenet-connectors/src/timenet_connectors/datasets/<org>/<name>
   `description`, `license`, `domains`, `tags`.
 - `connector.py`, the `BaseConnector` subclass, ending with a module-level `CONNECTOR = <YourClass>`.
 - `__init__.py`, re-exporting `CONNECTOR` (and the class) from `connector.py`.
+- `README.md`, required when the connector fixes source data (see below).
 - `requirements.txt`, when the connector needs a library outside `timenet-connectors`' core
   dependencies. Import it lazily inside the connector. If it is missing, raise a clear error. A build
   installs it into the environment that the build runs in. The lazy import keeps `--no-isolation`
@@ -103,6 +109,11 @@ release lacks. Name the file and the row or line in the message. A failed fetch 
 raises `TimeNetDownloadError`, its subclass. Do not raise `TimeFFormatError` or
 `TimeFValidationError` for source data: they mean a corrupt TimeF artifact and a broken TimeF
 invariant, which TimeNet's own checks report.
+
+If the user approved data fixes at the gate, follow "Fixing source data" in `docs/connectors.md`: add
+the `has-data-fixes` tag, and list every fix in the `description` in `dataset.yaml` and in a
+"Data fixes" section in `README.md`. Do not add the tag only because a parent dataset has it. Never
+guess missing values.
 
 ### 7. Verify
 - Add a fixture-based test in `<org>/<name>/tests/`, mirroring the one at
