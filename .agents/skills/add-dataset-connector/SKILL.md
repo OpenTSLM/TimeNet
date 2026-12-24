@@ -124,6 +124,31 @@ guess missing values.
   environment. Otherwise `ty` reports your lazy import as unresolved and the connector test can't run.
 - Round-trip end to end: `uv run timenet-build build <id> --local-registry <tmp-dir>`, then
   `with timenet.TimeNet(sources=["<tmp-dir>"]).open("<id>") as reader: reader.read().describe()`.
+- If the dataset has tasks, add prompt snapshots. A reviewer reads them in the pull request, and the
+  test fails when a rendered prompt changes:
+  1. Pick a representative set (typically one or two tasks per task type) from the build. In
+     `tests/test_prompt_snapshots.py`, pass their IDs to the `check_prompt_snapshots` fixture, each
+     with a description of why you picked it.
+  2. Generate the fixture and the snapshots from your build. Do this the first time, and again when
+     the list of tasks, the `dataset_version` or the converted data changes. It writes
+     `tests/prompt_fixture/` and `tests/prompt_snapshots/`:
+
+     ```bash
+     TIMENET_LOCAL_REGISTRY=<tmp-dir> \
+       uv run pytest <connector folder>/tests --refresh-prompt-fixture
+     ```
+
+     If only a renderer or a description changed, regenerate only the snapshots. This reads the
+     existing fixture and needs no build:
+
+     ```bash
+     uv run pytest <connector folder>/tests --update-prompt-snapshots
+     ```
+
+  3. Read every generated `prompt.md`. Make sure that the prompt is complete and does not give away
+     the answer. Commit both folders.
+
+  See "Prompt snapshots" in `docs/connectors.md` for more details.
 - Run `make check` and `make test`, and state which checks you ran (per AGENTS.md).
 
 ## Further reading
