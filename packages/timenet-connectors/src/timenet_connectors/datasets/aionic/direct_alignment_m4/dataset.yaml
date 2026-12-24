@@ -1,0 +1,16 @@
+yaml_schema_version: 1
+dataset_id: aionic/direct-alignment-m4
+dataset_version: 1.0.0
+name: Direct numerical alignment (M4)
+description: >-
+  Factual numerical descriptions generated from the pinned M4-Caption float32 series.
+  Covers all 79,436 training series with 80,000 distinct training descriptions, plus
+  2,000 validation and 4,000 test questions from the original held-out series splits.
+  Full source histories and their float32 values are preserved. Descriptions request
+  up to eight positions per series. These targets are calculated from stored values,
+  not from GPT-generated captions. Original M4 forecasting horizons are not included.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://polybox.ethz.ch/index.php/s/MT3y9WdEebT8wfj
+domains: [economics, finance, general]
+tags: [m4, alignment, numerical-retrieval, generated-supervision]
