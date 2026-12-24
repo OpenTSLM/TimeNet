@@ -7,13 +7,16 @@ description: >-
   VerbalTS pairs text captions with time-series windows from two synthetic sets, Jena
   weather, BlindWays motion capture, ETTm1 electricity and Istanbul traffic. Each task
   asks for one window. The prompt gives the sample count, cadence, channels, scale and
-  caption, and the task keeps the published split. This version fixes source data.
-  It drops 155 weather windows with missing readings encoded as -9999, and standardizes
-  the other weather windows again without them. It drops 56 constant electricity windows
-  and 108 repeated electricity and traffic windows. It rewrites the 90,335 templated
-  synthetic, electricity and traffic captions, which contain unclear or wrong
-  descriptions. The original wording is in the record metadata. Scores are not directly
-  comparable with published VerbalTS scores.
+  caption, and the task keeps the published split. This version changes wrong source
+  data, so scores are not directly comparable with published VerbalTS scores.
+data_fixes:
+  - Drop 155 weather windows with missing readings encoded as -9999.
+  - Standardize the other 12,945 weather windows again without the missing readings.
+  - Drop 56 constant electricity windows.
+  - Drop 108 repeated electricity and traffic windows.
+  - >-
+    Rewrite the 90,335 templated synthetic, electricity and traffic captions, which contain
+    unclear or wrong descriptions. The original wording is in the record metadata.
 license: OTHER
 license_url: https://github.com/seqml/VerbalTS
 domains: [environment, transport, energy, motion, general]
