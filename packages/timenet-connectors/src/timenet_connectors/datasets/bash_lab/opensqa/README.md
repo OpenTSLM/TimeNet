@@ -1,0 +1,82 @@
+# OpenSQA
+
+`bash-lab/opensqa@2.0.1` contains 379,322 training questions and generated answers from the
+[OpenSQA release](https://huggingface.co/datasets/BASH-Lab/OpenSQA/tree/ed16a14854a531ba9e71a6786e92a8f427b06b95)
+used in [LLaSA](https://arxiv.org/abs/2406.14498). The source versions v1 and v2 ask different
+questions about the same recordings. Both use the records from
+[`bash-lab/sensorcaps@1.0.0`](../sensorcaps/README.md). Caption tasks remain in SensorCaps.
+
+**PAMAP2 is excluded.** The source questions and answers assume two complete sets of XYZ
+readings. For example, the third column called gyroscope Z is magnetometer X in the
+[original PAMAP2 recordings](https://archive.ics.uci.edu/dataset/231/pamap2+physical+activity+monitoring).
+The corrected SensorCaps labels cannot fix the generated text. No PAMAP2 question file is
+requested and no PAMAP2 record is imported into this dataset.
+
+## What the model receives
+
+Each answer task has one record with six signals, a question in `task.prompt` and a single
+answer in `task.targets[0]`. Record annotations, including the activity and sensor location, are
+excluded from the task inputs. The question itself can name the activity. The generator saw
+additional text and derived features. Some answers may depend on that context or contain factual
+errors. These are training examples with generated supervision. No evaluation split is supplied.
+
+| Corpus | Records | v1 questions | v2 questions |
+| --- | ---: | ---: | ---: |
+| HHAR | 9,166 | 87,635 | 44,680 |
+| MotionSense | 4,534 | 43,591 | 22,000 |
+| Shoaib | 10,500 | 100,054 | 51,112 |
+| UCI | 2,088 | 20,100 | 10,150 |
+
+All 26,288 inherited records are referenced by retained questions.
+To trace a task, use `corpus` and `source_version` in its metadata to find the file in
+[release.json](release.json). The source line is `source_row + 1`. The one-based `qa_index`
+counts pairs in the original response, including earlier pairs that were excluded.
+
+## How the conversion is checked
+
+Each file is checked against its SHA-256 digest before any exclusions are applied. All 52,576
+rows are matched by corpus and row number. The two arrays in each row must match the six
+SensorCaps channels sample for sample at float32 precision. A missing window, an unexpected
+question layout or a change in the number of tasks stops the build.
+
+The source stores several questions and answers in one message. Numbered headings separate
+the pairs, including instructions that end with a period. List markers and heading formatting
+are removed.
+
+## Data fixes
+
+The dropped text is still in the
+[original files](https://huggingface.co/datasets/BASH-Lab/OpenSQA/tree/ed16a14854a531ba9e71a6786e92a8f427b06b95/data).
+An example gives the name of the file in [release.json](release.json) and the one-based line in it.
+
+| Fix | Affected | Example |
+| --- | ---: | --- |
+| PAMAP2 is left out | 9,672 rows | Every row of `pamap2_v2` |
+| Rows with incomplete or inseparable questions are dropped | 206 of 52,576 rows | `motion_v1`, line 358 |
+| The unfinished last question is dropped | 984 rows | `hhar_v1`, line 65 |
+| Questions about withheld context are dropped | 7,582 questions | `motion_v1`, line 9, question 3 |
+| Questions with a hint in place of an answer are dropped | 7 questions | `shoaib_v1`, line 8525, question 8 |
+
+- **PAMAP2:** the questions name the wrong sensor channels, as the introduction describes.
+- **Incomplete or inseparable questions:** the boundaries are ambiguous, the numbering is
+  inconsistent or an answer is missing. In the example, questions 9 and 10 have no answers. The rows
+  are listed under `excluded` in `release.json`.
+- **Unfinished last question:** the generated text stops in the middle of a sentence. The other
+  questions of the row are kept. The rows are listed under `truncated` in `release.json`.
+- **Withheld context:** the generator saw a narration, a caption and derived features that the model
+  does not receive. The question in the example asks about “the narration's mention of heavier steps”.
+  The [text filter](parser.py) uses explicit phrases and cannot identify every implicit reference.
+
+## Signals and timing
+
+Each channel has 60 float32 samples. Relative times are reconstructed using
+`round(linspace(0, 119, 60)) / 20` seconds, spanning 0 to 5.95 seconds. The offsets reflect
+subsampling in the [generator](https://github.com/BASHLab/LLaSA/blob/bf4d00df0395a61d01945455fb53e41b77933a40/llasa_v2_data_generation.py).
+Physical units are unspecified across corpora.
+
+## Rendered test examples
+
+Each snapshot shows the complete prompt, six plots and the generated answer.
+
+- [HHAR with numbered question and answer headings](tests/prompt_snapshots/verbose/2282/prompt.md)
+- [HHAR with a final instruction that has no question mark](tests/prompt_snapshots/verbose/6159/prompt.md)
