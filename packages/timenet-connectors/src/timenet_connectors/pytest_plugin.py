@@ -5,8 +5,9 @@ It adds the flag ``--refresh-prompt-fixture`` and the fixture ``check_prompt_sna
 entry point of ``timenet-connectors``, so a connector package outside the TimeNet repository gets it too.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Protocol
 
 import pytest
 
@@ -36,24 +37,27 @@ def pytest_configure(config: pytest.Config) -> None:
     config.stash[_PROMPT_FIXTURE_REGISTRY] = default_local_registry().root if config.getoption(REFRESH_FLAG) else None
 
 
+class _CheckSnapshots(Protocol):
+    def __call__(
+        self, prompt_snapshots: Mapping[int, str] | Sequence[PromptSnapshot], *, records: bool = False
+    ) -> None: ...
+
+
 @pytest.fixture
-def check_prompt_snapshots(
-    request: pytest.FixtureRequest, update_prompt_snapshots: bool
-) -> Callable[[Mapping[int, str] | Sequence[PromptSnapshot]], None]:
-    """Give a test a function that checks the prompt fixture and the prompt snapshots of the listed tasks.
+def check_prompt_snapshots(request: pytest.FixtureRequest, update_prompt_snapshots: bool) -> _CheckSnapshots:
+    """Prompt fixtures and snapshots are checked for the connector under test.
 
     Returns:
-        A function of the listed :class:`~timenet_connectors.prompt_snapshots.PromptSnapshot` entries, or of the
-        description of each task by its ID in the connector's release for verbose snapshots. It checks the connector whose ``tests/`` folder holds the test file, as
-        :func:`~timenet_connectors.prompt_snapshots.assert_connector_prompt_snapshots` does, with the flags of
-        the run.
+        A function that accepts descriptions keyed by release ID, or
+        :class:`~timenet_connectors.prompt_snapshots.PromptSnapshot` entries that also name a
+        renderer. To check source records, pass ``records=True`` and use record IDs.
     """
     connector_dir = request.path.parent.parent
     registry = request.config.stash[_PROMPT_FIXTURE_REGISTRY]
 
-    def check(prompt_snapshots: Mapping[int, str] | Sequence[PromptSnapshot]) -> None:
+    def check(prompt_snapshots: Mapping[int, str] | Sequence[PromptSnapshot], *, records: bool = False) -> None:
         assert_connector_prompt_snapshots(
-            connector_dir, prompt_snapshots, update=update_prompt_snapshots, refresh_from=registry
+            connector_dir, prompt_snapshots, update=update_prompt_snapshots, refresh_from=registry, records=records
         )
 
     return check

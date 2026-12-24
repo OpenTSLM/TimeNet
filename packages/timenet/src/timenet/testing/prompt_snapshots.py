@@ -1,8 +1,6 @@
-"""Write and check prompt snapshots: a task rendered into Markdown, with an SVG plot per Signal.
+"""Prompt snapshots for tasks and source records.
 
-A snapshot is a folder with ``prompt.md`` and one SVG per Signal that the Markdown links to. GitHub
-shows both in a pull request, so a reviewer sees the rendered prompt and the plots. A test compares
-``prompt.md`` and the SVGs with the committed ones.
+Rendered text is stored in ``prompt.md``, with links to one SVG plot per signal.
 """
 
 from collections.abc import Iterable, Mapping
@@ -21,12 +19,13 @@ import warnings
 import numpy as np
 import pyarrow as pa
 
-from timenet.dataset import Signal
+from timenet.dataset import Record, Signal
 from timenet.dataset.axis import IrregularAxis, OrdinalAxis, RegularAxis
 from timenet.errors import TimeFValidationError
 from timenet.prompts.formatting import render_seconds
-from timenet.prompts.render import PromptPart, PromptRenderer, TextPart, render
+from timenet.prompts.render import PromptPart, PromptRenderer, RenderContext, TextPart, render
 from timenet.prompts.verbose_renderer import VerbosePromptRenderer
+from timenet.prompts.views import TaskInputView, build_record_view
 from timenet.types import Task
 
 
@@ -62,7 +61,7 @@ file the same everywhere.
 
 
 def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header settings are keywords
-    task: Task,
+    task: Task | Record,
     renderer: PromptRenderer,
     directory: Path,
     *,
@@ -70,18 +69,17 @@ def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header sett
     dataset: str | None = None,
     description: str | None = None,
 ) -> None:
-    """Render the task and write its snapshot: ``prompt.md`` and an SVG plot per Signal.
+    """Rendered Markdown and signal plots are written to the snapshot folder.
 
-    The call creates ``directory`` and removes the SVGs in it that the new ``prompt.md`` does not
-    link.
+    Old signal plots are removed if they are no longer referenced.
 
     Args:
-        task: A classification task or an answer task in a dataset.
-        renderer: The renderer.
-        directory: The snapshot folder.
-        title: The custom title of ``prompt.md``, such as ``Task 168118``. By default, ``Task`` and the task's ID.
-        dataset: The dataset and version to name in the header, such as ``timenet/hello-world@1.0.0``.
-        description: What the snapshot shows, for a reviewer, as a paragraph below the title.
+        task: The task or source record to render.
+        renderer: The renderer used for the sample.
+        directory: The folder for ``prompt.md`` and its SVGs.
+        title: The Markdown heading. By default, the sample type and ID are used.
+        dataset: The dataset and version shown in the heading section.
+        description: Review text shown below the heading.
     """
     snapshot = _snapshot(task, renderer, title, dataset, description)
     directory.mkdir(parents=True, exist_ok=True)
@@ -94,7 +92,7 @@ def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header sett
 
 
 def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header settings are keywords
-    task: Task,
+    task: Task | Record,
     renderer: PromptRenderer,
     directory: Path,
     *,
@@ -103,25 +101,20 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
     dataset: str | None = None,
     description: str | None = None,
 ) -> None:
-    """Check the committed snapshot of the task, or write it with ``update``.
-
-    The check compares ``prompt.md``, makes sure that the folder holds exactly the plots it links, and
-    compares each SVG byte for byte. It makes every comparison before it fails, so the message names
-    all differences.
+    """Rendered Markdown and SVGs are compared with the committed files.
 
     Args:
-        task: A classification task or an answer task in a dataset.
-        renderer: The renderer.
+        task: The task or source record to render.
+        renderer: The renderer used for the sample.
         directory: The snapshot folder.
-        update: Write the snapshot instead of checking it, as ``--update-prompt-snapshots`` asks.
-        title: The title of ``prompt.md``, as for :func:`write_prompt_snapshot`.
-        dataset: The dataset and version to name in the header, as for :func:`write_prompt_snapshot`.
-        description: What the snapshot shows, as for :func:`write_prompt_snapshot`.
+        update: If true, the snapshot files are replaced.
+        title: The Markdown heading, as for :func:`write_prompt_snapshot`.
+        dataset: The dataset and version, as for :func:`write_prompt_snapshot`.
+        description: Review text, as for :func:`write_prompt_snapshot`.
 
     Raises:
-        AssertionError: If ``prompt.md`` is missing or differs, a linked plot is missing, a plot is not
-            linked, or an SVG plot differs. The message names each difference and the flag that updates
-            the snapshot.
+        AssertionError: If the Markdown or plots are missing or differ, or if
+            extra plots are present. Differences are reported together.
     """
     if update:
         write_prompt_snapshot(task, renderer, directory, title=title, dataset=dataset, description=description)
@@ -175,18 +168,27 @@ class _Snapshot:
 
 
 def _snapshot(
-    task: Task, renderer: PromptRenderer, title: str | None, dataset: str | None, description: str | None
+    task: Task | Record, renderer: PromptRenderer, title: str | None, dataset: str | None, description: str | None
 ) -> _Snapshot:
     """Return the Markdown of the snapshot, and the Signal to plot for each SVG file name."""
-    prompt = render(task, renderer)
+    if isinstance(task, Record):
+        view = TaskInputView(
+            scope=None, input_records=(build_record_view(task, None, ()),), dataset_annotations=(), prompt=None
+        )
+        sections = (("Input", renderer.render_input_prompt(view, RenderContext()).build()),)
+        title = title or f"Record {task.id}"
+    else:
+        prompt = render(task, renderer)
+        sections = (("Input", prompt.input), ("Target", prompt.target))
+        title = title or f"Task {task.id}"
     header = f"`{renderer!r}`" if dataset is None else f"`{dataset}` · `{renderer!r}`"
-    lines = [f"# {title or f'Task {task.id}'}", ""]
+    lines = [f"# {title}", ""]
     if description is not None:
         lines += [description, ""]
     lines += [header, ""]
     plots: dict[str, Signal] = {}
     numbers = count(1)
-    for section, parts in (("Input", prompt.input), ("Target", prompt.target)):
+    for section, parts in sections:
         lines += [f"## {section}", ""]
         for part in parts:
             lines += [*_part_lines(part, numbers, plots), ""]

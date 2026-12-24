@@ -300,14 +300,11 @@ your package. Set `DATASETS_DIR` to the directory of its datasets package. See
 
 ## Prompt snapshots
 
-Prompt snapshots show how TimeNet renders a few representative tasks of your dataset into prompts. A
-reviewer sees them in the pull request: `prompt.md` with the rendered text, and a plot of each
-Signal. They are also used as tests: A test fails when the rendered text, the order of the parts, or
-a Signal's span or length changes. See [Snapshot a renderer](prompts.md#snapshot-a-renderer) for
-what a snapshot holds.
+Prompt snapshots show how TimeNet renders representative tasks or source records. Text is
+stored in `prompt.md`, with links to plots of the signals. Tests compare these files with
+fresh renders from a small fixture. See [Snapshot a renderer](prompts.md#snapshot-a-renderer).
 
-The tests do not run your connector. They render a selection of tasks that a full build froze into a
-small fixture. To add snapshots:
+To add snapshots:
 
 1. Build the version in your card: `timenet-build build <org>/<name>`.
 2. Pick a few tasks, for example one or two per task type or task family. Add a test to the
@@ -325,21 +322,28 @@ small fixture. To add snapshots:
        )
    ```
 
+   For source records, pass `records=True` and use record IDs as keys. The verbose prompt input
+   and its signal plots are saved.
+
+   ```python
+   check_prompt_snapshots({1: "A source recording."}, records=True)
+   ```
+
 3. Run the test with `--refresh-prompt-fixture`, for example
-   `pytest <connector folder>/tests --refresh-prompt-fixture`. The test reads the listed tasks from the
-   build in your local registry (`TIMENET_LOCAL_REGISTRY`, else `~/.timenet/registry`), and writes
-   `tests/prompt_fixture/` and `tests/prompt_snapshots/`.
+   `pytest <connector folder>/tests --refresh-prompt-fixture`. The selected tasks or records are read
+   from the build in your local registry. The fixture and renders are written to
+   `tests/prompt_fixture/` and `tests/prompt_snapshots/`. The registry is set by
+   `TIMENET_LOCAL_REGISTRY` and defaults to `~/.timenet/registry`.
 4. Check the generated `prompt.md` files and commit both folders.
 
 `timenet-connectors` installs a pytest plugin that adds the fixture and the flags, so they also work
 in a connector package outside the TimeNet repository. `timenet-build check` runs the test with the
 other tests of your connector. The parent of the fixture must be the release of the current card, so
-a new `dataset_version` fails until you build it and run step 3 again. A change to the listed tasks
+a new `dataset_version` fails until you build it and run step 3 again. A change to the listed IDs
 also needs step 3. A failed check names every snapshot that differs.
 
 After a change to a renderer, run the test with `--update-prompt-snapshots`. It renders the snapshots
-again from the fixture, without a build, and removes the snapshots of tasks that are no longer
-listed.
+again from the fixture and removes snapshots for IDs that are no longer listed.
 
 A renderer turns a task into the prompt that a model reads, see [Render tasks into
 prompts](prompts.md). The snapshots above use the verbose renderer. It writes every field of a
@@ -348,7 +352,7 @@ own renderer, for example one that reproduces the prompt of a published benchmar
 tasks with such a renderer, pass a list of `PromptSnapshot` entries instead of the mapping. Each
 entry names a task by its ID in the release, says what it shows, and can name a renderer. An entry
 without a renderer uses the verbose one. A task can have several entries, so a reviewer can compare
-its prompts:
+its prompts. Record snapshots take the mapping, because an entry names a task:
 
 ```python
 from timenet_connectors.prompt_snapshots import PromptSnapshot
