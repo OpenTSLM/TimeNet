@@ -256,6 +256,8 @@ def _card_table(card: DatasetMetadata, lineage: Sequence[ParentDatasetCard] | No
         table.add_row("access_urls", "\n".join(pages))
     if card.citation:
         table.add_row("citation", card.citation)
+    if card.data_fixes:
+        table.add_row("data_fixes", "\n".join(f"- {fix}" for fix in card.data_fixes))
     table.add_row("domains", ", ".join(str(domain) for domain in card.domains) or "-")
     return table
 

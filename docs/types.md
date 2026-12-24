@@ -221,6 +221,7 @@ Record's known origin. Relative spans also work when its absolute timestamp is u
 | `license` | yes | Known SPDX-style license value, `OTHER`, or `NONE`. |
 | `domains` | no | Searchable application domains. See [Domains](#domains). |
 | `tags` | no | Searchable free-form labels. Some tags have a fixed meaning. See for example `has-data-fixes` in [Fixing source data](connectors.md#fixing-source-data). |
+| `data_fixes` | conditional | Changes to wrong source content, with one entry per fix. Required with the `has-data-fixes` tag. |
 | `source_url` | no | Canonical source location. |
 | `license_url` | conditional | License text when `license` is `OTHER`. |
 | `citation` | no | Citation requested by the source. |

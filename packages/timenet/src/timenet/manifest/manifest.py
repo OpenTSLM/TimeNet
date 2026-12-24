@@ -170,7 +170,9 @@ class Manifest(TimeFModel):
         return releases
 
     def to_dict(self) -> dict[str, Any]:
-        """Serialize the manifest to a validated JSON-compatible dict with all keys present.
+        """Serialize the manifest to a validated JSON-compatible dict.
+
+        All keys are present, except for ``data_fixes`` on cards without fixes.
 
         Returns:
             The canonical dict form.

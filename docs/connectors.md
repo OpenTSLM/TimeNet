@@ -108,24 +108,30 @@ If the connector fixes data, mark and document the fixes:
 
 1. Add `has-data-fixes` to the `tags` in `dataset.yaml`. Users can then find these datasets with a
    search for the tag.
+2. List every fix in `data_fixes` in `dataset.yaml`, with one entry per fix. Cards must have both the
+   tag and the list, or neither.
 
    ```yaml
    tags:
      - has-data-fixes
+   data_fixes:
+     - Drop 155 weather windows with missing readings encoded as -9999.
+     - Drop 56 constant electricity windows.
    ```
 
-2. List every fix in the `description` in `dataset.yaml`. If the source is a benchmark, state that
-   scores are not directly comparable with published scores.
-3. Add a "Data fixes" section to the `README.md` of the connector. For each fix, give the reason, the
+3. If the source is a benchmark, state in the `description` that scores are not directly comparable
+   with published scores.
+4. Add a "Data fixes" section to the `README.md` of the connector. For each fix, give the reason, the
    number of affected rows, an example, and the place where a user finds the original content.
 
 Fix only problems that you found in the pinned source. If another row breaks an assumption of the
 connector, raise `TimeNetConnectorError`. Never guess missing values. Keep them null, and declare
 them with `MissingValues` on the spec.
 
-The tag of a [child dataset](#compose-a-child-dataset) describes only the fixes of its own connector.
-A child that fixes data of its parent has the tag. A child that only builds on a parent with the tag
-does not. Its manifest holds a copy of the parent's card, which shows the tag of the parent.
+The tag and the `data_fixes` of a [child dataset](#compose-a-child-dataset) describe only the fixes of
+its own connector. A child that fixes data of its parent has them. A child that only builds on a
+parent with fixes does not. Its manifest holds a copy of the parent's card, which lists the fixes of
+the parent.
 
 ---
 
