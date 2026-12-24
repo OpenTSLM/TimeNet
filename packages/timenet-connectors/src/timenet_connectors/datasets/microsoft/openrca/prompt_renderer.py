@@ -9,11 +9,11 @@ from timenet.prompts.views import AnswerInputView, TaskInputView, TaskTargetView
 
 
 class OpenRCAPromptRenderer(PromptRenderer):
-    """The daily tables are named in the input and queried separately by the agent."""
+    """Renders OpenRCA questions for agents that query the telemetry with a tool."""
 
     @override
     def render_input_prompt(self, task: TaskInputView, ctx: RenderContext) -> PromptBuilder:
-        """The question, available evidence and required answer format are supplied to the agent.
+        """Renders the question with its context, table names, allowed answers and answer format.
 
         Returns:
             The input without inline telemetry.
@@ -25,9 +25,11 @@ class OpenRCAPromptRenderer(PromptRenderer):
             raise TimeFValidationError("OpenRCA requires one question and one daily recording")
         record = task.input_records[0]
         facts = {annotation.key: annotation for annotation in record.annotations}
-        required = {"deployment", "timezone", "components", "reasons", "incident_window"}
+        required = {"deployment", "timezone", "system_notes", "components", "reasons", "incident_window"}
         if not record.sources or not required.issubset(facts):
-            raise TimeFValidationError("OpenRCA requires daily tables, an incident window and candidate lists")
+            raise TimeFValidationError(
+                "OpenRCA requires daily tables, system notes, an incident window and candidate lists"
+            )
         prompt = PromptBuilder().add_text(
             "Investigate the incident using the daily recording.",
             render_annotation_line(facts["deployment"]),
@@ -37,6 +39,8 @@ class OpenRCAPromptRenderer(PromptRenderer):
             "The tool yields Arrow tables. Filter a metric by passing its identifiers as keyword arguments. "
             "Times in unix_us are Unix microseconds.",
             "Available tables: " + ", ".join(source.name for source in record.sources),
+            "",
+            render_annotation_line(facts["system_notes"]),
             "",
             "Allowed " + render_annotation_line(facts["components"]),
             "Allowed " + render_annotation_line(facts["reasons"]),
@@ -56,5 +60,5 @@ class OpenRCAPromptRenderer(PromptRenderer):
 
     @override
     def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
-        """The expected answer is returned in the order used by the OpenRCA evaluator."""
+        """Renders the reference answer as JSON."""
         return target_prompt(task)

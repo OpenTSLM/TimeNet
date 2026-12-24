@@ -1,4 +1,4 @@
-"""The OpenRCA questions are checked against the fault records and the published scoring points."""
+"""Reads the OpenRCA questions and builds their reference answers."""
 
 from collections import defaultdict
 from collections.abc import Iterator
@@ -39,8 +39,10 @@ _FIELDS = {
 
 
 class Candidates(BaseModel):
-    """The allowed answers are taken from the system prompt for each deployment."""
+    """The components and reasons that are valid answers for one deployment."""
 
+    notes: tuple[str, ...]
+    """Facts about the system that help to choose between the components."""
     components: tuple[str, ...]
     reasons: tuple[str, ...]
 
@@ -71,12 +73,12 @@ class _Query(DataRow):
 
 @dataclass(frozen=True)
 class IncidentWindow:
-    """An incident is assigned to the half hour containing the fault."""
+    """The half hour that a question asks about."""
 
     start_unix_s: int
 
     def relative_to(self, record: Record) -> TimeInterval:
-        """The sampled seconds are converted to a half-open interval on the recording clock.
+        """Returns this window as an interval on the timeline of the recording.
 
         Returns:
             The incident interval, including as much of the final second as was recorded.
@@ -127,7 +129,7 @@ class _Fault(DataRow):
 
 @dataclass(frozen=True)
 class QuestionMetadata:
-    """The source row and evaluation rules are stored with each question."""
+    """The source row, requested fields and time tolerance of one question."""
 
     system: Deployment
     source_row: int
@@ -136,7 +138,7 @@ class QuestionMetadata:
     time_tolerance_seconds: int | None
 
     def to_metadata(self) -> JsonMapping:
-        """The tolerance is omitted when a time is not requested."""
+        """Returns the fields as task metadata, without the ones that are not set."""
         return {key: value for key, value in asdict(self).items() if value is not None}
 
 
@@ -151,7 +153,7 @@ class Question:
 
     @property
     def day(self) -> RecordingDay:
-        """The event date is expressed in the source timezone."""
+        """The deployment and local date of the recording that this question refers to."""
         date = _local_time(self.window.start_unix_s).strftime("%Y_%m_%d")
         return RecordingDay(self.metadata.system, date)
 
@@ -174,7 +176,7 @@ def _target(query: _Query, faults: list[_Fault], fields: tuple[str, ...], locati
 
 
 def questions(query_file: Path, record_file: Path, system: Deployment) -> Iterator[Question]:
-    """Questions are yielded in the order expected by the official file evaluator.
+    """Reads, checks and yields the questions of one deployment in source order.
 
     Yields:
         The validated questions for one deployment.

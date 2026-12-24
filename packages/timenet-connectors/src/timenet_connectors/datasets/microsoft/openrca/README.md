@@ -8,8 +8,8 @@ incident windows and Telecom deployment map. No telemetry values are copied into
 
 ## Build locally
 
-Run these commands from the TimeNet checkout. Allow space for the raw files (about 63 GB),
-temporary Parquet files and the local registry.
+Run these commands from the TimeNet checkout. The telemetry needs about 80 GB of free disk space,
+as described in its [README](../openrca_telemetry/README.md#build).
 
 ```sh
 export TIMENET_LOCAL_REGISTRY=/tmp/openrca
@@ -77,6 +77,24 @@ The upstream sampler works in whole seconds and includes the end second. For exa
 and have no extra second. Coverage varies by table. In particular, the Bank service log for the
 example above ends before the incident. Metrics and traces remain available.
 
+## Differences from Microsoft's prompt
+
+The questions, the allowed components and reasons, and the requested answer fields are the same as
+in the [prompts of Microsoft's agent][prompts]. The rest of the prompt is adapted for TimeNet:
+
+- **Telemetry:** Microsoft lists CSV files with their columns and a sample row, and the agent reads
+  them with Python. Here, the prompt names the tables, and the agent reads them with
+  `iter_telemetry`.
+- **Timestamps:** Microsoft gives the unit of each file. Here, all times are Unix microseconds.
+- **System notes:** Microsoft's explanations of the system are shortened. They describe the
+  metric tables and when the root cause is a node, a pod or a whole service.
+- **Instructions:** Microsoft's agent is told how to diagnose a failure step by step, for example
+  which thresholds to compute. These rules are left out.
+- **Deployment map:** The Telecom prompt includes the deployment map from the source files.
+- **Answer:** The JSON object is the same, but it is returned without any other text.
+
+Scores are therefore not directly comparable with published OpenRCA scores.
+
 ## Provenance and scoring
 
 The checksums pin eight CSVs and the Telecom workbook from the [mirror][mirror]. They match
@@ -93,10 +111,11 @@ with the same table names so that the prompts can be checked without fetching ra
 The Bank test also uses four original MG02 CPU readings around the boundaries of task 50.
 
 Data and examples are from Xu et al., *OpenRCA*, ICLR 2025, under [CC BY-NC 4.0][license].
-The table layout, agent instructions and answer serialization are adapted for TimeNet.
+The table layout and the prompt are adapted for TimeNet, as described above.
 
 [paper]: https://proceedings.iclr.cc/paper_files/paper/2025/file/d29b8d53678015079e1d245c023e49d2-Paper-Conference.pdf
 [mirror]: https://huggingface.co/datasets/tracer-cloud/opensre/tree/07714872ea2cec77c13f9dec17a688e9df9621d1
 [archives]: https://drive.google.com/drive/folders/1wGiEnu4OkWrjPxfx5ZTROnU37-5UDoPM
+[prompts]: https://github.com/microsoft/OpenRCA/tree/c1bd4af7f635171a1c31cdd567c07d698dff6abc/rca/baseline/rca_agent/prompt
 [scorer]: https://github.com/microsoft/OpenRCA/blob/c1bd4af7f635171a1c31cdd567c07d698dff6abc/main/evaluate.py
 [license]: https://creativecommons.org/licenses/by-nc/4.0/

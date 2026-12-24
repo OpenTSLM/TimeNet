@@ -12,6 +12,12 @@ Use iter_telemetry(record, table) for daily baselines and add window=incident_wi
 The tool yields Arrow tables. Filter a metric by passing its identifiers as keyword arguments. Times in unix_us are Unix microseconds.
 Available tables: metric/metric_app.csv, metric/metric_container.csv, metric/metric_middleware.csv, metric/metric_node.csv, metric/metric_service.csv, trace/trace_span.csv
 
+system_notes:
+1. The system is a telecom database system.
+2. Components are nodes such as os_001, pods such as docker_001, or database services such as db_001. A pod is the same as a container.
+3. metric/metric_app.csv has the measurements avg_time, num, succee_num and succee_rate for each service in the serviceName column.
+4. The other metric tables have many different metrics. Their names are in the name column.
+
 Allowed components:
 1. os_001
 2. os_002

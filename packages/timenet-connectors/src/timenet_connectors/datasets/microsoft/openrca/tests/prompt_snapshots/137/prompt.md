@@ -12,6 +12,18 @@ Use iter_telemetry(record, table) for daily baselines and add window=incident_wi
 The tool yields Arrow tables. Filter a metric by passing its identifiers as keyword arguments. Times in unix_us are Unix microseconds.
 Available tables: log/log_proxy.csv, log/log_service.csv, metric/metric_container.csv, metric/metric_mesh.csv, metric/metric_node.csv, metric/metric_runtime.csv, metric/metric_service.csv, trace/trace_span.csv
 
+system_notes:
+1. The system is an e-commerce platform made of microservices, with a failover mechanism.
+2. Components are nodes such as node-1, pods such as frontend-0, or services such as frontend. A pod is the same as a container.
+3. Each service runs in four pods, such as frontend-0, frontend-1, frontend-2 and frontend2-0. They can run on different nodes.
+4. If all pods of a service are faulty, the root cause is the service itself. The metrics of the service are then clearly affected, and the fault can spread to other services through the call chain.
+5. If a single pod is faulty, the root cause is that pod. The metrics of its service may be barely affected.
+6. metric/metric_service.csv has the measurements rr, sr, mrt and count for each service and protocol, such as adservice-grpc.
+7. The other metric tables have many different metrics. Their names are in the kpi_name column.
+8. In metric/metric_container.csv, cmdb_id joins the node and the pod, such as node-5.adservice-2. In metric/metric_node.csv, it is the node.
+9. In metric/metric_mesh.csv, cmdb_id is a connection between services, such as cartservice-1.source.cartservice.redis-cart. In metric/metric_runtime.csv, it is an application and its port, such as adservice.ts:8088.
+10. In log and trace tables, cmdb_id is the pod.
+
 Allowed components:
 1. node-1
 2. node-2

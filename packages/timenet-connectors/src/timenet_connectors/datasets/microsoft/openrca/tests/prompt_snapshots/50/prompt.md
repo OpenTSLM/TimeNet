@@ -12,6 +12,11 @@ Use iter_telemetry(record, table) for daily baselines and add window=incident_wi
 The tool yields Arrow tables. Filter a metric by passing its identifiers as keyword arguments. Times in unix_us are Unix microseconds.
 Available tables: log/log_service.csv, metric/metric_app.csv, metric/metric_container.csv, trace/trace_span.csv
 
+system_notes:
+1. The system is a banking platform made of microservices.
+2. metric/metric_app.csv has the measurements rr, sr, cnt and mrt for each service in the tc column.
+3. metric/metric_container.csv has many different metrics. Their names are in the kpi_name column.
+
 Allowed components:
 1. apache01
 2. apache02

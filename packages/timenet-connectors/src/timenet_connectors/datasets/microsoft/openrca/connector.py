@@ -1,4 +1,4 @@
-"""The OpenRCA questions are attached to recordings from the pinned telemetry parent."""
+"""Connector for the OpenRCA questions, built on the recordings of ``microsoft/openrca-telemetry``."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -91,6 +91,7 @@ def _recordings(dataset: TimeFDataset, context: BuildContext, deployment: list[s
         facts = [
             Annotation("deployment", value=key.system.value),
             Annotation("timezone", value=key.timezone),
+            Annotation("system_notes", value=list(vocab.notes)),
             Annotation("components", value=list(vocab.components)),
             Annotation("reasons", value=list(vocab.reasons)),
         ]
@@ -106,12 +107,12 @@ class OpenRCAConnector(
     source_revision="07714872ea2cec77c13f9dec17a688e9df9621d1",
     source_files={member: member for member in _DIGESTS},
 ):
-    """Daily telemetry is imported once and questions are kept in source order."""
+    """Builds one answer task per OpenRCA question and links it to its daily recording."""
 
     DIGESTS: ClassVar[Mapping[str, str]] = _DIGESTS
 
     def compose(self, files: Mapping[str, Path], context: BuildContext) -> TimeFDataset:
-        """The original test questions are joined by deployment and local calendar date.
+        """Imports the daily recordings and adds each question to the one for its deployment and date.
 
         Returns:
             The benchmark with shared daily recordings.

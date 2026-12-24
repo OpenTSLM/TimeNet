@@ -100,6 +100,9 @@ def test_questions_on_shared_recordings(tmp_path: Path, monkeypatch: pytest.Monk
         assert last == TimeInterval.micros(84_600_000_000, 86_400_000_000)
         assert bank.metadata["time_tolerance_seconds"] == 60
         assert "time_tolerance_seconds" not in repeat.metadata
+        # The shared check_prompt_snapshots helper is not used, because its fixture would hold full days of
+        # telemetry (GBs): these tasks have no scope that limits the stored values. Only table names are read by
+        # the renderer, so small stand-in recordings are enough.
         for task, number, title in (
             (bank, 50, "Bank · Two failures in the same interval"),
             (market, 137, "Market · Component and reason"),
