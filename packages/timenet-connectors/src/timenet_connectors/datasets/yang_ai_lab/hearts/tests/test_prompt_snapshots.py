@@ -65,5 +65,20 @@ def test_prompt_snapshots(check_prompt_snapshots):
                 description="The same task with the answer format of the benchmark, whose JSON key is 'prediction'.",
                 renderer=_BENCHMARK,
             ),
+            # COUGHVID
+            PromptSnapshot(
+                task_id=934,
+                description="Check the cough waveform, binary options and detection label.",
+            ),
+            PromptSnapshot(
+                task_id=934,
+                description="The same task with the basic renderer, with the options true and false.",
+                renderer=BasicPromptRenderer(),
+            ),
+            PromptSnapshot(
+                task_id=934,
+                description="The same task with the answer format of the benchmark. The label becomes a JSON boolean.",
+                renderer=_BENCHMARK,
+            ),
         ]
     )
