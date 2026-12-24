@@ -161,12 +161,15 @@ def _render_catalog_row(metadata: DatasetMetadata, manifest: Manifest | None) ->
     domains = [str(d) for d in metadata.domains]
     tags = list(metadata.tags)
     license_id = str(metadata.license)
-    text = " ".join([metadata.dataset_id, metadata.name, metadata.description, *tags, *domains]).lower()
+    text = " ".join(
+        [metadata.dataset_id, metadata.name, metadata.description, *metadata.data_fixes, *tags, *domains]
+    ).lower()
     cats = (
         "".join(f'<span class="ds-cat">{_icon(d)}<span>{html.escape(d)}</span></span>' for d in domains)
         or '<span class="ds-cat">uncategorized</span>'
     )
     tag_badges = "".join(f'<span class="ds-tag">{html.escape(t)}</span>' for t in tags) or "n/a"
+    fixes = "".join(f"<li>{html.escape(fix)}</li>" for fix in metadata.data_fixes)
     snippet = (
         "from timenet.client import TimeNet\n\n"
         f'with TimeNet().open("{metadata.dataset_id}") as reader:\n'
@@ -190,6 +193,7 @@ def _render_catalog_row(metadata: DatasetMetadata, manifest: Manifest | None) ->
         f"<dt>Version</dt><dd>{html.escape(str(metadata.dataset_version))}</dd>"
         f"<dt>Tags</dt><dd>{tag_badges}</dd>"
         f"<dt>Source</dt><dd>{source}</dd>"
+        f"{f'<dt>Data fixes</dt><dd><ul>{fixes}</ul></dd>' if fixes else ''}"
         "</dl>"
         f'<pre><code class="language-python">{html.escape(snippet)}</code></pre>'
         f"{_schema_html(manifest) if manifest is not None else ''}"
@@ -293,6 +297,7 @@ def _render_catalog_json(entries: list[DatasetMetadata]) -> str:
             "license": str(m.license),
             "domains": [str(d) for d in m.domains],
             "tags": list(m.tags),
+            "data_fixes": list(m.data_fixes),
             "source_url": m.source_url,
         }
         for m in entries

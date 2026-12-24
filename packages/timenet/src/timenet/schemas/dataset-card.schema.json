@@ -145,6 +145,15 @@
       "title": "Tags",
       "type": "array"
     },
+    "data_fixes": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Data Fixes",
+      "type": "array"
+    },
     "source_url": {
       "anyOf": [
         {

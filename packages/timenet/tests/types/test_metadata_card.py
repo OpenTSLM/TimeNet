@@ -46,3 +46,20 @@ def test_from_yaml_rejects_a_bad_enum_value(tmp_path):
     bad = _VALID_CARD.replace("license: CC-BY-4.0", "license: NOT-A-LICENSE")
     with pytest.raises(ValidationError, match="license"):
         DatasetMetadata.from_yaml(_write(tmp_path, bad))
+
+
+def test_from_yaml_reads_data_fixes(tmp_path):
+    card = _VALID_CARD.replace("synthetic]", "has-data-fixes]") + "data_fixes:\n  - Drop 2 blank rows.\n"
+    assert DatasetMetadata.from_yaml(_write(tmp_path, card)).data_fixes == ("Drop 2 blank rows.",)
+
+
+@pytest.mark.parametrize(
+    ("card", "missing"),
+    [
+        (_VALID_CARD.replace("synthetic]", "has-data-fixes]"), "needs a data_fixes entry for each fix"),
+        (_VALID_CARD + "data_fixes: [Drop 2 blank rows.]\n", "needs the tag 'has-data-fixes'"),
+    ],
+)
+def test_data_fixes_and_their_tag_are_required_together(tmp_path, card, missing):
+    with pytest.raises(ValidationError, match=missing):
+        DatasetMetadata.from_yaml(_write(tmp_path, card))
