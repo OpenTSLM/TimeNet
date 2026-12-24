@@ -6,11 +6,15 @@ name: SLIP pretraining corpus
 description: >-
   Sensor windows of the SLIP pretraining data, without tasks. The dataset has 513,279
   windows from 36 sources and all four original captions per window. The eleven
-  evaluation collections are not included. Data fixes: 105,085 ChatTS answers without
-  their questions, 96 windows with a missing channel and 48 windows with only zeros
-  are dropped. The reported sampling rate of mendeley and Phyatt does not agree with
-  the signals, so their windows are indexed by sample. The captions are kept with their
-  errors, which the README describes. Contributing datasets retain their own terms.
+  evaluation collections are not included. The captions are kept with their errors,
+  which the README describes. Contributing datasets retain their own terms.
+data_fixes:
+  - Drop 105,085 ChatTS windows, whose captions answer questions that the release does not contain.
+  - Drop 96 dalia windows with a channel that has no samples.
+  - Drop 48 windows with only zeros.
+  - >-
+    Index the 22,514 mendeley and Phyatt windows by sample, because the reported rate of 65 Hz
+    does not agree with their heart rates.
 license: OTHER
 license_url: https://huggingface.co/datasets/LeoChen085/SlipDataset
 citation: >-
