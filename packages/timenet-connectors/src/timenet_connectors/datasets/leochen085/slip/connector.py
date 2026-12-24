@@ -1,4 +1,4 @@
-"""Sensor windows of the SLIP pretraining release are curated by Aionic and keep their original captions."""
+"""Sensor windows of the SLIP pretraining release are converted with their original captions."""
 
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
@@ -241,7 +241,7 @@ class SlipConnector(
         """Each window becomes one record. The number of excluded rows is logged for each reason.
 
         Returns:
-            The curated corpus without evaluation records or tasks.
+            The corpus without evaluation records or tasks.
 
         Raises:
             TimeNetConnectorError: If a row is malformed, or if the number of records or of excluded

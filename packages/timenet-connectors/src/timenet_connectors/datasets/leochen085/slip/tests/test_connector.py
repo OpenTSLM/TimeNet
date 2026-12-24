@@ -11,7 +11,7 @@ from timenet.errors import TimeNetConnectorError
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet.types import read_value
-from timenet_connectors.datasets.aionic_fixed.slip import connector
+from timenet_connectors.datasets.leochen085.slip import connector
 
 
 NAN = float("nan")
@@ -45,7 +45,7 @@ def test_kept_windows_have_their_source_row_and_samples_across_row_groups(tmp_pa
     monkeypatch.setattr(connector, "_EXPECTED_RECORDS", 2)
     monkeypatch.setattr(connector, "_EXPECTED_EXCLUSIONS", dict.fromkeys(connector.Exclusion, 1))
     store_dataset(connector.SlipConnector().convert(_release(tmp_path, [NAN, NAN])), tmp_path)
-    with TimeFReader(open_local_version(tmp_path / "aionic-fixed/slip/1.0.0")) as reader:
+    with TimeFReader(open_local_version(tmp_path / "leochen085/slip/2.0.0")) as reader:
         first, last = reader.iter_records()
         assert not reader.read_tasks()
         assert first.metadata["source_record_id"] == "train-00000-of-00001:0"
