@@ -1,15 +1,31 @@
 """Text helpers that the default prompt renderers share."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 import dataclasses
 from decimal import Decimal
+from itertools import count
 import random
+from typing import assert_never
 
 import pint
 
 from timenet.errors import TimeFValidationError
 from timenet.prompts.render import PromptBuilder
-from timenet.prompts.views import AnnotationView, ClassificationInputView, LabelSetView, TaskTargetView
+from timenet.prompts.views import (
+    AnnotationView,
+    CandidateMatch,
+    ClassificationInputView,
+    LabelSetView,
+    RecordView,
+    ScalarPredictionInputView,
+    SignalView,
+    SpanTargetView,
+    SpanView,
+    StepPointView,
+    TaskTargetView,
+    TimeIntervalView,
+    TimePointView,
+)
 from timenet.types import ureg
 
 
@@ -76,11 +92,100 @@ def shuffle_label_set(label_set: LabelSetView, rng: random.Random) -> LabelSetVi
     return dataclasses.replace(label_set, labels=tuple(labels))
 
 
-def target_prompt(task: TaskTargetView) -> PromptBuilder:
-    """Build the expected reply: the rationale and an empty line, then one label or answer per line."""
+def describe_span(span: SpanView) -> str:
+    """Spans are written in seconds from the record origin or in sample steps.
+
+    Points are shown as ``at 5 s`` or ``at step 5``. Range ends are excluded.
+
+    Returns:
+        Text such as ``1-2 s`` or ``steps 0-12``.
+    """
+    if isinstance(span, TimePointView):
+        return f"at {render_seconds(span.at_us)} s"
+    if isinstance(span, TimeIntervalView):
+        return f"{render_seconds(span.start_us)}-{render_seconds(span.end_us)} s"
+    if isinstance(span, StepPointView):
+        return f"at step {span.at}"
+    return f"steps {span.start}-{span.stop}"
+
+
+def describe_annotation(item: AnnotationView) -> str:
+    """Annotation descriptions and spans are shown after their keys.
+
+    If a description is present, the value is placed on the next line.
+
+    Returns:
+        Text such as ``spike (1-2 s): big``.
+    """
+    head = item.key
+    if item.description:
+        head += f" ({item.description})"
+    if item.span is not None:
+        head += f" ({describe_span(item.span)})"
+    # render_annotation_line starts with the key: nothing more for a marker, ": value", or ":" and a text list.
+    rest = render_annotation_line(item).removeprefix(item.key)
+    if item.description and rest.startswith(": "):
+        rest = ":\n" + rest.removeprefix(": ")
+    return head + rest
+
+
+def scalar_question(task: ScalarPredictionInputView) -> PromptBuilder:
+    """Scalar questions are built from the requested quantity and unit.
+
+    Returns:
+        A builder with text such as ``Predict speed (m/s).``. If both fields
+        are absent, an empty builder is returned.
+    """
+    prompt = PromptBuilder()
+    symbol = render_unit_symbol(task.unit)
+    if task.target_name or symbol:
+        prompt.add_text(f"Predict {task.target_name or 'the value'}" + (f" ({symbol})" if symbol else "") + ".")
+    return prompt
+
+
+def _span_target(item: SpanTargetView) -> str:
+    prefix = ", ".join(item.channels) + ": " if item.channels else ""
+    return prefix + describe_span(item.span)
+
+
+def _plain_record(_number: int, record: RecordView) -> PromptBuilder:
+    prompt = PromptBuilder()
+    for signal in record.signals:
+        prompt.add_signal(signal)
+    return prompt
+
+
+def _plain_signal(signal: SignalView) -> PromptBuilder:
+    return PromptBuilder().add_signal(signal)
+
+
+def target_prompt(
+    task: TaskTargetView,
+    record_prompt: Callable[[int, RecordView], PromptBuilder] = _plain_record,
+    signal_prompt: Callable[[SignalView], PromptBuilder] = _plain_signal,
+) -> PromptBuilder:
+    """Reply items are rendered in task order after any rationale."""
     prompt = PromptBuilder()
     if isinstance(task.input_view, ClassificationInputView):
         validate_label_set(task.input_view.label_set)
     if task.rationale is not None:
         prompt.add_text(task.rationale, "")
-    return prompt.add_text(*task.targets)
+    record_numbers = count(1)
+    for item in task.targets:
+        if isinstance(item, RecordView):
+            prompt += record_prompt(next(record_numbers), item)
+        elif isinstance(item, SignalView):
+            prompt += signal_prompt(item)
+        elif isinstance(item, AnnotationView):
+            prompt.add_text(describe_annotation(item))
+        elif isinstance(item, CandidateMatch):
+            prompt.add_text(f"Candidate {item.number}" + (f", channel {item.channel}" if item.channel else ""))
+        elif isinstance(item, SpanTargetView):
+            prompt.add_text(_span_target(item))
+        elif isinstance(item, str):
+            prompt.add_text(item)
+        elif isinstance(item, bool | int | float):
+            prompt.add_text(str(item))
+        else:
+            assert_never(item)
+    return prompt

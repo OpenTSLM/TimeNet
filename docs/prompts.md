@@ -12,9 +12,8 @@ Prompt rendering turns a [Task](data-model/tasks.md) into ordered text and Signa
 model's input and expected reply. Each model then turns the parts into its own format, for example
 with its chat template.
 
-Prompt renderers currently support `ClassificationTask` and `AnswerTask`. Other task types fail with
-a `TimeFValidationError`. The task must also be in a dataset: a task that you load, or one that you
-add with `add_task()`. The view relies on the checks that the dataset runs when it adds a task.
+All eight built-in [task types](data-model/tasks.md#built-in-task-types) can be rendered. Load
+tasks from a dataset or register them with `add_task()` before rendering.
 
 ## Render a task
 
@@ -88,16 +87,26 @@ the installed TimeNet has (hence, an upgrade that adds a value can change the dr
 
 ## Default renderers
 
-TimeNet has default renderers for classification and answer tasks. Your code chooses the renderer.
+Choose a renderer based on the information the model needs.
 
 | Renderer | Question |
 | --- | --- |
 | `BasicPromptRenderer` | The task's own prompt as it is. A classification task then gets its options, one per line, and the number of labels to answer with. The latter can be disabled with `show_options=False`. |
 | `VerbosePromptRenderer` | A prompt renderer that passes all available information to the rendered prompt. Useful for checking for information leakage in connector tests. `options=OptionSettings(...)` sets how it displays the classification options. A setting of `RANDOM` lets the seed vary it across tasks. |
 
-The renderers reply with the rationale and an empty line, if the task has a rationale, then one
-label or answer per line. A label with a line break fails with a `TimeFValidationError`, because it
-would read as two labels.
+If a rationale is present, it is shown first, followed by a blank line. Targets are shown in
+task order.
+
+| Task | Input and reply |
+| --- | --- |
+| Classification and answer | Each label or answer is shown on its own line. Line breaks in labels raise `TimeFValidationError`. |
+| Scalar prediction | The reply contains the expected values. Quantity and unit are shown where available. In basic prompts, they are used to form a question if the task has no prompt. |
+| Temporal localization | Points and intervals are shown in seconds or steps. Interval ends are excluded. Target annotations are shown with their keys and spans. |
+| Forecasting, editing and generation | The expected signals are shown in full in the reply. |
+| Correspondence | Candidates are shown in task order. Each reply names the match by candidate number, starting at 1. Signal matches also give the channel name. |
+
+Set `candidate_records` on correspondence tasks before rendering. Rendering raises
+`TimeFValidationError` if the list is empty.
 
 The renderers are part of TimeNet, so the TimeNet version fixes their text. Log `repr(renderer)`,
 which shows the renderer's class and settings, and the installed TimeNet version with a training
@@ -130,10 +139,19 @@ seconds. A selected annotation outside the scope fails with a `TimeFValidationEr
 The view holds raw values only, so the renderer decides what to write and how, for example
 `age_band: 38-52`. The basic renderer does not write the span, and the verbose renderer does.
 
-The input view of a classification task is a `ClassificationInputView`, which adds `label_set`. The
-input view of an answer task is an `AnswerInputView`. Both extend `TaskInputView`, which holds the
-fields above. The target view, a `TaskTargetView`, holds the `input_view`, the `targets`, the labels
-or the answers, and the `rationale`.
+Some task types supply extra fields through subclasses of `TaskInputView`.
+
+| Input view | Extra fields |
+| --- | --- |
+| `ClassificationInputView` | `label_set` |
+| `ScalarPredictionInputView` | `target_name`, `unit` |
+| `TemporalLocalizationInputView` | `mode` |
+| `TSCorrespondenceInputView` | `candidates` |
+
+The `TaskTargetView` provides the input view, an optional rationale, and the targets in task order.
+Targets can be text, booleans, numbers, annotations, spans, candidate matches, records, or signals.
+For labels and text answers, use `text_targets_or_raise()`. A target of any other type raises
+`TimeFValidationError`.
 
 The view leaves out what a model must not see:
 
@@ -188,7 +206,7 @@ class Short(PromptRenderer):
     def render_target_prompt(
         self, task: TaskTargetView, ctx: RenderContext
     ) -> PromptBuilder:
-        return PromptBuilder().add_text(", ".join(task.targets))
+        return PromptBuilder().add_text(", ".join(task.text_targets_or_raise()))
 ```
 
 Pass an instance, such as `render(task, Short())`.
@@ -243,7 +261,8 @@ class KeyedPromptRenderer(PromptRenderer):
     ) -> PromptBuilder:
         assert isinstance(task.input_view, ClassificationInputView)
         keys = self.keys(task.input_view.label_set.labels, ctx)
-        return PromptBuilder().add_text(*(keys[t] for t in task.targets))
+        labels = task.text_targets_or_raise()
+        return PromptBuilder().add_text(*(keys[t] for t in labels))
 ```
 
 Follow these rules, so that the same seed always gives the same text:
