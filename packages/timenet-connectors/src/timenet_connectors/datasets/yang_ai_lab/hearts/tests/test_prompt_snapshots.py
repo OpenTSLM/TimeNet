@@ -121,5 +121,68 @@ def test_prompt_snapshots(check_prompt_snapshots):
                 ),
                 renderer=_BENCHMARK,
             ),
+            # The other task types of the benchmark
+            PromptSnapshot(
+                task_id=70,
+                description="The two glucose percentages are given in the requested order below and above range.",
+            ),
+            PromptSnapshot(
+                task_id=70,
+                description=(
+                    "The same task with the basic renderer. The reply holds the two percentages on separate lines."
+                ),
+                renderer=BasicPromptRenderer(),
+            ),
+            PromptSnapshot(
+                task_id=70,
+                description="The same two percentages under the JSON keys of the benchmark.",
+                renderer=_BENCHMARK,
+            ),
+            PromptSnapshot(
+                task_id=261,
+                description="The meal location is given in seconds from the start of the glucose window.",
+            ),
+            PromptSnapshot(
+                task_id=261,
+                description="The same task with the basic renderer. The reply gives the meal time in seconds.",
+                renderer=BasicPromptRenderer(),
+            ),
+            PromptSnapshot(
+                task_id=261,
+                description="The same meal location in minutes, as the benchmark asks for it.",
+                renderer=_BENCHMARK,
+            ),
+            PromptSnapshot(
+                task_id=309,
+                description="The forecast follows the reference days and the visible hour before the meal.",
+            ),
+            PromptSnapshot(
+                task_id=549,
+                description="The masked input and the held-out glucose readings appear in separate sections.",
+            ),
+            PromptSnapshot(
+                task_id=790,
+                description="Cough audio and selected symptoms are supplied together.",
+            ),
+            PromptSnapshot(
+                task_id=1349,
+                description="The candidate signals are visible. Their matches are given only in the reply.",
+            ),
+            PromptSnapshot(
+                task_id=1349,
+                description=(
+                    "The same pairing with the basic renderer, which numbers the candidates. The reply names "
+                    "one candidate for each respiration segment, in the order A, B."
+                ),
+                renderer=BasicPromptRenderer(),
+            ),
+            PromptSnapshot(
+                task_id=1349,
+                description=(
+                    "The same pairing with the answer format of the benchmark, which names the inputs A and B "
+                    "and the candidates 1 and 2."
+                ),
+                renderer=_BENCHMARK,
+            ),
         ]
     )
