@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: microsoft/openrca-telemetry
+dataset_version: 1.0.0
+name: OpenRCA daily telemetry
+description: >-
+  The 24 system days used by Microsoft's OpenRCA benchmark. Each recording contains
+  separate series for each component and metric, plus time-ordered trace and log
+  tables where available. Dates use Asia/Shanghai time. Some files include events
+  outside the stated date. The Bank log for March 4 ends at 19:06:31.
+  Questions and labels are provided separately by microsoft/openrca.
+license: CC-BY-NC-4.0
+license_url: https://creativecommons.org/licenses/by-nc/4.0/
+citation: >-
+  Xu, J., Zhang, Q., Zhong, Z., He, S., Zhang, C., Lin, Q., Pei, D., He, P., Zhang, D., and Zhang,
+  Q. (2025). OpenRCA: Can Large Language Models Locate the Root Cause of Software Failures? ICLR
+  2025. https://proceedings.iclr.cc/paper_files/paper/2025/hash/d29b8d53678015079e1d245c023e49d2-Abstract-Conference.html
+source_url: https://huggingface.co/datasets/tracer-cloud/opensre
+access: open
+domains:
+  - observability
+tags:
+  - observability
+  - root-cause-analysis
+  - aiops
+  - metrics
+  - traces
+  - logs
