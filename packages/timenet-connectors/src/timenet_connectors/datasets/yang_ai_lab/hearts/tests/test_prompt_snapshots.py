@@ -1,0 +1,51 @@
+from timenet.prompts import BasicPromptRenderer
+from timenet_connectors.datasets.yang_ai_lab.hearts import HeartsPromptRenderer
+from timenet_connectors.prompt_snapshots import PromptSnapshot
+
+
+# The benchmark renderer adds the answer format of the original benchmark and writes the reply as JSON.
+_BENCHMARK = HeartsPromptRenderer(signal_renderer=BasicPromptRenderer())
+
+
+def test_prompt_snapshots(check_prompt_snapshots):
+    check_prompt_snapshots(
+        [
+            # CGMacros
+            PromptSnapshot(
+                task_id=15,
+                description="Check the glucose classification options and the parent signal window.",
+            ),
+            PromptSnapshot(
+                task_id=15,
+                description="The same task with the basic renderer, which lists the options after the question.",
+                renderer=BasicPromptRenderer(),
+            ),
+            PromptSnapshot(
+                task_id=15,
+                description=(
+                    "The same task with the answer format of the benchmark. The reply is the JSON object that "
+                    "the benchmark asks for."
+                ),
+                renderer=_BENCHMARK,
+            ),
+            PromptSnapshot(
+                task_id=395,
+                description="An hour of glucose history is followed by thirty held-out readings in the reply.",
+            ),
+            PromptSnapshot(
+                task_id=395,
+                description=(
+                    "The same forecast with the basic renderer. The meal annotation is written as its key "
+                    "alone, without the time. The reply is the signal of the thirty readings."
+                ),
+                renderer=BasicPromptRenderer(),
+            ),
+            PromptSnapshot(
+                task_id=395,
+                description=(
+                    "The same forecast for the benchmark, which asks for a list. The reply lists the thirty readings."
+                ),
+                renderer=_BENCHMARK,
+            ),
+        ]
+    )

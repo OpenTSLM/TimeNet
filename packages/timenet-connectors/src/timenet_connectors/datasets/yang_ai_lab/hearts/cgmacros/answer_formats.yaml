@@ -1,0 +1,61 @@
+# Answer formats of the pinned HEARTS reference harness, used by HeartsPromptRenderer.
+# A format is found by the name of the label set, by the name of the scalar target, or by the task type.
+# The instructions keep the wording of the benchmark.
+
+disease_status:
+  keys: [disease_status]
+  instruction: |-
+    Please analyze the entire CGM time series and output your final prediction of disease status as a JSON object without any other text in the following format:
+    {
+        "disease_status": [string, normal|prediabetes|diabetes]
+    }
+time_below_and_above_range:
+  keys: [below, above]
+  instruction: |-
+    Please calculate and output your final answer as a JSON object without any other text in the following format:
+    {
+        "below": [float, percentage of time CGM < 70 mg/dL],
+        "above": [float, percentage of time CGM > 180 mg/dL]
+    }
+fasting_glucose:
+  keys: [fasting_glu]
+  instruction: |-
+    Please output your final prediction as a JSON object without any other text in the following format:
+    {
+        "fasting_glu": [float, fasting blood glucose value in mg/dL]
+    }
+postprandial_iauc:
+  keys: [iauc]
+  instruction: |-
+    Please output your calculated iAUC value as a JSON object without any other text in the following format:
+    {
+        "iauc": [number]
+    }
+normal_subject:
+  keys: [normal_subject]
+  instruction: |-
+    Output your answer as a JSON object with the following format (no extra text):
+    {
+        "normal_subject": "A"  # or "B"
+    }
+chosen_image:
+  keys: [chosen_image]
+  instruction: |-
+    Please output your final choice as a JSON object without any other text in the following format:
+    {
+        "chosen_image": "a.jpg" # or "b.jpg", "c.jpg", "d.jpg"
+    }
+# The format of the temporal localization task.
+meal_time:
+  keys: [meal_timestamp]
+  instruction: |-
+    Please analyze the CGM data and output your final answer as a JSON object without any other text in the following format:
+    {
+        "meal_timestamp": [float, timestamp (in minutes) when the meal starts]
+    }
+# The format of the forecasting and imputation tasks. The benchmark asks for "your forecasted values" or
+# "your imputed values". A renderer cannot tell these tasks apart, so one sentence is used for both.
+glucose_readings:
+  keys: []
+  instruction: |-
+    Return your values in order as a list.

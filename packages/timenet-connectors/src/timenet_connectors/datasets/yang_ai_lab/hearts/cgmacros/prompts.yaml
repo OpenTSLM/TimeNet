@@ -1,0 +1,51 @@
+# Questions adapted from the pinned HEARTS reference harness. A question describes the input and the task.
+# The answer formats of the benchmark are in answer_formats.yaml.
+
+cgmacros/a1c_classification: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL. Predict the disease status of the subject from the entire CGM time series. There are 3 different statuses: normal, prediabetes, and diabetes.
+cgmacros/cgm_stat_calculation: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL. Calculate the percentage of time that the CGM is below and above the normal range (70 - 180 mg/dL). Give the percentage of time below 70 mg/dL first, then the percentage of time above 180 mg/dL.
+cgmacros/fasting_glu_prediction: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL. Predict the subject's fasting blood glucose value (in mg/dL) from the entire CGM time series.
+cgmacros/iauc_calculation: |-
+  The continuous glucose monitor (CGM) data for the 2 hours after a meal is given as glucose values in mg/dL. The time axis starts when the meal starts.
+  Calculate the incremental Area Under the Curve (iAUC) of the postprandial glucose response, with time in minutes. Use the first CGM value as the baseline.
+cgmacros/meal_react_comparison: |-
+  Two continuous glucose monitor (CGM) windows are given as glucose values in mg/dL. Each is a 4-hour window (1 hour before and 3 hours after a meal), and the two windows are from two different subjects. The annotation 'window' names the windows A and B. Both subjects ate a meal with similar carbohydrate and calorie content, but one subject is normal (non-diabetes) and the other has prediabetes or diabetes.
+
+  Decide which window (A or B) is from the normal subject.
+cgmacros/meal_time_localization: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL. There is exactly one meal event in this 2-hour window. Find the time, counted from the start of the window, at which the meal starts.
+cgmacros/meal_forecasting: |-
+  The continuous glucose monitor (CGM) data of this subject's first three days is given as glucose values in mg/dL, for your reference.
+  All meal events of the first three days are given as annotations at the time of each meal: 'meal_type' names the meal, and 'calories', 'carbs', 'protein', 'fat' and 'fiber' give its content. These meal events are for your reference.
+  The CGM data for the 1 hour before the following meal event is also given.
+  A meal event occurred at $meal_time. The annotation 'meal_time' marks it.
+  Forecast the CGM values (in mg/dL) for the 30 minutes after the meal starts, with one value per minute.
+cgmacros/meal_forecasting_meal_info: |-
+  The continuous glucose monitor (CGM) data of this subject's first three days is given as glucose values in mg/dL, for your reference.
+  All meal events of the first three days are given as annotations at the time of each meal: 'meal_type' names the meal, and 'calories', 'carbs', 'protein', 'fat' and 'fiber' give its content. These meal events are for your reference.
+  The CGM data for the 1 hour before the following meal event is also given.
+  A meal event occurred at $meal_time. The annotation 'meal_time' marks it. The information for this meal is: $meal_info.
+  Forecast the CGM values (in mg/dL) for the 30 minutes after the meal starts, with one value per minute.
+cgmacros/meal_forecasting_no_ref: |-
+  The continuous glucose monitor (CGM) data for the 1 hour before the following meal event is given as glucose values in mg/dL.
+  A meal event occurred at $meal_time. The annotation 'meal_time' marks it.
+  Forecast the CGM values (in mg/dL) for the 30 minutes after the meal starts, with one value per minute.
+cgmacros/meal_forecasting_no_ref_meal_info: |-
+  The continuous glucose monitor (CGM) data for the 1 hour before the following meal event is given as glucose values in mg/dL.
+  A meal event occurred at $meal_time. The annotation 'meal_time' marks it. The information for this meal is: $meal_info.
+  Forecast the CGM values (in mg/dL) for the 30 minutes after the meal starts, with one value per minute.
+cgmacros/meal_img_classification: |-
+  The continuous glucose monitor (CGM) data for the 4 hours around a meal event (1 hour before and 3 hours after) is given as glucose values in mg/dL. A meal event occurred at $meal_time. The annotation 'meal_time' marks it.
+  The 4 possible meal image options are given as the images a.jpg, b.jpg, c.jpg and d.jpg, in this order.
+  Choose which image is most likely this meal, based on the CGM data.
+cgmacros/non_meal_imputation_calories: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL, together with the activity calories (an estimate by a smartwatch of the calories burned in the past minute).
+  In this 2-hour window, a 30-min segment of CGM readings is corrupted (set to 0), from $mask_start to $mask_end. The annotation 'cgm_mask' marks this segment. Impute the missing CGM values in this segment, using the calories and the remaining CGM data.
+cgmacros/non_meal_imputation_cgm_only: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL.
+  In this 2-hour window, a 30-min segment of CGM readings is corrupted (set to 0), from $mask_start to $mask_end. The annotation 'cgm_mask' marks this segment. Impute the missing CGM values in this segment, using the remaining CGM data.
+cgmacros/non_meal_imputation_hr: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL, together with the heart rate (HR, in beats per minute).
+  In this 2-hour window, a 30-min segment of CGM readings is corrupted (set to 0), from $mask_start to $mask_end. The annotation 'cgm_mask' marks this segment. Impute the missing CGM values in this segment, using the heart rate and the remaining CGM data.
