@@ -4,3 +4,5 @@ huggingface_hub>=1.1
 # The glucose cases hold meal photographs.
 pillow>=11
 zarr>=3
+# The speech cases are resampled the way the benchmark resampled them.
+soxr>=0.5

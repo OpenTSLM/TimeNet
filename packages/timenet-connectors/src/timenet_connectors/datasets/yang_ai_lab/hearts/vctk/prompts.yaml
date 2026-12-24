@@ -1,0 +1,5 @@
+# Questions adapted from the pinned HEARTS reference harness. A question describes the input and the task.
+# The answer formats of the benchmark are in answer_formats.yaml.
+
+vctk/waveform_temporal_direction_detection: |-
+  A raw audio waveform is given. This is a mono audio signal sampled at 16000 Hz. The waveform may be playing forward (normal) or time-reversed (backward). Speaker: $speaker (accent: $accent). Determine whether the waveform is playing in the forward direction or has been time-reversed.

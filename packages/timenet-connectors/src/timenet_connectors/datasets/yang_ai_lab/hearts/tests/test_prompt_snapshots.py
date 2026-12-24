@@ -103,5 +103,23 @@ def test_prompt_snapshots(check_prompt_snapshots):
                 ),
                 renderer=_BENCHMARK,
             ),
+            # VCTK
+            PromptSnapshot(
+                task_id=1406,
+                description="Check the resampled microphone signal and the requested speech direction.",
+            ),
+            PromptSnapshot(
+                task_id=1406,
+                description="The same task with the basic renderer, which lists the two directions as options.",
+                renderer=BasicPromptRenderer(),
+            ),
+            PromptSnapshot(
+                task_id=1406,
+                description=(
+                    "The same task with the answer format of the benchmark. The benchmark also asks for a "
+                    "reason, for which the release has no reference."
+                ),
+                renderer=_BENCHMARK,
+            ),
         ]
     )
