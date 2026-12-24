@@ -1,0 +1,30 @@
+# Questions adapted from the pinned HEARTS reference harness. A question describes the input and the task.
+# The answer formats of the benchmark are in answer_formats.yaml.
+
+coswara/audio_classification: |-
+  One audio recording is given.
+
+  Classify the audio as one of the following categories:
+  - speech: spoken words or sounds like counting or vowels
+  - cough: coughing sounds
+  - breathing: breathing sounds (deep or shallow)
+coswara/cough_covid_status_classification: |-
+  One audio recording of a cough is given.
+
+  Based on the sound of the cough, classify the subject as either healthy or covid positive.
+coswara/cough_covid_status_classification_with_symptoms: |-
+  One audio recording of a cough is given, together with the subject's symptoms.
+
+  Symptoms: $symptoms
+
+  Based on the sound of the cough and the symptoms, classify the subject as either healthy or covid positive.
+coswara/cough_covid_status_classification_symptoms_only: |-
+  The symptoms of one subject are given.
+
+  Symptoms: $symptoms
+
+  Based on the symptoms, classify the subject as either healthy or covid positive.
+coswara/speech_covid_status_classification: |-
+  One audio recording of speech is given.
+
+  Based on the sound of the speech, classify the subject as either healthy or covid positive.

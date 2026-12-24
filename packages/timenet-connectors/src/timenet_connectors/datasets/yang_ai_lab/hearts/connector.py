@@ -10,13 +10,17 @@ from timenet.values_backends import ValuesBackend
 from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
 from timenet_connectors.datasets.yang_ai_lab.hearts.cgmacros.corpus import CgmacrosCorpus
 from timenet_connectors.datasets.yang_ai_lab.hearts.corpus import HeartsCorpus
+from timenet_connectors.datasets.yang_ai_lab.hearts.coswara.corpus import CoswaraCorpus
 from timenet_connectors.datasets.yang_ai_lab.hearts.release import REPO, REVISION
 
 
 CASES = "cases"
 """The part of the download that holds the case files of all corpus folders."""
 
-CORPORA: tuple[HeartsCorpus[Any], ...] = (CgmacrosCorpus(),)
+CORPORA: tuple[HeartsCorpus[Any], ...] = (
+    CgmacrosCorpus(),
+    CoswaraCorpus(),
+)
 """The corpus folders of the release. Their order and the case order determine the task IDs."""
 
 

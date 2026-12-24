@@ -1,0 +1,18 @@
+# Answer formats of the pinned HEARTS reference harness, used by HeartsPromptRenderer.
+# A format is found by the name of the label set, by the name of the scalar target, or by the task type.
+# The instructions keep the wording of the benchmark.
+
+sound_type:
+  keys: [prediction]
+  instruction: |-
+    Output your classification in JSON format:
+    {
+        "prediction": "speech" or "cough" or "breathing"
+    }
+covid_status:
+  keys: [prediction]
+  instruction: |-
+    Output your classification in JSON format:
+    {
+        "prediction": "healthy" or "covid_positive"
+    }

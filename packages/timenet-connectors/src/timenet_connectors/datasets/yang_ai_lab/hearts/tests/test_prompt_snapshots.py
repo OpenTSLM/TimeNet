@@ -47,5 +47,23 @@ def test_prompt_snapshots(check_prompt_snapshots):
                 ),
                 renderer=_BENCHMARK,
             ),
+            # Coswara
+            PromptSnapshot(
+                task_id=684,
+                description="Check the audio type choices and the selected mono recording.",
+            ),
+            PromptSnapshot(
+                task_id=684,
+                description=(
+                    "The same task with the basic renderer. The options follow the categories that the "
+                    "question describes."
+                ),
+                renderer=BasicPromptRenderer(),
+            ),
+            PromptSnapshot(
+                task_id=684,
+                description="The same task with the answer format of the benchmark, whose JSON key is 'prediction'.",
+                renderer=_BENCHMARK,
+            ),
         ]
     )

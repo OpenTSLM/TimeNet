@@ -5,6 +5,7 @@ dataset_version: 1.1.0
 # against the parent recordings during a build. The parents record where the inputs come from.
 parents:
   cgmacros: physionet/cgmacros@1.0.0
+  coswara: iiscleap/coswara@1.0.0
 name: HEARTS frozen test cases
 description: >-
   Released HEARTS test cases for language models that reason about health time series. Tasks use
