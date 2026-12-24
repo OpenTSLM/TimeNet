@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+# The pinned release contains captioned pretraining series from 37 datasets and labeled
+# windows from eleven evaluation collections. MIT applies to the packaging and captions.
+# The contributing datasets retain their own licenses.
+#
+# The nested values are stored as signals named s00, s01, and so on. Pretraining values are
+# stored as float32 and indexed by sample position, because metadata rates can disagree with
+# the samples. For example, the London Smart Meters frequency does not match the rows.
+# The reported rate and source details are kept as annotations. Evaluation windows use
+# float64 and the published sampling rates. Values retain the scale of their source corpus.
+#
+# Four pretraining captions are stored as annotations. The first is the generated caption,
+# and the other three are Qwen2 paraphrases. A caption task is created for each distinct
+# caption in the row. For ChatTS rows, the four captions are identical.
+#
+# Each evaluation collection has its own text label set. Numeric labels, retrieval templates,
+# and participant IDs are retained where available. SLIP uses the evaluation training
+# subsets for linear probes. WISDM's training and test subsets share participants.
+#
+# Some Dalia rows have a NaN channel. Most PPG windows start with 136 zeros. The 13 WESAD
+# channels repeat three distinct series. AsphaltObstacles uses the air-quality label
+# template, and PTB-XL labels are ECG report sentences.
+yaml_schema_version: 1
+dataset_id: leochen085/slip
+dataset_version: 1.0.0
+name: SLIP
+description: >-
+  SLIP contains captioned sensor series for pretraining and labeled windows from eleven evaluation
+  collections. Each pretraining row includes a generated caption and three paraphrases. Distinct
+  captions are stored as answer tasks. Evaluation windows keep their published training or test
+  split and collection-specific text labels.
+license: OTHER
+license_url: https://huggingface.co/datasets/LeoChen085/SlipDataset
+source_url: https://huggingface.co/datasets/LeoChen085/SlipDataset
+citation: >-
+  Chen, Y., Pillai, A., Wu, Y. Y., Griffin, T. Z., Marsch, L., Heinz, M. V., Jacobson, N. C., and
+  Campbell, A. (2026). Learning Transferable Sensor Models via Language-Informed Pretraining.
+  arXiv:2603.11950. https://arxiv.org/abs/2603.11950
+access: open
+domains:
+  - general
+  - health
+  - activity
+  - environment
+  - energy
+  - transport
+tags:
+  - captioning
+  - classification
+  - contrastive-learning
+  - multimodal
+  - sensor
+  - huggingface
