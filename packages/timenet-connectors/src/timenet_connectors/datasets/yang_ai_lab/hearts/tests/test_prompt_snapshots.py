@@ -80,5 +80,28 @@ def test_prompt_snapshots(check_prompt_snapshots):
                 description="The same task with the answer format of the benchmark. The label becomes a JSON boolean.",
                 renderer=_BENCHMARK,
             ),
+            # HARESPOD
+            PromptSnapshot(
+                task_id=1299,
+                description=(
+                    "The altitude ranking follows three oxygen saturation windows, which the annotation "
+                    "'segment' names."
+                ),
+            ),
+            PromptSnapshot(
+                task_id=1299,
+                description=(
+                    "The same ranking with the basic renderer. Each window is followed by its segment name, "
+                    "and the reply is text."
+                ),
+                renderer=BasicPromptRenderer(),
+            ),
+            PromptSnapshot(
+                task_id=1299,
+                description=(
+                    "The same ranking with the answer format of the benchmark, as a JSON list of the segment names."
+                ),
+                renderer=_BENCHMARK,
+            ),
         ]
     )

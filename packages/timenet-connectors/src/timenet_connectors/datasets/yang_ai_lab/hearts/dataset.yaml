@@ -7,6 +7,7 @@ parents:
   cgmacros: physionet/cgmacros@1.0.0
   coswara: iiscleap/coswara@1.0.0
   coughvid: epfl/coughvid@1.0.0
+  harespod: oca-john/harespod@1.0.0
 name: HEARTS frozen test cases
 description: >-
   Released HEARTS test cases for language models that reason about health time series. Tasks use
