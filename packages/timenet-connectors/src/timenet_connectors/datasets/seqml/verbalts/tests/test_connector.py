@@ -46,7 +46,7 @@ def release(tmp_path):
                 values[0] = -1 + offset
                 values[1, 9, 11] = -138.92862523853114
                 values[2] = 3 + offset
-                captions = [[f"{split} row {i}", "Another forecast.", "Third forecast."] for i in range(3)]
+                captions = [[rf"{split} row {i}, 5\u00b0C", "Another forecast.", "Third forecast."] for i in range(3)]
             if component.name in {"ETTm1", "istanbul_traffic"}:
                 variable = "HUFL" if component.name == "ETTm1" else "TI"
                 caption = (
@@ -91,7 +91,8 @@ def test_generation_targets_survive_a_mixed_release(release):
         for row, expected in ((0, 9), (2, 11)):
             task = by_window[f"verbalts-Weather-test-{row:05d}"]
             prompt = read_value(task.prompt)
-            assert prompt and prompt.endswith(f"test row {row}")
+            assert prompt and prompt.endswith(f"test row {row}, 5°C")
+            assert _target(task).metadata["original_caption"] == rf"test row {row}, 5\u00b0C"
             assert _target(task).signals[0].to_numpy()[0] == expected
         assert "verbalts-Weather-test-00001" not in by_window
 

@@ -1,4 +1,4 @@
-"""Rewrites the VerbalTS caption templates and keeps their order and measurements."""
+"""Corrects the VerbalTS captions and keeps the order and the measurements of the templates."""
 
 import re
 
@@ -76,6 +76,7 @@ _TRENDS = {
 }
 _FEATURE_COUNT = 6
 _POSITIONS = {"At the beginning": "At the beginning", "At the middle": "In the middle", "At the end": "At the end"}
+_ESCAPED_CHARACTER = re.compile(r"\\u([0-9a-fA-F]{4})")
 
 
 def _measured_sentence(line: str) -> str:
@@ -101,6 +102,18 @@ def _measured_sentence(line: str) -> str:
             sentence += " and has one peak" if match[2] == "1" else f" and has {match[2]} peaks"
         return sentence + "."
     raise TimeNetConnectorError(f"Unknown measured feature: {line}")
+
+
+def restore_escaped_characters(text: str) -> str:
+    r"""Replaces escape codes such as ``\u00b0`` with the characters that they stand for, such as ``°``.
+
+    Args:
+        text: The caption from the release.
+
+    Returns:
+        The caption with readable characters.
+    """
+    return _ESCAPED_CHARACTER.sub(lambda code: chr(int(code[1], 16)), text)
 
 
 def clean_caption(text: str, window_id: str, *, variable: str | None = None) -> str:

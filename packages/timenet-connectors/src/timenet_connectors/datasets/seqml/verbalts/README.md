@@ -42,6 +42,7 @@ The snapshot test renders all six tasks from a local fixture without downloading
 | [Drop constant ETTm1 windows](#constant-electricity-windows) | 56 of 16,275 | ETTm1, train, 504 |
 | [Drop repeated ETTm1 and Istanbul windows](#repeated-electricity-and-traffic-windows) | 108 of 26,499 | Istanbul traffic, train, 2721 |
 | [Rewrite the templated captions](#templated-captions) | 90,335 | Every synthetic, ETTm1 and Istanbul window |
+| [Restore escaped characters in Weather captions](#escaped-characters-in-weather-captions) | 1,755 of 12,945 | Weather, train, 14 |
 
 The original windows are in the authors' release and in `seqml/verbalts@1.0.0`, which has no
 fixes. Use `source_record_id` to find the row of a retained window. Each record also stores the
@@ -110,6 +111,12 @@ a connector error.
   strength labels are retained. The end value can be lower than the start even when the
   fitted slope is positive.
 
+### Escaped characters in weather captions
+
+Some weather captions contain the code of a character in place of the character. For example,
+training row 14 has a temperature of `-1\u00b0C`. The connector replaces `\u00b0` with `°` in 1,748
+captions and `\u2019` with `’` in seven others. The rest of the text does not change.
+
 ## Other source conventions
 
 These choices do not correct source data.
@@ -117,8 +124,8 @@ These choices do not correct source data.
 - The [reference loader](https://github.com/seqml/VerbalTS/blob/62a4a001a3bebaea5c728a2d769851204a2ae931/data/data.py#L45-L57)
   randomly selects one of three captions per Weather window. The connector always uses the
   first, so each target has the same weight and repeated builds give the same prompts.
-  Forecast captions and their attributes can differ from actual station measurements. They
-  are kept verbatim, as are the BlindWays descriptions.
+  Forecast captions and their attributes can differ from actual station measurements. Their
+  wording is kept, as is that of the BlindWays descriptions.
 - BlindWays uses 600 frames at 60 Hz. The 24 coordinate triples follow the
   [Xsens order in the authors' visualizer](https://github.com/blindways/BlindWays_vizualisation/blob/main/visualize_blindways.py).
   The last triple describes the prop. The flattened channel order was checked against

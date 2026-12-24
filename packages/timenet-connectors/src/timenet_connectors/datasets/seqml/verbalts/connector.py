@@ -12,7 +12,7 @@ from timenet.connectors import BaseConnector
 from timenet.dataset import Record, Signal, Source, TimeFDataset
 from timenet.dataset.axis import OrdinalAxis, RegularAxis
 from timenet.types import Annotation, Split, TimeSeriesSpec, TSGenerationTask, ureg
-from timenet_connectors.datasets.seqml.verbalts.captions import clean_caption
+from timenet_connectors.datasets.seqml.verbalts.captions import clean_caption, restore_escaped_characters
 from timenet_connectors.datasets.seqml.verbalts.release import COMPONENTS, Component, artifacts
 from timenet_connectors.datasets.seqml.verbalts.source import Partition, partitions
 from timenet_connectors.download import download_files
@@ -67,7 +67,6 @@ def _examples(root: Path, component: Component) -> Iterator[_Example]:
             window_id = f"verbalts-{component.name}-{part.prefix}-{row:05d}"
             codes = part.arrays.codes[row].tolist()
             original = part.arrays.captions[row, 0].item()
-            caption = original
             channels = component.channels
             if component.single_variable:
                 variable = str(component.attributes[0].labels[codes[0]])
@@ -75,6 +74,8 @@ def _examples(root: Path, component: Component) -> Iterator[_Example]:
                 caption = clean_caption(original, window_id, variable=variable)
             elif component.kind == "synthetic":
                 caption = clean_caption(original, window_id)
+            else:
+                caption = restore_escaped_characters(original)
             if channels not in instructions:
                 instructions[channels] = _instruction(component, channels)
             signals = tuple(
