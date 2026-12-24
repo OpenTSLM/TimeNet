@@ -34,14 +34,25 @@ load it explicitly with the SDK.
 ```python
 from timenet import TimeNet
 
-pamap2 = TimeNet().load("bash-lab/opensqa-pamap2@1.0.0")
+pamap2 = TimeNet().load("bash-lab/opensqa-pamap2@1.0.1")
 ```
 
-This dataset and `bash-lab/opensqa@2.0.0` inherit disjoint sets of records from
+This dataset and `bash-lab/opensqa@2.0.1` inherit disjoint sets of records from
 `bash-lab/sensorcaps@1.0.0`. Use both datasets to include all five corpora. Task IDs are
 local to each release.
 
 The same [OpenSQA conversion checks](../opensqa/README.md#how-the-conversion-is-checked)
 apply to the [pinned v2 source](https://huggingface.co/datasets/BASH-Lab/OpenSQA/blob/ed16a14854a531ba9e71a6786e92a8f427b06b95/data/train_pamap2_v2-00000-of-00001.jsonl).
-The parser excludes 33 ambiguous rows and 1,125 questions that refer to withheld context.
+
+## Data fixes
+
+The dropped text is still in the
+[original file](https://huggingface.co/datasets/BASH-Lab/OpenSQA/blob/ed16a14854a531ba9e71a6786e92a8f427b06b95/data/train_pamap2_v2-00000-of-00001.jsonl).
+Line numbers start at one.
+
+| Fix | Affected | Reason | Example |
+| --- | ---: | --- | --- |
+| Rows with inseparable questions are dropped | 33 of 9,672 rows | The boundaries are ambiguous. In the example, the fifth answer is a list with several lines. | Line 29 |
+| Questions about withheld context are dropped | 1,125 questions | The generator saw text that the model does not receive. The example asks about “the temporal narration provided”. | Line 11, question 5 |
+
 The remaining 47,070 training tasks reference 9,638 of the 9,672 records.

@@ -2,7 +2,7 @@
 
 PAMAP2 v2 row 4. The prompt calls the third column gyroscope Z. The inherited signal identifies the physical channel as magnetometer X.
 
-`bash-lab/opensqa-pamap2@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
+`bash-lab/opensqa-pamap2@1.0.1` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
 ## Input
 
