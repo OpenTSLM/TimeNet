@@ -1,0 +1,3 @@
+# The released case files are pandas 2 pickles.
+pandas>=2.2,<3
+huggingface_hub>=1.1

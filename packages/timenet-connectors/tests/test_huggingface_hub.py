@@ -190,6 +190,35 @@ def test_a_pattern_part_resolves_to_the_directory_of_its_files(monkeypatch, tmp_
     assert calls[0][1]["allow_patterns"] == ["qa.csv", "data/*.parquet"]
 
 
+class _Nested(
+    BaseHuggingFaceConnector,
+    hf_repo="org/repo",
+    source_revision=_SHA,
+    source_files={"cases": "*/*/*.pkl"},
+):
+    def convert(self, files):
+        return files
+
+
+def test_a_pattern_part_across_folders_resolves_to_the_directory_above_its_first_glob(monkeypatch, tmp_path):
+    _fake_hub(monkeypatch, tmp_path, files=("glucose/forecast/0.pkl", "speech/direction/0.pkl", "README.md"))
+
+    files = asyncio.run(_Nested().download_async(tmp_path / "cache"))
+
+    assert files == {"cases": tmp_path / "snapshot"}
+    assert sorted(path.relative_to(files["cases"]).as_posix() for path in files["cases"].rglob("*.pkl")) == [
+        "glucose/forecast/0.pkl",
+        "speech/direction/0.pkl",
+    ]
+
+
+def test_a_pattern_part_across_folders_without_a_match_fails(monkeypatch, tmp_path):
+    _fake_hub(monkeypatch, tmp_path, files=("README.md",))
+    (tmp_path / "snapshot").mkdir()
+    with pytest.raises(TimeNetDownloadError, match=rf"org/repo@{_SHA} has no \*/\*/\*\.pkl$"):
+        asyncio.run(_Nested().download_async(tmp_path / "cache"))
+
+
 def test_a_declared_file_or_pattern_without_a_match_fails(monkeypatch, tmp_path):
     _fake_hub(monkeypatch, tmp_path, files=("qa.csv", "README.md"))
     with pytest.raises(TimeNetDownloadError, match=rf"org/repo@{_SHA} has no data/\*\.parquet$"):

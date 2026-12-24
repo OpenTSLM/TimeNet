@@ -1,0 +1,42 @@
+"""The HEARTS benchmark, built from the pinned release and the original datasets of its corpora."""
+
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from timenet.connectors.context import BuildContext
+from timenet.dataset import TimeFDataset
+from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
+from timenet_connectors.datasets.yang_ai_lab.hearts.corpus import HeartsCorpus
+from timenet_connectors.datasets.yang_ai_lab.hearts.release import REPO, REVISION
+
+
+CASES = "cases"
+"""The part of the download that holds the case files of all corpus folders."""
+
+CORPORA: tuple[HeartsCorpus[Any], ...] = ()
+"""The corpus folders of the release. Their order and the case order determine the task IDs."""
+
+
+class HeartsConnector(
+    BaseHuggingFaceConnector,
+    hf_repo=REPO,
+    source_revision=REVISION,
+    source_files={CASES: "*/*/*.pkl"},
+):
+    """Cases are read from the pinned release. Their inputs are checked against the original datasets."""
+
+    def compose(self, files: Mapping[str, Path], context: BuildContext) -> TimeFDataset:
+        """The cases of each corpus folder are added in benchmark order.
+
+        Returns:
+            The full benchmark. Each parent release records where the inputs of one corpus come from.
+        """
+        dataset = TimeFDataset(metadata=self.metadata())
+        for corpus in CORPORA:
+            alias = corpus.parent_alias
+            corpus.add_cases_to_dataset(dataset, files[CASES], context.parents[alias], context.references[alias])
+        return dataset
+
+
+CONNECTOR = HeartsConnector
