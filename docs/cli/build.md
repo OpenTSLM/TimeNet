@@ -115,21 +115,34 @@ Unexpected programming errors keep their traceback.
 ## Check command
 
 ```bash
-timenet-build check [DATASETS_DIR]...
+timenet-build check [--id DATASET_ID]... [DATASETS_DIR]...
 ```
 
-`check` is a hidden command for connector authors. A connector is a directory in `DATASETS_DIR` with a
-`dataset.yaml` card and a `tests` directory. For each connector, `check` runs `pytest <connector>/tests`
-and `ty check <connector>` through `uv run`. If the connector has a `requirements.txt`, `uv run` also
-gets `--with-requirements <connector>/requirements.txt`. Run it
-from a project whose environment has `timenet`, pytest and `ty`. With no `DATASETS_DIR`, it checks
-only the built-in datasets directory.
+`check` is a hidden command for connector authors. Run it from a project whose environment has
+`timenet`, pytest and `ty`. By default, it checks every built-in connector with a `tests` directory.
+If you pass one or more `DATASETS_DIR` paths, it searches only those directories for connectors.
+
+Use `--id` to select a connector by the `dataset_id` in its `dataset.yaml` card. For example, the
+folder `physionet/ptb_xl` has the ID `physionet/ptb-xl`. Repeat `--id` to select several connectors.
+
+```bash
+timenet-build check --id physionet/ptb-xl
+timenet-build check --id physionet/ptb-xl --id physionet/ecg-qa-cot
+timenet-build check --id acme/weather ./src/acme/datasets
+```
+
+The command resolves every requested ID before it runs any checks. Each ID must match exactly one
+connector with a `tests` directory. The command checks each selected connector once, in the order
+you specified. It runs `pytest <connector>/tests` and
+`ty check <connector>` through `uv run`, adding `--with-requirements <connector>/requirements.txt`
+when that file exists. With `--id`, the summary shows both results for each connector and a
+command to rerun any failures.
 
 | Code | Meaning |
 | --- | --- |
 | `0` | All checks passed. |
 | `1` | A check failed, or uv is missing. The command lists each failed connector and tool. |
-| `2` | A `DATASETS_DIR` does not exist, or `check` found no connector with a `tests` directory. |
+| `2` | A directory is missing, no connectors have tests, or an ID cannot be selected. |
 
 ## Inspect a local build
 
