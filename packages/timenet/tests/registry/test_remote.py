@@ -1,3 +1,4 @@
+import asyncio
 import json
 from pathlib import Path
 import pickle
@@ -239,6 +240,42 @@ def test_full_download_waits_out_a_rate_limited_presign(version_dir, tmp_path, m
     assert limited
     assert sleep.await_args_list == [call(1.0)] * len(limited)
     assert sum("rate-limited (429)" in message for message in caplog.messages) == len(limited)
+    for part in manifest.files.all_parts():
+        assert (dest / part).read_bytes() == (directory / part).read_bytes()
+
+
+def test_only_one_request_of_a_download_waits_while_the_registry_limits_requests(version_dir, tmp_path, monkeypatch):
+    directory, manifest = version_dir
+    transport, _ = build_fake(directory)
+    allowed, waiting, most_waiting = 1, 0, 0
+
+    def handler(request):
+        nonlocal allowed
+        if "/download/" in request.url.path:
+            if allowed == 0:
+                return httpx.Response(429, headers={"Retry-After": "1"}, json={"detail": "rate limit exceeded"})
+            allowed -= 1
+        return transport.handle_request(request)
+
+    async def sleep(_seconds):
+        nonlocal allowed, waiting, most_waiting
+        waiting += 1
+        most_waiting = max(most_waiting, waiting)
+        for _ in range(100):  # let the other files of the download run
+            await yield_to_other_tasks(0)
+        waiting -= 1
+        allowed = 1
+
+    yield_to_other_tasks = asyncio.sleep
+    monkeypatch.setattr("timenet.registry.remote._http.asyncio.sleep", sleep)
+    registry = RemoteRegistry("http://api.local", transport=httpx.MockTransport(handler))
+    release = DatasetRef(dataset_id=manifest.metadata.dataset_id, version=manifest.metadata.dataset_version)
+    dest = tmp_path / "out" / release.dataset_id / str(release.version)
+
+    registry.download_release(release, dest)
+
+    assert len(list(manifest.files.all_parts())) > 2
+    assert most_waiting == 1
     for part in manifest.files.all_parts():
         assert (dest / part).read_bytes() == (directory / part).read_bytes()
 

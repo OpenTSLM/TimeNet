@@ -96,6 +96,7 @@ async def _download_all(  # ruff: ignore[too-many-arguments, too-many-positional
         TimeNetFileError: If a downloaded file's checksum or size differs from its manifest record.
     """  # ruff: ignore[docstring-extraneous-exception] - raised by each download task and by _stream_one
     semaphore = asyncio.Semaphore(max_concurrency)
+    rate_limited = asyncio.Lock()
     headers = http.api_headers()
     release = DatasetRef.parse(f"{dataset_id}@{version}")
     async with http.new_async_client() as client:
@@ -104,7 +105,7 @@ async def _download_all(  # ruff: ignore[too-many-arguments, too-many-positional
             async with semaphore:
                 # Reject a manifest path that would escape the staging dir before writing anything.
                 dest = safe_version_path(staging, part.path)
-                url = await _resolve(client, headers, dataset_id, version, part.path)
+                url = await _resolve(client, headers, release, part.path, rate_limited)
                 await _stream_one(client, url, dest, release=release, record=part, progress_cb=progress_cb)
                 size = dest.stat().st_size
                 if size != part.size:
@@ -115,15 +116,17 @@ async def _download_all(  # ruff: ignore[too-many-arguments, too-many-positional
         await asyncio.gather(*(one(part) for part in files))
 
 
-async def _resolve(client: httpx.AsyncClient, headers: dict, dataset_id: str, version: str, relpath: str) -> str:
+async def _resolve(
+    client: httpx.AsyncClient, headers: dict, release: DatasetRef, relpath: str, rate_limited: asyncio.Lock
+) -> str:
     """Resolve a file's presigned URL via the download redirect (async).
 
     Args:
         client: The async HTTP client.
         headers: The API headers (User-Agent plus, when set, the bearer token).
-        dataset_id: The ``org/name`` id.
-        version: The version string.
+        release: The release that the file belongs to.
         relpath: The version-relative file path.
+        rate_limited: Held by the request that waits while the service limits the requests.
 
     Returns:
         The presigned URL from the redirect ``Location``.
@@ -131,8 +134,10 @@ async def _resolve(client: httpx.AsyncClient, headers: dict, dataset_id: str, ve
     Raises:
         TimeNetRegistryError: If the download endpoint does not redirect.
     """  # ruff: ignore[docstring-extraneous-exception] - raised by _redirect_target
-    path = _download_path(dataset_id, version, relpath)
-    response = await _send_with_retry_async(lambda: client.get(path, headers=headers, follow_redirects=False))
+    path = _download_path(release.dataset_id, str(release.version), relpath)
+    response = await _send_with_retry_async(
+        lambda: client.get(path, headers=headers, follow_redirects=False), rate_limited
+    )
     return _redirect_target(response, path, anonymous="Authorization" not in headers)
 
 
