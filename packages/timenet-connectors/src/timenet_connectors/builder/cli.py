@@ -8,10 +8,9 @@ time. To add one, drop a ``datasets/<org>/<name>/`` package with a ``connector.p
 
 import json
 from pathlib import Path
-import subprocess  # ruff: ignore[suspicious-subprocess-import] - fixed argument vectors, never a shell string
+import shlex
 
 import typer
-from uv import find_uv_bin
 
 from timenet import publish
 from timenet._hints import (  # ruff: ignore[import-private-name]
@@ -29,15 +28,15 @@ from timenet.cli.runner import run_cli
 from timenet.cli.ui import console, progress_renderer
 from timenet.coordinator.build import plan_release_build, run_plan
 from timenet.coordinator.plan import BuildStep, Plan, Step
-from timenet.errors import TimeNetIsolationError, TimeNetVersionConflictError
+from timenet.errors import TimeFValidationError, TimeNetVersionConflictError
 from timenet.manifest import PayloadSource
 from timenet.registry import LocalRegistry, WritableRegistry
 from timenet.registry._paths import release_dir  # ruff: ignore[import-private-name]
 from timenet.sources import InstalledConnectors
 from timenet.types.references import DatasetRef, is_latest, split_ref
-from timenet_connectors import datasets
+from timenet_connectors.builder._validation import CheckResult, find_check_uv, run_connector_checks, select_connectors
 from timenet_connectors.builder.backend import ConnectorBuilder
-from timenet_connectors.discovery import find_card_paths, known_ids
+from timenet_connectors.discovery import known_ids
 
 
 app = typer.Typer(help="Build TimeNet datasets from connectors.", no_args_is_help=True)
@@ -244,6 +243,35 @@ def _plan_lines(plan: Plan) -> list[str]:
     return lines
 
 
+def _check_status(exit_code: int | None) -> str:
+    if exit_code is None:
+        return "Not run"
+    return "Failed" if exit_code else "Passed"
+
+
+def _report_selected_checks(results: list[tuple[str, CheckResult]], roots: list[Path] | None) -> None:
+    """Show setup and tool results per ID and a command to rerun just the failures."""
+    width = max(len("Dataset"), *(len(name) for name, _ in results))
+    header = f"{'Dataset':<{width}}  Environment  Tests    Types"
+    typer.echo(f"\n{header}\n{'-' * len(header)}")
+    failed_ids = []
+    for name, result in results:
+        environment = "Failed" if result.environment_error else "Passed"
+        tests = _check_status(result.pytest)
+        types = _check_status(result.ty)
+        typer.echo(f"{name:<{width}}  {environment:<11}  {tests:<7}  {types}")
+        if result.failed:
+            failed_ids.append(name)
+    if failed_ids:
+        rerun = ["uv", "run", "timenet-build", "check"]
+        for dataset_id in failed_ids:
+            rerun += ["--id", dataset_id]
+        if roots:
+            rerun += ["--", *map(str, roots)]
+        typer.echo(f"\n{len(failed_ids)} of {len(results)} connector checks failed.")
+        typer.echo(f"\nRerun failed connectors with:\n  {shlex.join(rerun)}")
+
+
 @app.command(hidden=True)
 def check(
     datasets_dirs: list[Path] | None = typer.Argument(
@@ -253,51 +281,51 @@ def check(
         exists=True,
         file_okay=False,
     ),
+    dataset_ids: list[str] | None = typer.Option(
+        None,
+        "--id",
+        metavar="DATASET_ID",
+        help="Check a dataset by its declared ID. Repeat to check multiple datasets.",
+    ),
 ) -> None:
     """Run the tests and type check of each connector in an environment built from its requirements.
 
     A connector directory has a ``dataset.yaml`` card and a ``tests`` directory. For each connector,
     the command runs pytest on its tests and ``ty`` on its directory. Both run through ``uv run`` in the
-    current project environment, with the requirements.txt of the connector added if it exists. Run the command from the project
-    whose environment has ``timenet``, pytest and ``ty``.
+    current project environment, with the requirements.txt of the connector added if it exists. Run
+    the command from the project whose environment has ``timenet``, pytest and ``ty``.
+
+    Pass ``--id`` to check only the named datasets.
     \f
 
     Raises:
-        BadParameter: If no connector with a ``tests`` directory is found.
-        TimeNetIsolationError: If the uv executable is missing.
+        BadParameter: If no connector with a ``tests`` directory is found, or a requested ID is invalid.
         Exit: With code 1 if a check failed.
     """  # ruff: ignore[escape-sequence-in-docstring] - the form feed ends the help text
-    datasets_dirs = datasets_dirs or [Path(datasets.__path__[0])]
-    connectors: list[tuple[str, Path]] = []
-    for datasets_dir in datasets_dirs:
-        card_paths = find_card_paths(datasets_dir)
-        connectors += [
-            (str(card_path.parent.relative_to(datasets_dir)), card_path.parent)
-            for card_path in card_paths
-            if (card_path.parent / "tests").is_dir()
-        ]
-    if not connectors:
-        raise typer.BadParameter(
-            f"found no connectors with a tests directory under {', '.join(map(str, datasets_dirs))}"
-        )
     try:
-        uv = find_uv_bin()
-    except FileNotFoundError as exc:
-        raise TimeNetIsolationError("cannot run connector checks: no uv executable found.") from exc
-    failures: list[str] = []
+        connectors = select_connectors(dataset_ids, datasets_dirs)
+    except TimeFValidationError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--id" if dataset_ids else None) from exc
+    if dataset_ids:
+        typer.echo(f"Checking {len(connectors)} connector{'s' if len(connectors) != 1 else ''}")
+    uv = find_check_uv()
+    results = []
     for name, connector_dir in connectors:
         typer.echo(f"\n=== {name} ===")
-        uv_run = [uv, "run"]
-        if (requirements := connector_dir / "requirements.txt").is_file():
-            uv_run += ["--with-requirements", str(requirements)]
-        for command in (["pytest", str(connector_dir / "tests"), "-q"], ["ty", "check", str(connector_dir)]):
-            # ruff: ignore[subprocess-without-shell-equals-true]
-            if subprocess.run([*uv_run, *command], check=False).returncode != 0:
-                failures.append(f"{name}: {command[0]}")
-    if failures:
-        typer.echo("\nconnector checks failed:")
-        for failure in failures:
-            typer.echo(f"  - {failure}")
+        result = run_connector_checks(uv, connector_dir)
+        if result.environment_error:
+            typer.echo(f"Environment failure: {result.environment_error}", err=True)
+        results.append((name, result))
+    if dataset_ids:
+        _report_selected_checks(results, datasets_dirs)
+    if any(result.failed for _, result in results):
+        if not dataset_ids:
+            details = []
+            for name, result in results:
+                for tool, code in (("pytest", result.pytest), ("ty", result.ty)):
+                    if code != 0:
+                        details.append(f"  - {name}: {tool}" + (" (not run)" if code is None else ""))
+            typer.echo("\nconnector checks failed:\n" + "\n".join(details))
         raise typer.Exit(1)
     typer.echo("\nall connector checks passed")
 

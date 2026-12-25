@@ -120,8 +120,9 @@ guess missing values.
   `datasets/chengsenwang/tsqa/tests/test_connector.py`: check in a tiny sample of the raw shape and call
   `convert()` on it directly (no network). The `TIMENET_TESTING` / `TIMENET_ROW_LIMIT` env vars mentioned
   in some docs are **not implemented**, so don't rely on them.
-- If you added or changed a `requirements.txt`, re-run `make sync` so the new library lands in your own
-  environment. Otherwise `ty` reports your lazy import as unresolved and the connector test can't run.
+- Run `make connector-check ID=chengsenwang/tsqa` with your card's `dataset_id`. This runs pytest
+  and `ty` with the connector's `requirements.txt`. Run it again after changing that file.
+  `make sync` only installs workspace dependencies.
 - Round-trip end to end: `uv run timenet-build build <id> --local-registry <tmp-dir>`, then
   `with timenet.TimeNet(sources=["<tmp-dir>"]).open("<id>") as reader: reader.read().describe()`.
 - If the dataset has tasks, add prompt snapshots. A reviewer reads them in the pull request, and the
@@ -149,7 +150,8 @@ guess missing values.
      the answer. Commit both folders.
 
   See "Prompt snapshots" in `docs/connectors.md` for more details.
-- Run `make check` and `make test`, and state which checks you ran (per AGENTS.md).
+- Before submitting, run `make check`, `make lint-fix`, `make test` and `make test-connectors`.
+  State which checks you ran.
 
 ## Further reading
 

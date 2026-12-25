@@ -115,21 +115,41 @@ Unexpected programming errors keep their traceback.
 ## Check command
 
 ```bash
-timenet-build check [DATASETS_DIR]...
+timenet-build check [--id DATASET_ID]... [DATASETS_DIR]...
 ```
 
-`check` is a hidden command for connector authors. A connector is a directory in `DATASETS_DIR` with a
-`dataset.yaml` card and a `tests` directory. For each connector, `check` runs `pytest <connector>/tests`
-and `ty check <connector>` through `uv run`. If the connector has a `requirements.txt`, `uv run` also
-gets `--with-requirements <connector>/requirements.txt`. Run it
-from a project whose environment has `timenet`, pytest and `ty`. With no `DATASETS_DIR`, it checks
-only the built-in datasets directory.
+`check` is a hidden command for connector authors. Run it from a project whose environment has
+`timenet`, pytest and `ty`. By default, it checks every built-in connector with a `tests` directory.
+If you pass one or more `DATASETS_DIR` paths, it searches only those directories for connectors.
+
+Use `--id` to select a connector by the `dataset_id` in its `dataset.yaml` card. For example, the
+folder `physionet/ptb_xl` has the ID `physionet/ptb-xl`. Repeat `--id` to select several connectors.
+
+```bash
+timenet-build check --id physionet/ptb-xl
+timenet-build check --id physionet/ptb-xl --id physionet/ecg-qa-cot
+timenet-build check --id acme/weather ./src/acme/datasets
+```
+
+The command resolves every requested ID before it runs any checks. Each ID must match exactly one
+connector with a `tests` directory. If the command cannot read a card, it warns and skips that
+card during ID lookup. For an unknown ID, it suggests a close match in the searched directories
+when one exists. Rerun the command with the corrected ID.
+
+The command checks each selected connector once, in the order you specified. It runs
+`pytest <connector>/tests` and `ty check <connector>` in a single `uv run` environment per
+connector. If the connector has a `requirements.txt` file, the command passes it through
+`--with-requirements`. If pytest fails, the command still runs `ty`. If uv cannot prepare the
+environment, the command reports the setup failure once and continues to the next connector.
+
+With `--id`, the summary shows the environment status separately from the two tool results.
+If setup fails, both tools show `Not run`. The command prints a retry command for failed IDs.
 
 | Code | Meaning |
 | --- | --- |
 | `0` | All checks passed. |
-| `1` | A check failed, or uv is missing. The command lists each failed connector and tool. |
-| `2` | A `DATASETS_DIR` does not exist, or `check` found no connector with a `tests` directory. |
+| `1` | A check or its environment setup failed, or uv is missing. |
+| `2` | A directory is missing, no connectors have tests, or an ID cannot be selected. |
 
 ## Inspect a local build
 
