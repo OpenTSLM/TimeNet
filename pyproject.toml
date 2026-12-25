@@ -21,6 +21,7 @@ dev = [
     "h5py>=3.10",
     "wfdb>=6.0",
     "xlrd>=2.0",
+    "zstandard>=0.22",
 ]
 docs = [
     "zensical",
