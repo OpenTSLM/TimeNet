@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 import shlex
 import subprocess
 
@@ -5,7 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from timenet.errors import ConnectorCardWarning
-from timenet_connectors.builder import cli
+from timenet_connectors.builder import _check_runner, _validation
 from timenet_connectors.builder.cli import app
 
 
@@ -14,7 +16,7 @@ runner = CliRunner()
 
 @pytest.fixture(autouse=True)
 def _fake_uv_bin(monkeypatch):
-    monkeypatch.setattr(cli, "find_uv_bin", lambda: "uv")
+    monkeypatch.setattr(_validation, "find_uv_bin", lambda: "uv")
 
 
 def _make_connector(datasets_dir, *parts, dataset_id=None):
@@ -25,18 +27,32 @@ def _make_connector(datasets_dir, *parts, dataset_id=None):
 
 
 @pytest.fixture
-def subprocess_calls(monkeypatch):
+def check_process(monkeypatch):
     calls = []
+    outcomes = {}
 
     def run(command, *, check):
-        calls.append(command)
-        return subprocess.CompletedProcess(command, 0)
+        *invocation, connector_dir, result_file = command
+        calls.append((invocation, Path(connector_dir)))
+        codes = outcomes.get(Path(connector_dir), [0, 0])
+        if codes is not None:
+            Path(result_file).write_text(json.dumps(codes), encoding="utf-8")
+        return subprocess.CompletedProcess(command, 1 if codes is None else 0)
 
-    monkeypatch.setattr(cli.subprocess, "run", run)
-    return calls
+    monkeypatch.setattr(_validation.subprocess, "run", run)
+    return calls, outcomes
 
 
-def test_check_runs_pytest_and_ty_for_each_connector_with_its_requirements(tmp_path, subprocess_calls):
+def _invocation(requirements=None):
+    command = ["uv", "run"]
+    if requirements is not None:
+        command += ["--with-requirements", str(requirements)]
+    helper = Path(_validation.__file__).with_name("_check_runner.py")
+    return [*command, "python", str(helper)]
+
+
+def test_check_runs_one_environment_per_connector_with_its_requirements(tmp_path, check_process):
+    calls, _ = check_process
     flat = _make_connector(tmp_path, "flat")
     pinned = _make_connector(tmp_path, "acme", "pinned")
     (pinned / "requirements.txt").touch()
@@ -46,43 +62,49 @@ def test_check_runs_pytest_and_ty_for_each_connector_with_its_requirements(tmp_p
     result = runner.invoke(app, ["check", str(tmp_path)])
 
     assert result.exit_code == 0, result.output
-    with_requirements = ["uv", "run", "--with-requirements", str(pinned / "requirements.txt")]
-    assert subprocess_calls == [
-        [*with_requirements, "pytest", str(pinned / "tests"), "-q"],
-        [*with_requirements, "ty", "check", str(pinned)],
-        ["uv", "run", "pytest", str(flat / "tests"), "-q"],
-        ["uv", "run", "ty", "check", str(flat)],
-    ]
+    assert calls == [(_invocation(pinned / "requirements.txt"), pinned), (_invocation(), flat)]
     assert "=== acme/pinned ===" in result.output
     assert "all connector checks passed" in result.output
 
 
-def test_check_lists_each_failed_check_and_exits_1(tmp_path, monkeypatch):
-    _make_connector(tmp_path, "acme", "widget")
-
-    def run(command, *, check):
-        return subprocess.CompletedProcess(command, 1 if "ty" in command else 0)
-
-    monkeypatch.setattr(cli.subprocess, "run", run)
+def test_check_lists_each_failed_check_and_exits_1(tmp_path, check_process):
+    _, outcomes = check_process
+    widget = _make_connector(tmp_path, "acme", "widget")
+    outcomes[widget] = [0, 1]
 
     result = runner.invoke(app, ["check", str(tmp_path)])
 
     assert result.exit_code == 1
     assert "  - acme/widget: ty" in result.output
     assert "acme/widget: pytest" not in result.output
+    assert "Environment failure" not in result.output
+
+
+def test_check_without_ids_reports_setup_failure_once(tmp_path, check_process):
+    _, outcomes = check_process
+    broken = _make_connector(tmp_path, "acme", "broken")
+    outcomes[broken] = None
+
+    result = runner.invoke(app, ["check", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert result.output.count("Environment failure") == 1
+    assert "acme/broken: pytest (not run)" in result.output
+    assert "acme/broken: ty (not run)" in result.output
+    assert "Rerun failed connectors" not in result.output
 
 
 @pytest.mark.parametrize("directory", ["", "missing"])
-def test_check_exits_2_when_no_connector_has_tests(tmp_path, subprocess_calls, directory):
+def test_check_exits_2_when_no_connector_has_tests(tmp_path, check_process, directory):
     _make_connector(tmp_path, "acme", "widget").joinpath("tests").rmdir()
 
     result = runner.invoke(app, ["check", str(tmp_path / directory)])
 
     assert result.exit_code == 2
-    assert subprocess_calls == []
+    assert check_process[0] == []
 
 
-def test_check_selects_declared_ids_in_request_order_and_deduplicates(tmp_path, subprocess_calls):
+def test_check_selects_declared_ids_in_request_order_and_deduplicates(tmp_path, check_process):
     flat = _make_connector(tmp_path, "flat_module", dataset_id="flat-id")
     nested = _make_connector(tmp_path, "acme", "nested_module", dataset_id="acme/nested-id")
     for connector in (flat, nested):
@@ -95,16 +117,9 @@ def test_check_selects_declared_ids_in_request_order_and_deduplicates(tmp_path, 
     )
 
     assert result.exit_code == 0, result.output
-    expected = []
-    for connector in (flat, nested):
-        uv_run = ["uv", "run", "--with-requirements", str(connector / "requirements.txt")]
-        expected.extend(
-            (
-                [*uv_run, "pytest", str(connector / "tests"), "-q"],
-                [*uv_run, "ty", "check", str(connector)],
-            )
-        )
-    assert subprocess_calls == expected
+    assert check_process[0] == [
+        (_invocation(connector / "requirements.txt"), connector) for connector in (flat, nested)
+    ]
     assert "Checking 2 connectors" in result.output
     summary = " ".join(result.output.split())
     assert "Dataset Tests Types" in summary
@@ -112,8 +127,8 @@ def test_check_selects_declared_ids_in_request_order_and_deduplicates(tmp_path, 
     assert "acme/nested-id Passed Passed" in summary
 
 
-@pytest.mark.parametrize("card", [b"dataset_id: [invalid]\n", b"\xff"])
-def test_check_skips_unreadable_or_malformed_unrelated_cards(tmp_path, subprocess_calls, card):
+@pytest.mark.parametrize("card", [b"dataset_id: [invalid]\n", b"\xff", b"dataset_id: broken\npublished: 2026-02-31\n"])
+def test_check_skips_unreadable_or_malformed_unrelated_cards(tmp_path, check_process, card):
     _make_connector(tmp_path, "broken").joinpath("dataset.yaml").write_bytes(card)
     _make_connector(tmp_path, "working", dataset_id="working")
 
@@ -121,21 +136,18 @@ def test_check_skips_unreadable_or_malformed_unrelated_cards(tmp_path, subproces
         result = runner.invoke(app, ["check", str(tmp_path), "--id", "working"])
 
     assert result.exit_code == 0, result.output
-    assert len(subprocess_calls) == 2
+    assert len(check_process[0]) == 1
     assert "=== working ===" in result.output
 
 
 @pytest.mark.parametrize("selected", [False, True])
-def test_check_defaults_to_builtin_root(tmp_path, monkeypatch, subprocess_calls, selected):
+def test_check_defaults_to_builtin_root(tmp_path, monkeypatch, check_process, selected):
     connector = _make_connector(tmp_path, "local_module", dataset_id="built-in")
-    monkeypatch.setattr(cli.datasets, "__path__", [str(tmp_path)])
+    monkeypatch.setattr(_validation.datasets, "__path__", [str(tmp_path)])
     result = runner.invoke(app, ["check", "--id", "built-in"] if selected else ["check"])
 
     assert result.exit_code == 0, result.output
-    assert subprocess_calls == [
-        ["uv", "run", "pytest", str(connector / "tests"), "-q"],
-        ["uv", "run", "ty", "check", str(connector)],
-    ]
+    assert check_process[0] == [(_invocation(), connector)]
     assert ("=== built-in ===" if selected else "=== local_module ===") in result.output
     assert ("Dataset Tests Types" in " ".join(result.output.split())) == selected
 
@@ -148,14 +160,14 @@ def test_check_defaults_to_builtin_root(tmp_path, monkeypatch, subprocess_calls,
         ("no_tests", "has no tests directory"),
     ],
 )
-def test_check_rejects_bad_ids_before_finding_uv(tmp_path, monkeypatch, subprocess_calls, problem, message):
+def test_check_rejects_bad_ids_before_finding_uv(tmp_path, monkeypatch, check_process, problem, message):
     def find_uv():
         pytest.fail("The command looked for uv before validating all requested IDs")
 
-    monkeypatch.setattr(cli, "find_uv_bin", find_uv)
+    monkeypatch.setattr(_validation, "find_uv_bin", find_uv)
     builtin = tmp_path / "builtin"
     external = tmp_path / "external"
-    monkeypatch.setattr(cli.datasets, "__path__", [str(builtin)])
+    monkeypatch.setattr(_validation.datasets, "__path__", [str(builtin)])
     _make_connector(builtin, "requested", dataset_id="requested")
     _make_connector(external, "valid", dataset_id="valid")
     if problem == "ambiguous":
@@ -170,35 +182,63 @@ def test_check_rejects_bad_ids_before_finding_uv(tmp_path, monkeypatch, subproce
     assert message in result.output
     assert "requested" in result.output
     assert "--id" in result.output
-    assert subprocess_calls == []
+    assert check_process[0] == []
 
 
-def test_check_reports_all_failures_and_quotes_rerun_roots(tmp_path, monkeypatch):
+def test_check_suggests_only_close_canonical_ids_in_searched_roots(tmp_path, monkeypatch, check_process):
+    builtin = tmp_path / "builtin"
+    external = tmp_path / "external"
+    monkeypatch.setattr(_validation.datasets, "__path__", [str(builtin)])
+    _make_connector(builtin, "sea_temperature", dataset_id="acme/sea-temp")
+    _make_connector(external, "weather_module", dataset_id="acme/weather")
+
+    typo = runner.invoke(app, ["check", str(external), "--id", "acme/wether"])
+    assert typo.exit_code == 2
+    assert "Did you mean 'acme/weather'?" in " ".join(typo.output.replace("│", "").split())
+
+    for mistyped in ("acme/sea-tem", "xyz"):
+        unknown = runner.invoke(app, ["check", str(external), "--id", mistyped])
+        assert unknown.exit_code == 2
+        assert "Did you mean" not in unknown.output
+    assert check_process[0] == []
+
+
+def test_check_reports_environment_and_tool_failures_and_quotes_rerun_roots(tmp_path, check_process):
+    calls, outcomes = check_process
     first_root = tmp_path / "first $root"
     second_root = tmp_path / "second root"
     first = _make_connector(first_root, "first", dataset_id="first-id")
-    _make_connector(first_root, "passed", dataset_id="passed-id")
+    passed = _make_connector(first_root, "passed", dataset_id="passed-id")
     second = _make_connector(second_root, "second", dataset_id="second-id")
-    calls = []
+    third = _make_connector(second_root, "third", dataset_id="third-id")
+    outcomes.update({first: None, second: [1, 0], third: [0, 1]})
 
-    def run(command, *, check):
-        calls.append(command[2])
-        failed = str(first / "tests") in command or str(second) in command
-        return subprocess.CompletedProcess(command, int(failed))
-
-    monkeypatch.setattr(cli.subprocess, "run", run)
     result = runner.invoke(
         app,
-        ["check", str(first_root), str(second_root), "--id", "first-id", "--id", "passed-id", "--id", "second-id"],
+        [
+            "check",
+            str(first_root),
+            str(second_root),
+            "--id",
+            "first-id",
+            "--id",
+            "passed-id",
+            "--id",
+            "second-id",
+            "--id",
+            "third-id",
+        ],
     )
 
     assert result.exit_code == 1, result.output
-    assert calls == ["pytest", "ty"] * 3
+    assert calls == [(_invocation(), path) for path in (first, passed, second, third)]
     summary = " ".join(result.output.split())
-    assert "first-id Failed Passed" in summary
+    assert result.output.count("Environment failure") == 1
+    assert "first-id Not run Not run" in summary
     assert "passed-id Passed Passed" in summary
-    assert "second-id Passed Failed" in summary
-    assert "2 of 3 connector checks failed." in summary
+    assert "second-id Failed Passed" in summary
+    assert "third-id Passed Failed" in summary
+    assert "3 of 4 connector checks failed." in summary
     rerun = shlex.split(result.output.splitlines()[-1])
     assert rerun == [
         "uv",
@@ -209,10 +249,43 @@ def test_check_reports_all_failures_and_quotes_rerun_roots(tmp_path, monkeypatch
         "first-id",
         "--id",
         "second-id",
+        "--id",
+        "third-id",
         "--",
         str(first_root),
         str(second_root),
     ]
     calls.clear()
     assert runner.invoke(app, rerun[3:]).exit_code == 1
-    assert calls == ["pytest", "ty"] * 2
+    assert calls == [(_invocation(), path) for path in (first, second, third)]
+
+
+def test_check_runner_runs_ty_after_pytest_fails(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(_check_runner.shutil, "which", lambda tool: f"/bin/{tool}")
+
+    def run(command, *, check):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, len(calls))
+
+    monkeypatch.setattr(_check_runner.subprocess, "run", run)
+    result_file = tmp_path / "checks.json"
+
+    _check_runner.main(tmp_path, result_file)
+
+    assert calls == [
+        ["/bin/pytest", str(tmp_path / "tests"), "-q"],
+        ["/bin/ty", "check", str(tmp_path)],
+    ]
+    assert json.loads(result_file.read_text()) == [1, 2]
+
+
+def test_check_runner_skips_both_tools_if_an_executable_is_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(_check_runner.shutil, "which", lambda tool: "/bin/pytest" if tool == "pytest" else None)
+    monkeypatch.setattr(_check_runner.subprocess, "run", lambda *args, **kwargs: pytest.fail("A check ran"))
+    result_file = tmp_path / "checks.json"
+
+    with pytest.raises(SystemExit, match="Missing check executables: ty"):
+        _check_runner.main(tmp_path, result_file)
+
+    assert not result_file.exists()

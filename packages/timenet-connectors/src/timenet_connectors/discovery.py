@@ -198,7 +198,7 @@ def _declared_id(card: Path) -> str | None:
     """
     try:
         raw = yaml.safe_load(card.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, yaml.YAMLError) as error:
+    except (OSError, ValueError, yaml.YAMLError) as error:
         problem = f"could not read dataset card {card}: {error}"
     else:
         if not isinstance(raw, dict):
