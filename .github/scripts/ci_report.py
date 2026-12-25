@@ -13,7 +13,8 @@ default branch and passes the tier results through the environment.
 The script looks for :data:`MARKER` in comments from the GitHub Actions bot. A failure opens a
 comment if none exists. Later runs edit that comment in place.
 
-The script declares its dependencies inline. The job runs it with ``uv run --no-project``.
+After changing inline dependencies, run ``uv lock --script .github/scripts/ci_report.py``
+and commit the adjacent lockfile.
 """
 
 from __future__ import annotations
@@ -29,14 +30,13 @@ MARKER = "<!-- timenet-ci-report -->"
 _LABELS = {"success": "✅ Passed", "failure": "❌ Failed", "cancelled": "Cancelled"}
 
 _REPRODUCE = """```bash
-UV_PYTHON=3.13 make sync
-make lint-fix   # auto-fix
+UV_PYTHON=3.13 UV_LOCKED=1 make sync
 make check-ci   # the hooks, plus ty on 3.13 and 3.11
 make test-unit  # the quick job's tests
 UV_PYTHON=3.13 make test
 make test-connectors
 make license-check
-UV_PYTHON=3.11 make sync test
+UV_PYTHON=3.11 UV_LOCKED=1 make sync test
 ```"""
 
 
@@ -92,6 +92,9 @@ def main() -> None:
         # Go through the pull request, not get_issue(): fetching the issue object needs an `issues`
         # permission, while the workflow only grants `pull-requests: write`.
         pull = github.get_repo(env["GITHUB_REPOSITORY"]).get_pull(int(env["PR"]))
+        # A rerun keeps the original event, even after the contributor pushes a new commit.
+        if pull.head.sha != env["HEAD_SHA"]:
+            return
         for comment in pull.get_issue_comments():
             if not comment.body.startswith(MARKER):
                 continue
