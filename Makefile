@@ -42,6 +42,10 @@ UNIT_TESTS = \
 test-unit:
 	uv run pytest -n $(PYTEST_WORKERS) $(UNIT_TESTS)
 
+.PHONY: connector-impact
+connector-impact:
+	@uv run --frozen python .github/scripts/connector_impact.py --base="$${BASE:-origin/main}"
+
 # Each connector's tests and type-check run in an environment built from that connector's own
 # requirements, the same way a build runs. See `timenet-build check --help`.
 test-connectors:

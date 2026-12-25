@@ -21,7 +21,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
-      uses: actions/checkout@v5
+      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      with:
+        persist-credentials: false
+        # The pull_request merge commit and its parents include the PR's actual base.
+        fetch-depth: 2
     - name: Set up uv
       uses: astral-sh/setup-uv@v8.2.0
       with:
@@ -47,6 +51,14 @@ jobs:
     - name: Restore the working tree
       # Undo pre-commit's in-place fixes so pytest sees the PR's source. Never `git clean` (venv).
       run: git checkout -- .
+    - name: Summarize connector impact
+      continue-on-error: true
+      timeout-minutes: 1
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        uv run --no-sync python .github/scripts/connector_impact.py \
+          --base "$BASE_SHA" --markdown >> "$GITHUB_STEP_SUMMARY"
     - name: Unit tests
       id: unit
       continue-on-error: true
