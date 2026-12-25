@@ -47,10 +47,13 @@ The report covers commits on your branch since it diverged from `BASE`. The defa
 `origin/main`. For a stacked PR, set `BASE` to the branch below yours. The command uses local
 Git history and ignores uncommitted changes.
 
-The report lists changed connectors and the connectors that depend on them through dataset
-parents or Python imports. It recommends the full suite for shared code changes or when it
-cannot determine the impact. The CI job summary shows the recommendation for the PR's actual
-base. CI still runs `make test-connectors` on every non-draft PR that passes the quick job.
+The report follows dataset parents and static Python imports in both revisions. For example,
+ARFBench Charts imports a helper from `datadog/arfbench/tests/release.py`. Changing that helper
+recommends both connectors. Editing only ARFBench's own test cases recommends just ARFBench.
+
+The report recommends the full suite for shared code changes or when it cannot identify which
+connector an import refers to. It can miss dynamic imports. CI shows the recommendation in the
+job summary and still runs `make test-connectors` on every non-draft PR that passes the quick job.
 
 ## Commit and branch naming
 

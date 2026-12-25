@@ -95,6 +95,67 @@ def test_transitive_cards_and_imports_from_committed_trees(repo: _Repo) -> None:
     assert "Recommended connectors: 5 of 6." in output
 
 
+def test_flat_and_nested_connectors_use_ids_from_their_cards(repo: _Repo) -> None:
+    source = repo.connector("org/source")
+    flat = repo.connector("flat_module", "org/flat")
+    child = repo.connector("org/child")
+    repo.connector("other/independent")
+    repo.write(flat / "connector.py", "from timenet_connectors.datasets.org import source\n")
+    repo.write(child / "connector.py", "from timenet_connectors.datasets import flat_module\n")
+    base = repo.commit()
+    repo.write(source / "connector.py", "SERIES = 1\n")
+    changed = repo.commit()
+    output = repo.report(base)
+    assert "- org/flat (imports org/source)" in output
+    assert "- org/child (imports org/flat)" in output
+    assert "Recommended connectors: 3 of 4." in output
+
+    repo.write(flat / "requirements.txt", "numpy\n")
+    repo.commit()
+    output = repo.report(changed)
+    assert "Direct changes\n- org/flat\n" in output
+    assert "Recommended connectors: 2 of 4." in output
+
+
+def test_overlapping_connector_folders_recommend_the_full_suite(repo: _Repo) -> None:
+    repo.connector("org/source")
+    base = repo.commit()
+    repo.connector("org", "other/flat")
+    repo.commit()
+    output = repo.report(base)
+    assert "full connector suite" in output
+    assert "overlapping connector folders" in output
+
+
+@pytest.mark.parametrize(
+    "statement", ["from timenet_connectors.datasets import org", "import timenet_connectors.datasets.org as org"]
+)
+def test_organization_reexports_cannot_hide_a_dependency(repo: _Repo, statement: str) -> None:
+    source = repo.connector("org/source")
+    repo.write(source / "connector.py", "SERIES = 1\n")
+    repo.write(_ROOT / "org/__init__.py", "from .source.connector import SERIES as SERIES\n")
+    consumer = repo.connector("other/consumer")
+    repo.write(consumer / "connector.py", f"{statement}\nVALUE = org.SERIES\n")
+    base = repo.commit()
+    repo.write(source / "connector.py", "SERIES = 2\n")
+    repo.commit()
+    assert "full connector suite (2 of 2)" in repo.report(base)
+
+
+def test_moving_a_file_changes_both_connectors(repo: _Repo) -> None:
+    first = repo.connector("acme/first")
+    second = repo.connector("acme/second")
+    repo.connector("acme/untouched")
+    repo.git("config", "diff.renames", "true")
+    repo.write(first / "shared.py", "NAME = 'shared'\n")
+    base = repo.commit()
+    repo.git("mv", str(first / "shared.py"), str(second / "shared.py"))
+    repo.commit()
+    output = repo.report(base)
+    assert "Direct changes\n- acme/first\n- acme/second\n" in output
+    assert "Recommended connectors: 2 of 3." in output
+
+
 def test_move_removal_and_id_change_preserve_old_dependency_edges(repo: _Repo) -> None:
     moved = repo.connector("org/old_dir", "org/moved")
     removed = repo.connector("org/removed")
@@ -161,6 +222,43 @@ def test_test_only_and_docs_only_changes(repo: _Repo) -> None:
     assert "Recommended connectors: 1 of 2." in output
 
 
+@pytest.mark.parametrize(
+    "statement",
+    ["from timenet_connectors.datasets.org.source.tests.release import ROWS", "from ...source.tests import release"],
+)
+def test_only_changes_to_imported_test_helpers_reach_other_connectors(repo: _Repo, statement: str) -> None:
+    source = repo.connector("org/source")
+    charts = repo.connector("org/charts")
+    repo.connector("org/child", parents="parents:\n  source: org/source@1.0.0\n")
+    repo.write(source / "tests/release.py", "ROWS = 1\n")
+    repo.write(charts / "tests/test_connector.py", f"{statement}\n")
+    repo.write(charts / "connector.py", "from ..source import connector\n")
+    base = repo.commit()
+    repo.write(source / "tests/test_connector.py", "from .release import ROWS\n")
+    tests = repo.commit()
+    assert "Recommended connectors: 1 of 3." in repo.report(base)
+
+    repo.git("mv", str(source / "tests/release.py"), str(source / "tests/helpers.py"))
+    repo.write(source / "tests/test_connector.py", "from .helpers import ROWS\n")
+    repo.commit()
+    output = repo.report(tests)
+    assert "Direct changes\n- org/source\n" in output
+    assert "- org/charts (imports org/source)" in output
+    assert "Recommended connectors: 2 of 3." in output
+
+
+def test_shared_helper_reexported_by_the_test_package(repo: _Repo) -> None:
+    source = repo.connector("org/source")
+    charts = repo.connector("org/charts")
+    repo.write(source / "tests/release.py", "ROWS = 1\n")
+    repo.write(source / "tests/__init__.py", "from .release import ROWS as ROWS\n")
+    repo.write(charts / "tests/test_connector.py", "from ...source.tests import ROWS\n")
+    base = repo.commit()
+    repo.write(source / "tests/release.py", "ROWS = 2\n")
+    repo.commit()
+    assert "- org/charts (imports org/source)" in repo.report(base)
+
+
 def test_first_connector_in_a_new_organization(repo: _Repo) -> None:
     repo.connector("other/existing")
     base = repo.commit()
@@ -206,11 +304,22 @@ def test_full_suite_for_broad_or_unknown_changes(repo: _Repo, path: str, reason:
     assert reason in output
 
 
+def test_explicit_card_values_override_yaml_merge_defaults(repo: _Repo) -> None:
+    source = repo.connector("org/source")
+    repo.connector("org/other")
+    base = repo.commit()
+    repo.write(source / "dataset.yaml", "<<: {name: Default}\ndataset_id: org/source\nname: Source\n")
+    repo.commit()
+    assert "Recommended connectors: 1 of 2." in repo.report(base)
+
+
 @pytest.mark.parametrize(
     ("card", "reason"),
     [
         ("dataset_id: [broken", "could not be parsed"),
+        ("dataset_id: org/source\n!!seq key: value\n", "could not be parsed"),
         ("dataset_id: org/other\ndataset_id: org/source\n", "duplicate keys"),
+        ("<<: {dataset_id: org/other, dataset_id: org/source}\n", "duplicate keys"),
         ("dataset_id: org/other\n", "duplicate dataset IDs"),
         ("dataset_id: org/source\nparents: {alias: org/other}\n", "invalid parent version"),
         ("dataset_id: '[click](https://example.test)'\n", "missing a valid dataset ID"),
@@ -254,6 +363,18 @@ def test_markdown_and_weird_git_paths(repo: _Repo) -> None:
     assert "Recommended connectors: 1 of 1." in output
     assert "<test>" not in output
     assert output == repo.report(base, "--markdown")
+
+
+def test_report_is_the_same_in_a_subdirectory(repo: _Repo) -> None:
+    repo.git("config", "diff.relative", "true")
+    source = repo.connector("org/source")
+    repo.connector("org/other")
+    base = repo.commit()
+    repo.write(source / "connector.py", "SERIES = 1\n")
+    repo.commit()
+    output = repo.report(base)
+    assert "Recommended connectors: 1 of 2." in output
+    assert _Repo(repo.path / "packages").report(base) == output
 
 
 def test_stacked_base_and_diverged_history(repo: _Repo) -> None:
@@ -327,8 +448,9 @@ def test_unresolved_connector_import_recommends_full_suite(repo: _Repo) -> None:
     assert "static import under the datasets package has no identifiable connector" in output
 
 
-def test_card_removal_leaving_orphaned_source_recommends_full_suite(repo: _Repo) -> None:
-    root = repo.connector("org/source")
+@pytest.mark.parametrize("folder", ["org/source", "flat_source"])
+def test_card_removal_leaving_orphaned_source_recommends_full_suite(repo: _Repo, folder: str) -> None:
+    root = repo.connector(folder, "org/source")
     repo.connector("org/remaining")
     base = repo.commit()
     (repo.path / root / "dataset.yaml").unlink()
