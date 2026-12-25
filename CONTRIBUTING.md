@@ -34,6 +34,24 @@ hooks over all files, the same way CI does, and adds a `ty` pass against Python 
 
 Never commit with `--no-verify`. If a hook fails, fix the underlying issue and commit again.
 
+## See which connectors a change affects
+
+To see which connectors to check before opening a PR, run the impact report after committing
+your changes.
+
+```bash
+make connector-impact BASE=origin/main
+```
+
+The report covers commits on your branch since it diverged from `BASE`. The default is
+`origin/main`. For a stacked PR, set `BASE` to the branch below yours. The command uses local
+Git history and ignores uncommitted changes.
+
+The report lists changed connectors and the connectors that depend on them through dataset
+parents or Python imports. It recommends the full suite for shared code changes or when it
+cannot determine the impact. The CI job summary shows the recommendation for the PR's actual
+base. CI still runs `make test-connectors` on every non-draft PR that passes the quick job.
+
 ## Commit and branch naming
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/):
