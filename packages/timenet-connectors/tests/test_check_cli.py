@@ -94,6 +94,19 @@ def test_check_without_ids_reports_setup_failure_once(tmp_path, check_process):
     assert "Rerun failed connectors" not in result.output
 
 
+def test_missing_runner_results_do_not_count_as_passing_checks(tmp_path, monkeypatch):
+    _make_connector(tmp_path, "widget", dataset_id="acme/widget")
+    monkeypatch.setattr(
+        _validation.subprocess, "run", lambda command, **kwargs: subprocess.CompletedProcess(command, 0)
+    )
+
+    result = runner.invoke(app, ["check", str(tmp_path), "--id", "acme/widget"])
+
+    assert result.exit_code == 1
+    assert "Could not read the connector check results" in result.output
+    assert "acme/widget Failed Not run Not run" in " ".join(result.output.split())
+
+
 @pytest.mark.parametrize("directory", ["", "missing"])
 def test_check_exits_2_when_no_connector_has_tests(tmp_path, check_process, directory):
     _make_connector(tmp_path, "acme", "widget").joinpath("tests").rmdir()
@@ -122,9 +135,9 @@ def test_check_selects_declared_ids_in_request_order_and_deduplicates(tmp_path, 
     ]
     assert "Checking 2 connectors" in result.output
     summary = " ".join(result.output.split())
-    assert "Dataset Tests Types" in summary
-    assert "flat-id Passed Passed" in summary
-    assert "acme/nested-id Passed Passed" in summary
+    assert "Dataset Environment Tests Types" in summary
+    assert "flat-id Passed Passed Passed" in summary
+    assert "acme/nested-id Passed Passed Passed" in summary
 
 
 @pytest.mark.parametrize("card", [b"dataset_id: [invalid]\n", b"\xff", b"dataset_id: broken\npublished: 2026-02-31\n"])
@@ -149,7 +162,7 @@ def test_check_defaults_to_builtin_root(tmp_path, monkeypatch, check_process, se
     assert result.exit_code == 0, result.output
     assert check_process[0] == [(_invocation(), connector)]
     assert ("=== built-in ===" if selected else "=== local_module ===") in result.output
-    assert ("Dataset Tests Types" in " ".join(result.output.split())) == selected
+    assert ("Dataset Environment Tests Types" in " ".join(result.output.split())) == selected
 
 
 @pytest.mark.parametrize(
@@ -234,10 +247,10 @@ def test_check_reports_environment_and_tool_failures_and_quotes_rerun_roots(tmp_
     assert calls == [(_invocation(), path) for path in (first, passed, second, third)]
     summary = " ".join(result.output.split())
     assert result.output.count("Environment failure") == 1
-    assert "first-id Not run Not run" in summary
-    assert "passed-id Passed Passed" in summary
-    assert "second-id Failed Passed" in summary
-    assert "third-id Passed Failed" in summary
+    assert "first-id Failed Not run Not run" in summary
+    assert "passed-id Passed Passed Passed" in summary
+    assert "second-id Passed Failed Passed" in summary
+    assert "third-id Passed Passed Failed" in summary
     assert "3 of 4 connector checks failed." in summary
     rerun = shlex.split(result.output.splitlines()[-1])
     assert rerun == [

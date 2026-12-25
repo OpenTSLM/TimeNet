@@ -250,15 +250,16 @@ def _check_status(exit_code: int | None) -> str:
 
 
 def _report_selected_checks(results: list[tuple[str, CheckResult]], roots: list[Path] | None) -> None:
-    """Show both results per ID and a command to rerun just the failures."""
+    """Show setup and tool results per ID and a command to rerun just the failures."""
     width = max(len("Dataset"), *(len(name) for name, _ in results))
-    header = f"{'Dataset':<{width}}  Tests   Types"
+    header = f"{'Dataset':<{width}}  Environment  Tests    Types"
     typer.echo(f"\n{header}\n{'-' * len(header)}")
     failed_ids = []
     for name, result in results:
+        environment = "Failed" if result.environment_error else "Passed"
         tests = _check_status(result.pytest)
         types = _check_status(result.ty)
-        typer.echo(f"{name:<{width}}  {tests:<7} {types}")
+        typer.echo(f"{name:<{width}}  {environment:<11}  {tests:<7}  {types}")
         if result.failed:
             failed_ids.append(name)
     if failed_ids:

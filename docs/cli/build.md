@@ -132,17 +132,18 @@ timenet-build check --id acme/weather ./src/acme/datasets
 ```
 
 The command resolves every requested ID before it runs any checks. Each ID must match exactly one
-connector with a `tests` directory. An unreadable card warns and is skipped during ID lookup.
-An unknown ID can produce a suggestion from the directories searched, and you must supply the
-correct ID to run its checks.
+connector with a `tests` directory. If the command cannot read a card, it warns and skips that
+card during ID lookup. For an unknown ID, it suggests a close match in the searched directories
+when one exists. Rerun the command with the corrected ID.
 
 The command checks each selected connector once, in the order you specified. It runs
 `pytest <connector>/tests` and `ty check <connector>` in a single `uv run` environment per
 connector. If the connector has a `requirements.txt` file, the command passes it through
-`--with-requirements`. A tool failure still lets the other tool run. If uv cannot prepare the
-environment, the command reports the setup failure once and marks both tools as `Not run`.
-It continues to the other connectors. With `--id`, the summary shows both results for each
-connector and prints a command to rerun just the failed IDs.
+`--with-requirements`. If pytest fails, the command still runs `ty`. If uv cannot prepare the
+environment, the command reports the setup failure once and continues to the next connector.
+
+With `--id`, the summary shows the environment status separately from the two tool results.
+If setup fails, both tools show `Not run`. The command prints a retry command for failed IDs.
 
 | Code | Meaning |
 | --- | --- |

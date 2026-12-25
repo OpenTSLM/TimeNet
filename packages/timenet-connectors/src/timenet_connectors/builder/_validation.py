@@ -61,15 +61,14 @@ def _select_by_id(dataset_ids: list[str], roots: list[Path]) -> list[tuple[str, 
     for dataset_id in dict.fromkeys(dataset_ids):
         matches = directories_by_id.get(dataset_id)
         if not matches:
-            searched = ", ".join(map(str, roots))
             candidates = [
                 name
                 for name, paths in directories_by_id.items()
                 if len(paths) == 1 and (next(iter(paths)) / "tests").is_dir()
             ]
             suggestions = get_close_matches(dataset_id, candidates, n=1, cutoff=0.8)
-            hint = f" Did you mean {suggestions[0]!r}?" if suggestions else ""
-            raise TimeFValidationError(f"Unknown dataset ID {dataset_id!r} under {searched}.{hint}")
+            hint = f"Did you mean {suggestions[0]!r}?" if suggestions else f"Searched {', '.join(map(str, roots))}."
+            raise TimeFValidationError(f"Unknown dataset ID {dataset_id!r}. {hint}")
         if len(matches) > 1:
             directories = ", ".join(map(str, sorted(matches)))
             raise TimeFValidationError(f"Ambiguous dataset ID {dataset_id!r} matches {directories}.")
@@ -107,11 +106,18 @@ def run_connector_checks(uv: str, connector_dir: Path) -> CheckResult:
         try:
             # Only the helper writes results. uv and the tools keep their usual output streams.
             # ruff: ignore[subprocess-without-shell-equals-true]
-            subprocess.run([*command, "python", str(helper), str(connector_dir), str(result_file)], check=False)
+            process = subprocess.run(
+                [*command, "python", str(helper), str(connector_dir), str(result_file)], check=False
+            )
         except OSError as exc:
             return CheckResult(None, None, f"Could not launch uv: {exc}")
-        if not result_file.exists():
-            return CheckResult(None, None, "Could not start connector checks in the uv environment.")
-        tests, types = json.loads(result_file.read_text(encoding="utf-8"))
+        # A completed helper returns zero even if a tool failed. Only its result file carries
+        # the individual tool statuses.
+        if process.returncode:
+            return CheckResult(None, None, f"uv could not complete the check runner (exit {process.returncode}).")
+        try:
+            tests, types = json.loads(result_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError) as exc:
+            return CheckResult(None, None, f"Could not read the connector check results: {exc}")
     error = "Could not launch all check tools." if tests is None or types is None else None
     return CheckResult(tests, types, error)
