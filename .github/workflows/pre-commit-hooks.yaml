@@ -19,11 +19,17 @@ jobs:
   # Everything a developer can act on in the first minute. Runs on every push, drafts included.
   quick:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      checks: ${{ steps.checks.outcome }}
+      unit: ${{ steps.unit.outcome }}
     steps:
     - name: Checkout
-      uses: actions/checkout@v5
+      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      with:
+        persist-credentials: false
     - name: Set up uv
-      uses: astral-sh/setup-uv@v8.2.0
+      uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
       with:
         # Storing the uv cache is a net loss here. `uv cache prune --ci` strips it to 1 MB, because
         # every dependency resolves to a pre-built wheel and that is exactly what --ci drops. Kept
@@ -33,7 +39,7 @@ jobs:
       # Read-write: a branch that misses seeds its own entry, and the prefix key lets the next
       # branch restore it. Without the gitleaks Go toolchain this holds 103 MB, not 417 MB, so one
       # entry per branch is cheap. A total miss costs about 13 seconds of hook installs.
-      uses: actions/cache@v5
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       with:
         path: ~/.cache/pre-commit
         key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
@@ -64,11 +70,18 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     needs: [quick]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      pytest: ${{ steps.pytest.outcome }}
+      connectors: ${{ steps.connectors.outcome }}
+      license: ${{ steps.license.outcome }}
     steps:
     - name: Checkout
-      uses: actions/checkout@v5
+      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      with:
+        persist-credentials: false
     - name: Set up uv
-      uses: astral-sh/setup-uv@v8.2.0
+      uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
       with:
         enable-cache: false
     - name: Install dependencies
@@ -100,19 +113,25 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     needs: [quick]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      pytest: ${{ steps.pytest.outcome }}
     env:
       # Threads the interpreter through `make sync` and `make test`.
       UV_PYTHON: "3.11"
     steps:
     - name: Checkout
-      uses: actions/checkout@v5
+      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      with:
+        persist-credentials: false
     - name: Set up uv
-      uses: astral-sh/setup-uv@v8.2.0
+      uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
       with:
         enable-cache: false
     - name: Install dependencies
       run: make sync
     - name: Test with pytest (Python 3.11)
+      id: pytest
       run: make test
 
   # The ruleset on main requires one status check context named exactly `check`, and a check run
@@ -128,23 +147,87 @@ jobs:
     # skipped required check counts as a pass, so this job has to run and decide for itself.
     if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    env:
+      QUICK: ${{ needs.quick.result }}
+      TESTS: ${{ needs.tests.result }}
+      TESTS_MIN: ${{ needs.tests_min.result }}
+    steps:
+    - name: Verdict
+      run: |
+        for result in "$QUICK" "$TESTS" "$TESTS_MIN"; do
+          if [ "$result" != "success" ]; then
+            echo "A required tier reported '${result:-missing}'."
+            exit 1
+          fi
+        done
+        echo "All tiers passed."
+    - name: Summarize checks
+      if: ${{ always() }}
+      continue-on-error: true
+      env:
+        LINT: ${{ needs.quick.outputs.checks }}
+        UNIT: ${{ needs.quick.outputs.unit }}
+        PYTEST_313: ${{ needs.tests.outputs.pytest }}
+        CONNECTORS: ${{ needs.tests.outputs.connectors }}
+        LICENSE: ${{ needs.tests.outputs.license }}
+        PYTEST_311: ${{ needs.tests_min.outputs.pytest }}
+      run: |
+        row() {
+          local status
+          case "$2" in
+            success) status="Passed" ;;
+            failure) status="Failed" ;;
+            cancelled) status="Cancelled" ;;
+            *) status="Did not run" ;;
+          esac
+          printf "| %s | %s | \`%s\` |\n" "$1" "$status" "$3"
+        }
+
+        {
+          echo '## CI checks'
+          echo
+          printf 'The quick job reported **%s**, Python 3.13 **%s**, and Python 3.11 **%s**.\n' \
+            "${QUICK:-missing}" "${TESTS:-missing}" "${TESTS_MIN:-missing}"
+          echo
+          echo "Run \`make sync\` before reproducing the checks locally."
+          echo
+          echo '| Check | Result | Run locally |'
+          echo '| --- | --- | --- |'
+          row 'Lint, format and types' "$LINT" 'make check-ci'
+          row 'Unit tests' "$UNIT" 'make test-unit'
+          row 'Tests (Python 3.13)' "$PYTEST_313" 'UV_PYTHON=3.13 make sync test'
+          row 'Connector checks' "$CONNECTORS" 'make test-connectors'
+          row 'Dependency licenses' "$LICENSE" 'make license-check'
+          row 'Tests (Python 3.11)' "$PYTEST_311" 'UV_PYTHON=3.11 make sync test'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+  # A comment failure must leave the required check and the workflow result unchanged.
+  report:
+    needs: [quick, tests, tests_min]
+    if: >-
+      !cancelled()
+      && !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
     permissions:
       contents: read
       pull-requests: write
     steps:
-    - name: Checkout
-      uses: actions/checkout@v5
+    - name: Checkout the default branch
+      # The base of a stacked PR can itself be a contributor branch.
+      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      with:
+        ref: refs/heads/${{ github.event.repository.default_branch }}
+        persist-credentials: false
     - name: Set up uv
-      uses: astral-sh/setup-uv@v8.2.0
+      uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
       with:
         enable-cache: false
-    - name: Report
-      # Skipped on forks, whose token has no pull-requests: write. A transient comment-API error
-      # must never decide the verdict, hence continue-on-error; the step below is the verdict.
-      if: >-
-        !cancelled()
-        && github.event.pull_request.head.repo.full_name == github.repository
-      continue-on-error: true
+    - name: Update the sticky PR comment
       env:
         GITHUB_TOKEN: ${{ github.token }}
         PR: ${{ github.event.pull_request.number }}
@@ -152,20 +235,4 @@ jobs:
         QUICK: ${{ needs.quick.result }}
         TESTS: ${{ needs.tests.result }}
         TESTS_MIN: ${{ needs.tests_min.result }}
-      run: uv run --no-project .github/scripts/ci_report.py
-    - name: Verdict
-      # A tier that quick blocked reports `skipped`, which is not a pass: quick itself is in the
-      # list and reports the failure that stopped it.
-      env:
-        RESULTS: >-
-          ${{ needs.quick.result }}
-          ${{ needs.tests.result }}
-          ${{ needs.tests_min.result }}
-      run: |
-        for result in $RESULTS; do
-          if [ "$result" != "success" ]; then
-            echo "A required tier reported '$result'."
-            exit 1
-          fi
-        done
-        echo "All tiers passed."
+      run: uv run --no-cache --no-project .github/scripts/ci_report.py

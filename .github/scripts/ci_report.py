@@ -7,25 +7,18 @@
 # ///
 """Upsert the single sticky CI comment on a pull request.
 
-Called by the ``check`` job of ``.github/workflows/pre-commit-hooks.yaml`` once the tiers it
-depends on have run. It reads their results from the environment, renders one Markdown report,
-appends that to the job summary, and then creates or updates exactly one PR comment.
+The ``report`` job in ``.github/workflows/pre-commit-hooks.yaml`` runs this script from the
+default branch and passes the tier results through the environment.
 
-The comment is found by :data:`MARKER` rather than by "the last comment from this token", so a run
-never edits somebody else's comment and never stacks up a new one per push. A first-time passing run
-writes no comment at all; only a failure opens one, and later runs keep editing it in place.
+The script looks for :data:`MARKER` in comments from the GitHub Actions bot. A failure opens a
+comment if none exists. Later runs edit that comment in place.
 
-The script declares its own dependencies inline, so ``--no-project`` keeps it off the workspace
-environment: the ``check`` job never syncs one. Run it the way CI does::
-
-    QUICK=success TESTS=success TESTS_MIN=success uv run --no-project \
-        .github/scripts/ci_report.py
+The script declares its dependencies inline. The job runs it with ``uv run --no-project``.
 """
 
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 from github import Auth, Github
 
@@ -33,13 +26,17 @@ from github import Auth, Github
 MARKER = "<!-- timenet-ci-report -->"
 """Hidden marker that identifies our comment among all the comments on a PR."""
 
-_LABELS = {"success": "✅ Passed", "failure": "❌ Failed"}
+_LABELS = {"success": "✅ Passed", "failure": "❌ Failed", "cancelled": "Cancelled"}
 
 _REPRODUCE = """```bash
+UV_PYTHON=3.13 make sync
 make lint-fix   # auto-fix
 make check-ci   # the hooks, plus ty on 3.13 and 3.11
 make test-unit  # the quick job's tests
-make test       # the full suite
+UV_PYTHON=3.13 make test
+make test-connectors
+make license-check
+UV_PYTHON=3.11 make sync test
 ```"""
 
 
@@ -50,8 +47,7 @@ def _label(result: str) -> str:
         result: A GitHub job result (``success``, ``failure``, ``cancelled``, ``skipped``).
 
     Returns:
-        The human-readable status, defaulting to "did not run" for anything that isn't a
-        pass or a fail.
+        The human-readable status, defaulting to "did not run" for unknown or skipped results.
     """
     return _LABELS.get(result, "⏭️ Did not run")
 
@@ -81,7 +77,7 @@ def render(results: dict[str, str], head_sha: str, run_url: str, run_number: str
 
 
 def main() -> None:
-    """Render the report, append it to the job summary, and upsert the PR comment."""
+    """Render the report and update the sticky PR comment."""
     env = os.environ
     run_url = f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}"
 
@@ -92,18 +88,18 @@ def main() -> None:
     }
     body = render(results, env["HEAD_SHA"], run_url, env["GITHUB_RUN_NUMBER"])
 
-    if summary := env.get("GITHUB_STEP_SUMMARY"):
-        with Path(summary).open("a", encoding="utf-8") as handle:
-            handle.write(body)
-
     with Github(auth=Auth.Token(env["GITHUB_TOKEN"])) as github:
         # Go through the pull request, not get_issue(): fetching the issue object needs an `issues`
         # permission, while the workflow only grants `pull-requests: write`.
         pull = github.get_repo(env["GITHUB_REPOSITORY"]).get_pull(int(env["PR"]))
-        existing = next((c for c in pull.get_issue_comments() if c.body.startswith(MARKER)), None)
-        if existing is not None:
-            existing.edit(body)
-        elif any(result != "success" for result in results.values()):
+        for comment in pull.get_issue_comments():
+            if not comment.body.startswith(MARKER):
+                continue
+            author = comment.user
+            if author is not None and author.type == "Bot" and author.login == "github-actions[bot]":
+                comment.edit(body)
+                return
+        if any(result != "success" for result in results.values()):
             pull.create_issue_comment(body)
 
 
