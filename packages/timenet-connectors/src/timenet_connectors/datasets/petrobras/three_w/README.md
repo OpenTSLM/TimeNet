@@ -11,8 +11,9 @@ experts drew by hand. All instances have one value per second.
 Each instance becomes one Record with these parts:
 
 - One Signal for each of the 27 process variables that has a value. Units and descriptions come from
-  `dataset.ini` in the release. Values are unchanged, and gaps are nulls. A real instance has 11
-  Signals (median).
+  `dataset.ini` in the release. The descriptions also say where each sensor or valve is, after
+  Figure 1 and Table 2 of the [dataset paper](https://arxiv.org/abs/2507.01048). Values are
+  unchanged, and gaps are nulls. A real instance has 11 Signals (median).
 - `provenance`, `well` and `event_type` annotations. The event type is the folder that holds the file.
 - `event_phase` intervals from the `class` column: `normal`, `transient` or `steady`. The transient
   phase is the change from normal operation to the steady phase of the event.

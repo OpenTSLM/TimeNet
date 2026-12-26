@@ -16,7 +16,7 @@ Record 1:
 
 ```text
     Channel ABER-CKGL: Choke opening, unit %, 1 Hz, 0-10610 s.
-      description: Opening of the GLCK (gas lift choke)
+      description: Opening of the GLCK (gas lift choke) on the platform
 ```
 
 <!-- signal: ABER-CKP, 0-10610 s, 10610 values -->
@@ -24,7 +24,7 @@ Record 1:
 
 ```text
     Channel ABER-CKP: Choke opening, unit %, 1 Hz, 0-10610 s.
-      description: Opening of the PCK (production choke)
+      description: Opening of the PCK (production choke) on the platform
 ```
 
 <!-- signal: ESTADO-DHSV, 0-10610 s, 10610 values -->
@@ -32,7 +32,7 @@ Record 1:
 
 ```text
     Channel ESTADO-DHSV: Valve state, 1 Hz, 0-10610 s.
-      description: State of the DHSV (downhole safety valve)
+      description: State of the DHSV (downhole safety valve) in the production tubing, below the subsea tree
 ```
 
 <!-- signal: ESTADO-M1, 0-10610 s, 10610 values -->
@@ -40,7 +40,7 @@ Record 1:
 
 ```text
     Channel ESTADO-M1: Valve state, 1 Hz, 0-10610 s.
-      description: State of the PMV (production master valve)
+      description: State of the PMV (production master valve) in the subsea tree
 ```
 
 <!-- signal: ESTADO-M2, 0-10610 s, 10610 values -->
@@ -48,7 +48,7 @@ Record 1:
 
 ```text
     Channel ESTADO-M2: Valve state, 1 Hz, 0-10610 s.
-      description: State of the AMV (annulus master valve)
+      description: State of the AMV (annulus master valve) in the subsea tree
 ```
 
 <!-- signal: ESTADO-PXO, 0-10610 s, 10610 values -->
@@ -56,7 +56,7 @@ Record 1:
 
 ```text
     Channel ESTADO-PXO: Valve state, 1 Hz, 0-10610 s.
-      description: State of the PXO (pig-crossover) valve
+      description: State of the PXO (pig-crossover) valve in the subsea tree
 ```
 
 <!-- signal: ESTADO-W1, 0-10610 s, 10610 values -->
@@ -64,7 +64,7 @@ Record 1:
 
 ```text
     Channel ESTADO-W1: Valve state, 1 Hz, 0-10610 s.
-      description: State of the PWV (production wing valve)
+      description: State of the PWV (production wing valve) in the subsea tree
 ```
 
 <!-- signal: ESTADO-W2, 0-10610 s, 10610 values -->
@@ -72,7 +72,7 @@ Record 1:
 
 ```text
     Channel ESTADO-W2: Valve state, 1 Hz, 0-10610 s.
-      description: State of the AWV (annulus wing valve)
+      description: State of the AWV (annulus wing valve) in the subsea tree
 ```
 
 <!-- signal: ESTADO-XO, 0-10610 s, 10610 values -->
@@ -80,7 +80,7 @@ Record 1:
 
 ```text
     Channel ESTADO-XO: Valve state, 1 Hz, 0-10610 s.
-      description: State of the XO (crossover) valve
+      description: State of the XO (crossover) valve in the subsea tree
 ```
 
 <!-- signal: P-ANULAR, 0-10610 s, 10610 values -->
@@ -88,7 +88,7 @@ Record 1:
 
 ```text
     Channel P-ANULAR: Pressure, unit Pa, 1 Hz, 0-10610 s.
-      description: Pressure in the well annulus
+      description: Pressure in the well annulus, the space around the production tubing, measured in the subsea tree
 ```
 
 <!-- signal: P-MON-CKP, 0-10610 s, 10610 values -->
@@ -96,7 +96,7 @@ Record 1:
 
 ```text
     Channel P-MON-CKP: Pressure, unit Pa, 1 Hz, 0-10610 s.
-      description: Upstream pressure of the PCK (production choke)
+      description: Upstream pressure of the PCK (production choke) on the platform
 ```
 
 <!-- signal: P-PDG, 0-10610 s, 10610 values -->
@@ -104,7 +104,7 @@ Record 1:
 
 ```text
     Channel P-PDG: Pressure, unit Pa, 1 Hz, 0-10610 s.
-      description: Pressure at the PDG (permanent downhole gauge)
+      description: Pressure at the PDG (permanent downhole gauge), near the bottom of the well
 ```
 
 <!-- signal: P-TPT, 0-10610 s, 10610 values -->
@@ -112,7 +112,7 @@ Record 1:
 
 ```text
     Channel P-TPT: Pressure, unit Pa, 1 Hz, 0-10610 s.
-      description: Pressure at the TPT (temperature and pressure transducer)
+      description: Pressure at the TPT (temperature and pressure transducer) in the subsea tree, on top of the well at the seabed
 ```
 
 <!-- signal: T-JUS-CKP, 0-10610 s, 10610 values -->
@@ -120,7 +120,7 @@ Record 1:
 
 ```text
     Channel T-JUS-CKP: Temperature, unit °C, 1 Hz, 0-10610 s.
-      description: Downstream temperature of the PCK (production choke)
+      description: Downstream temperature of the PCK (production choke) on the platform
 ```
 
 <!-- signal: T-PDG, 0-10610 s, 10610 values -->
@@ -128,7 +128,7 @@ Record 1:
 
 ```text
     Channel T-PDG: Temperature, unit °C, 1 Hz, 0-10610 s.
-      description: Temperature at the PDG (permanent downhole gauge)
+      description: Temperature at the PDG (permanent downhole gauge), near the bottom of the well
 ```
 
 <!-- signal: T-TPT, 0-10610 s, 10610 values -->
@@ -136,7 +136,7 @@ Record 1:
 
 ```text
     Channel T-TPT: Temperature, unit °C, 1 Hz, 0-10610 s.
-      description: Temperature at the TPT (temperature and pressure transducer)
+      description: Temperature at the TPT (temperature and pressure transducer) in the subsea tree, on top of the well at the seabed
 ```
 
 ```text

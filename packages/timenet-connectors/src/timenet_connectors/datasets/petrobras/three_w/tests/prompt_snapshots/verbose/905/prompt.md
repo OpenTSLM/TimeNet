@@ -16,7 +16,7 @@ Record 1:
 
 ```text
     Channel ESTADO-M2: Valve state, 1 Hz, 0-13818 s.
-      description: State of the AMV (annulus master valve)
+      description: State of the AMV (annulus master valve) in the subsea tree
 ```
 
 <!-- signal: ESTADO-PXO, 0-13818 s, 13818 values -->
@@ -24,7 +24,7 @@ Record 1:
 
 ```text
     Channel ESTADO-PXO: Valve state, 1 Hz, 0-13818 s.
-      description: State of the PXO (pig-crossover) valve
+      description: State of the PXO (pig-crossover) valve in the subsea tree
 ```
 
 <!-- signal: ESTADO-W2, 0-13818 s, 13818 values -->
@@ -32,7 +32,7 @@ Record 1:
 
 ```text
     Channel ESTADO-W2: Valve state, 1 Hz, 0-13818 s.
-      description: State of the AWV (annulus wing valve)
+      description: State of the AWV (annulus wing valve) in the subsea tree
 ```
 
 <!-- signal: ESTADO-XO, 0-13818 s, 13818 values -->
@@ -40,7 +40,7 @@ Record 1:
 
 ```text
     Channel ESTADO-XO: Valve state, 1 Hz, 0-13818 s.
-      description: State of the XO (crossover) valve
+      description: State of the XO (crossover) valve in the subsea tree
 ```
 
 <!-- signal: P-ANULAR, 0-13818 s, 13818 values -->
@@ -48,7 +48,7 @@ Record 1:
 
 ```text
     Channel P-ANULAR: Pressure, unit Pa, 1 Hz, 0-13818 s.
-      description: Pressure in the well annulus
+      description: Pressure in the well annulus, the space around the production tubing, measured in the subsea tree
 ```
 
 <!-- signal: P-PDG, 0-13818 s, 13818 values -->
@@ -56,7 +56,7 @@ Record 1:
 
 ```text
     Channel P-PDG: Pressure, unit Pa, 1 Hz, 0-13818 s.
-      description: Pressure at the PDG (permanent downhole gauge)
+      description: Pressure at the PDG (permanent downhole gauge), near the bottom of the well
 ```
 
 <!-- signal: P-TPT, 0-13818 s, 13818 values -->
@@ -64,7 +64,7 @@ Record 1:
 
 ```text
     Channel P-TPT: Pressure, unit Pa, 1 Hz, 0-13818 s.
-      description: Pressure at the TPT (temperature and pressure transducer)
+      description: Pressure at the TPT (temperature and pressure transducer) in the subsea tree, on top of the well at the seabed
 ```
 
 <!-- signal: QGL, 0-13818 s, 13818 values -->
@@ -72,7 +72,7 @@ Record 1:
 
 ```text
     Channel QGL: Flow rate, unit m³/s, 1 Hz, 0-13818 s.
-      description: Gas lift flow rate
+      description: Gas lift flow rate on the platform
 ```
 
 <!-- signal: T-PDG, 0-13818 s, 13818 values -->
@@ -80,7 +80,7 @@ Record 1:
 
 ```text
     Channel T-PDG: Temperature, unit °C, 1 Hz, 0-13818 s.
-      description: Temperature at the PDG (permanent downhole gauge)
+      description: Temperature at the PDG (permanent downhole gauge), near the bottom of the well
 ```
 
 <!-- signal: T-TPT, 0-13818 s, 13818 values -->
@@ -88,7 +88,7 @@ Record 1:
 
 ```text
     Channel T-TPT: Temperature, unit °C, 1 Hz, 0-13818 s.
-      description: Temperature at the TPT (temperature and pressure transducer)
+      description: Temperature at the TPT (temperature and pressure transducer) in the subsea tree, on top of the well at the seabed
 ```
 
 ```text
