@@ -231,6 +231,7 @@ def test_full_download_waits_out_a_rate_limited_presign(version_dir, tmp_path, m
 
     sleep = AsyncMock()
     monkeypatch.setattr("timenet.registry.remote._http.asyncio.sleep", sleep)
+    monkeypatch.setattr(asyncio.BaseEventLoop, "time", lambda _loop: 0.0)
     registry = RemoteRegistry("http://api.local", transport=httpx.MockTransport(handler))
     release = DatasetRef(dataset_id=manifest.metadata.dataset_id, version=manifest.metadata.dataset_version)
     dest = tmp_path / "out" / release.dataset_id / str(release.version)
@@ -278,6 +279,44 @@ def test_only_one_request_of_a_download_waits_while_the_registry_limits_requests
     assert most_waiting == 1
     for part in manifest.files.all_parts():
         assert (dest / part).read_bytes() == (directory / part).read_bytes()
+
+
+def test_requests_that_are_refused_together_all_retry_once_the_same_delay_is_over(version_dir, tmp_path, monkeypatch):
+    directory, manifest = version_dir
+    transport, _ = build_fake(directory)
+    yield_to_other_tasks = asyncio.sleep
+    now = 0.0
+    sent_at = []
+
+    class SlowTransport(httpx.MockTransport):
+        async def handle_async_request(self, request):
+            for _ in range(100):  # let the other files send their requests before this one is answered
+                await yield_to_other_tasks(0)
+            return await super().handle_async_request(request)
+
+    def handler(request):
+        if "/download/" in request.url.path:
+            sent_at.append(now)
+            if now < 1:
+                return httpx.Response(429, headers={"Retry-After": "1"}, json={"detail": "rate limit exceeded"})
+        return transport.handle_request(request)
+
+    async def sleep(seconds):
+        nonlocal now
+        for _ in range(200):  # let the registry answer the requests that were already sent
+            await yield_to_other_tasks(0)
+        now += seconds
+
+    monkeypatch.setattr("timenet.registry.remote._http.asyncio.sleep", sleep)
+    monkeypatch.setattr(asyncio.BaseEventLoop, "time", lambda _loop: now)
+    registry = RemoteRegistry("http://api.local", transport=SlowTransport(handler))
+    release = DatasetRef(dataset_id=manifest.metadata.dataset_id, version=manifest.metadata.dataset_version)
+
+    registry.download_release(release, tmp_path / "out" / release.dataset_id / str(release.version))
+
+    files = len(list(manifest.files.all_files()))
+    assert files > 2
+    assert sent_at == [0.0] * files + [1.0] * files
 
 
 def test_full_download_fails_once_the_rate_limit_outlasts_the_retry_budget(version_dir, tmp_path, monkeypatch):
