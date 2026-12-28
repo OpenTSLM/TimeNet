@@ -38,6 +38,9 @@ _FILES = (
 )
 
 
+# The connector does not check the digests; the download does.
+_DIGEST = "0" * 64
+
 # The seizures of each file that has any, in seconds from the file start. The other files have no
 # .seizures file, as in the release.
 _SEIZURES_S = {"chb01_02.edf": ((3, 6),), "chb21_02.edf": ((2, 4), (8, 10)), "chb24_01.edf": ((1, 5),)}
@@ -94,12 +97,13 @@ def source(tmp_path_factory) -> ChbMitSource:
     subject_info_path.write_text(
         "Case\tGender\tAge (years)\n\nchb01\tF\t 9.5\nchb02\tM\t7\nchb21\tF\t11\n", encoding="utf-8"
     )
-    records_path = root / "RECORDS"
-    # RECORDS also lists chb24_21, which the connector leaves out.
-    records_path.write_text(
-        "".join(f"{case_id}/{name}\n" for case_id, name, *_ in _FILES) + "chb24/chb24_21.edf\n", encoding="utf-8"
-    )
-    return ChbMitSource(cases=tuple(cases), subject_info_path=subject_info_path, records_path=records_path)
+    checksums_path = root / "SHA256SUMS.txt"
+    # It also lists chb24_21 and its .seizures file, which the connector leaves out.
+    listed = [f"{case_id}/{name}" for case_id, name, *_ in _FILES]
+    listed += [f"{case_id}/{name}.seizures" for case_id, name, *_ in _FILES if name in _SEIZURES_S]
+    listed += ["chb24/chb24_21.edf", "chb24/chb24_21.edf.seizures"]
+    checksums_path.write_text("".join(f"{_DIGEST}  {path}\n" for path in listed), encoding="utf-8")
+    return ChbMitSource(cases=tuple(cases), subject_info_path=subject_info_path, checksums_path=checksums_path)
 
 
 @pytest.fixture(scope="module")
@@ -195,29 +199,16 @@ def test_each_record_states_the_sex_and_age_of_the_child_of_its_case(dataset):
 
 def _convert_one_case(source: ChbMitSource, case: ChbMitCase) -> TimeFDataset:
     return ChbMitConnector().convert(
-        ChbMitSource(cases=(case,), subject_info_path=source.subject_info_path, records_path=source.records_path)
+        ChbMitSource(cases=(case,), subject_info_path=source.subject_info_path, checksums_path=source.checksums_path)
     )
 
 
-def test_a_case_that_misses_a_file_of_records_is_refused(source):
+def test_a_case_that_misses_a_listed_file_is_refused(source):
     # Without its first file, chb01 would start at chb01_02 and place it at 0 s.
     chb01 = source.cases[0]
     partial = ChbMitCase(case_id="chb01", edf_paths=chb01.edf_paths[1:])
-    with pytest.raises(TimeNetConnectorError, match=r"RECORDS lists \['chb01_01\.edf', 'chb01_02\.edf'\]"):
+    with pytest.raises(TimeNetConnectorError, match=r"SHA256SUMS\.txt lists \['chb01_01\.edf', 'chb01_02\.edf'\]"):
         _convert_one_case(source, partial)
-
-
-def test_a_source_that_holds_a_file_or_a_case_twice_is_refused(source):
-    chb02 = source.cases[1]
-    twice = ChbMitCase(case_id="chb02", edf_paths=chb02.edf_paths * 2)
-    with pytest.raises(TimeNetConnectorError, match=r"holds the EDF files \['chb02_01\.edf', 'chb02_01\.edf'\]"):
-        _convert_one_case(source, twice)
-    with pytest.raises(TimeNetConnectorError, match="holds a case more than once"):
-        ChbMitConnector().convert(
-            ChbMitSource(
-                cases=(chb02, chb02), subject_info_path=source.subject_info_path, records_path=source.records_path
-            )
-        )
 
 
 _SUBJECT_INFO_HEADER = "Case\tGender\tAge (years)\n"
@@ -226,27 +217,45 @@ _SUBJECT_INFO_HEADER = "Case\tGender\tAge (years)\n"
 @pytest.mark.parametrize(
     ("subject_info", "message"),
     [
-        ("Case\tSex\tAge\nchb02\tM\t7\n", "does not start with the columns"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\t7\nchb02\tM\t7\n", "a row that is not a new case"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\tnan\n", "states the age 'nan'"),
-        (_SUBJECT_INFO_HEADER + "chb02\tM\t-7\n", "states the age '-7'"),
         (_SUBJECT_INFO_HEADER + "chb02\tM\t7\nchb24\tM\t7\n", "states a subject for chb24"),
         (_SUBJECT_INFO_HEADER + "chb01\tF\t9\n", "states no sex and age for chb02"),
     ],
 )
-def test_invalid_subject_info_is_refused(source, tmp_path, subject_info, message):
+def test_a_subject_info_file_that_does_not_match_the_cases_is_refused(source, tmp_path, subject_info, message):
     path = tmp_path / "SUBJECT-INFO"
     path.write_text(subject_info, encoding="utf-8")
     with pytest.raises(TimeNetConnectorError, match=message):
         ChbMitConnector().convert(replace(source, cases=(source.cases[1],), subject_info_path=path))
 
 
-def test_a_records_file_with_a_line_that_names_no_case_is_refused(source, tmp_path):
-    # Beside a valid line, so without the check the line would be ignored and the case converted.
-    path = tmp_path / "RECORDS"
-    path.write_text("chb02/chb02_01.edf\nchb02_01.edf\n", encoding="utf-8")
-    with pytest.raises(TimeNetConnectorError, match="a line that is not a new '<case>/<name>\\.edf'"):
-        ChbMitConnector().convert(replace(source, cases=(source.cases[1],), records_path=path))
+def test_a_case_that_the_release_does_not_list_is_refused(source, tmp_path):
+    # Without the check, the case would fail at its start time with a bare ValueError.
+    checksums_path = tmp_path / "SHA256SUMS.txt"
+    checksums_path.write_text("", encoding="utf-8")
+    case = ChbMitCase(case_id="chb02", edf_paths=())
+    with pytest.raises(TimeNetConnectorError, match=r"chb02: SHA256SUMS\.txt lists no EDF file for the case"):
+        ChbMitConnector().convert(replace(source, cases=(case,), checksums_path=checksums_path))
+
+
+def test_a_missing_or_unlisted_seizures_file_is_refused(source, tmp_path):
+    # chb01_02.edf has a listed .seizures file. Without it, its seizure would read as none.
+    chb01_paths = tuple(Path(shutil.copy(path, tmp_path / path.name)) for path in source.cases[0].edf_paths)
+    with pytest.raises(
+        TimeNetConnectorError, match=r"chb01_02\.edf\.seizures: SHA256SUMS\.txt lists it, and it is missing"
+    ):
+        _convert_one_case(source, ChbMitCase(case_id="chb01", edf_paths=chb01_paths))
+
+    # chb02_01.edf has no listed .seizures file, so one beside it is not from the release.
+    chb02_path = _copy_chb02_with_seizures(source, tmp_path, [3 * _RATE_HZ, 6 * _RATE_HZ])
+    with pytest.raises(TimeNetConnectorError, match=r"SHA256SUMS\.txt does not list it, and it is there"):
+        _convert_one_case(source, ChbMitCase(case_id="chb02", edf_paths=(chb02_path,)))
+
+
+def _copy_chb02_with_seizures(source: ChbMitSource, directory: Path, samples: list[int]) -> Path:
+    (original,) = source.cases[1].edf_paths
+    edf_path = Path(shutil.copy(original, directory / original.name))
+    _write_seizures(edf_path, samples, ["[", "]"])
+    return edf_path
 
 
 @pytest.mark.parametrize(
@@ -279,11 +288,14 @@ def test_invalid_seizure_marks_are_refused(tmp_path, samples, symbols, message):
 
 
 def test_a_seizure_after_the_end_of_its_edf_is_refused(source, tmp_path):
-    (original,) = source.cases[1].edf_paths
-    edf_path = Path(shutil.copy(original, tmp_path / original.name))
-    _write_seizures(edf_path, [3 * _RATE_HZ, 12 * _RATE_HZ], ["[", "]"])
+    edf_path = _copy_chb02_with_seizures(source, tmp_path, [3 * _RATE_HZ, 12 * _RATE_HZ])
+    checksums_path = tmp_path / "SHA256SUMS.txt"
+    listed = source.checksums_path.read_text(encoding="utf-8") + f"{_DIGEST}  chb02/chb02_01.edf.seizures\n"
+    checksums_path.write_text(listed, encoding="utf-8")
     with pytest.raises(TimeNetConnectorError, match=r"after the EDF file ends at 11\.0 s"):
-        _convert_one_case(source, ChbMitCase(case_id="chb02", edf_paths=(edf_path,)))
+        ChbMitConnector().convert(
+            replace(source, cases=(ChbMitCase(case_id="chb02", edf_paths=(edf_path,)),), checksums_path=checksums_path)
+        )
 
 
 def test_a_seizures_file_counts_its_marks_at_the_rate_it_states(tmp_path):
@@ -300,7 +312,7 @@ def test_a_seizures_file_that_states_no_rate_is_refused(tmp_path):
 
 def _checksum_lines(cases: tuple[str, ...]) -> list[str]:
     # chb24_21 and its .seizures file are left out.
-    lines = ["r0 RECORDS", "i0 SUBJECT-INFO", "d0 chb24/chb24_21.edf", "d1 chb24/chb24_21.edf.seizures"]
+    lines = ["i0 SUBJECT-INFO", "d0 chb24/chb24_21.edf", "d1 chb24/chb24_21.edf.seizures"]
     for case_id in cases:
         lines += [
             f"s-{case_id} {case_id}/{case_id}-summary.txt",
@@ -337,7 +349,7 @@ def test_download_fetches_each_edf_and_seizures_file_with_its_listed_digest(tmp_
             "f1698efeb9fef887e55cedf6eda13386d9a888db663aec48b2aa194b7b753d2b",
         )
     ]
-    expected = [("SUBJECT-INFO", "i0"), ("RECORDS", "r0")] + [
+    expected = [("SUBJECT-INFO", "i0")] + [
         (f"{case_id}/{name}", f"{prefix}-{case_id}")
         for case_id in cases
         for name, prefix in (
@@ -352,4 +364,4 @@ def test_download_fetches_each_edf_and_seizures_file_with_its_listed_digest(tmp_
     assert source.cases[0].edf_paths == (root / "chb01/chb01_01.edf", root / "chb01/chb01_02.edf")
     assert [case.case_id for case in source.cases] == list(cases)
     assert source.subject_info_path == root / "SUBJECT-INFO"
-    assert source.records_path == root / "RECORDS"
+    assert source.checksums_path == root / "SHA256SUMS.txt"

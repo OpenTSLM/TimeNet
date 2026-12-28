@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import wfdb
+
 from timenet.errors import TimeNetConnectorError
 from timenet.types import TimeInterval
 
@@ -14,8 +16,6 @@ _END_SYMBOL = "]"
 
 def read_seizure_intervals(path: Path) -> tuple[TimeInterval, ...]:
     """Read the seizures of one EDF file as intervals from the file start, in onset order."""
-    import wfdb  # ruff: ignore[import-outside-top-level]
-
     try:
         annotation = wfdb.read_annotations(path)
     # wfdb has no single exception type for a damaged file, so catch broadly and re-raise.

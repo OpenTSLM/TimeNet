@@ -105,24 +105,45 @@ def _send_with_retry(send: Callable[[], httpx.Response]) -> httpx.Response:
     return send()
 
 
-async def _send_with_retry_async(send: Callable[[], Awaitable[httpx.Response]]) -> httpx.Response:
+async def _send_with_retry_async(
+    send: Callable[[], Awaitable[httpx.Response]], rate_limited: asyncio.Lock
+) -> httpx.Response:
     """Issue an async request, retrying while the service answers 429, honoring Retry-After.
+
+    Requests run in parallel until the service answers 429. Then they queue, and only the first one
+    retries. If all of them retried, they would compete for the few requests that the service allows,
+    and some would run out of retries. The service also blocks callers that send too many requests, and
+    it counts the refused ones.
+
+    The delay that the service asks for starts when its answer arrives, so the time in the queue counts
+    toward it. Requests that were refused together can therefore all retry once the same delay is over.
 
     Args:
         send: Issues the request and returns the response; called again for each retry.
+        rate_limited: Held by the request that waits for the service. The requests of a download share it.
 
     Returns:
         The first non-429 response, or the last 429 once the retry budget is spent.
     """
-    waited = 0.0
-    for attempt in range(_MAX_RETRIES):
-        response = await send()
-        delay = _retry_delay(response, attempt, waited)
-        if delay is None:
-            return response
-        await asyncio.sleep(delay)
-        waited += delay
-    return await send()
+    loop = asyncio.get_running_loop()
+    response = None if rate_limited.locked() else await send()
+    answered_at = loop.time()
+    if response is not None and response.status_code != httpx.codes.TOO_MANY_REQUESTS:
+        return response
+    async with rate_limited:
+        waited = 0.0
+        if response is None:
+            response = await send()
+            answered_at = loop.time()
+        for attempt in range(_MAX_RETRIES):
+            delay = _retry_delay(response, attempt, waited)
+            if delay is None:
+                return response
+            await asyncio.sleep(max(0.0, answered_at + delay - loop.time()))
+            waited += delay
+            response = await send()
+            answered_at = loop.time()
+        return response
 
 
 @contextmanager

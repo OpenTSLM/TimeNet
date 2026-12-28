@@ -34,6 +34,9 @@ Understand the raw data before designing anything:
 - Series shape: univariate vs multivariate, number of signals, length.
 - Sampling rate and physical units (Hz, seconds, mV, dimensionless).
 - Labels, questions/answers, rationales, splits, and any per-row metadata.
+- Data problems: wrong or missing answers, prompts that do not match their answer, duplicate rows, rows
+  in more than one split, data leakage between splits, etc. Count the affected rows and keep an
+  example of each problem.
 
 For HuggingFace, inspect columns via the dataset viewer or the datasets-server API, and list the
 repo's files at the commit you will pin (`https://huggingface.co/api/datasets/<repo>/refs` gives the
@@ -67,8 +70,10 @@ with `curl -fsSL <url> | shasum -a 256`. curl cannot read `s3://`, so for an S3 
 **STOP. Do not write any connector code yet.** Present, and wait for explicit approval:
 - the proposed `org/name` id,
 - the source and the base connector you'll reuse,
-- the task type, and
-- a concrete example-row sketch (signals + units + annotations + task payload).
+- the task type,
+- a concrete example-row sketch (signals + units + annotations + task payload), and
+- each data problem you found, with its row count, an example, and your proposal: fix it, or keep the
+  data and state the problem in the card. The user decides what counts as wrong.
 
 Only continue once the user confirms. If they change the task or shape, revise the sketch and re-confirm.
 
@@ -78,6 +83,7 @@ Create `packages/timenet-connectors/src/timenet_connectors/datasets/<org>/<name>
   `description`, `license`, `domains`, `tags`.
 - `connector.py`, the `BaseConnector` subclass, ending with a module-level `CONNECTOR = <YourClass>`.
 - `__init__.py`, re-exporting `CONNECTOR` (and the class) from `connector.py`.
+- `README.md`, required when the connector fixes source data (see below).
 - `requirements.txt`, when the connector needs a library outside `timenet-connectors`' core
   dependencies. Import it lazily inside the connector. If it is missing, raise a clear error. A build
   installs it into the environment that the build runs in. The lazy import keeps `--no-isolation`
@@ -104,6 +110,11 @@ raises `TimeNetDownloadError`, its subclass. Do not raise `TimeFFormatError` or
 `TimeFValidationError` for source data: they mean a corrupt TimeF artifact and a broken TimeF
 invariant, which TimeNet's own checks report.
 
+If the user approved data fixes at the gate, follow "Fixing source data" in `docs/connectors.md`: add
+the `has-data-fixes` tag, and list every fix in `data_fixes` in `dataset.yaml` and in a "Data fixes"
+section in `README.md`. Do not add the tag only because a parent dataset has it. Never
+guess missing values.
+
 ### 7. Verify
 - Add a fixture-based test in `<org>/<name>/tests/`, mirroring the one at
   `datasets/chengsenwang/tsqa/tests/test_connector.py`: check in a tiny sample of the raw shape and call
@@ -113,6 +124,31 @@ invariant, which TimeNet's own checks report.
   environment. Otherwise `ty` reports your lazy import as unresolved and the connector test can't run.
 - Round-trip end to end: `uv run timenet-build build <id> --local-registry <tmp-dir>`, then
   `with timenet.TimeNet(sources=["<tmp-dir>"]).open("<id>") as reader: reader.read().describe()`.
+- If the dataset has tasks, add prompt snapshots. A reviewer reads them in the pull request, and the
+  test fails when a rendered prompt changes:
+  1. Pick a representative set (typically one or two tasks per task type) from the build. In
+     `tests/test_prompt_snapshots.py`, pass their IDs to the `check_prompt_snapshots` fixture, each
+     with a description of why you picked it.
+  2. Generate the fixture and the snapshots from your build. Do this the first time, and again when
+     the list of tasks, the `dataset_version` or the converted data changes. It writes
+     `tests/prompt_fixture/` and `tests/prompt_snapshots/`:
+
+     ```bash
+     TIMENET_LOCAL_REGISTRY=<tmp-dir> \
+       uv run pytest <connector folder>/tests --refresh-prompt-fixture
+     ```
+
+     If only a renderer or a description changed, regenerate only the snapshots. This reads the
+     existing fixture and needs no build:
+
+     ```bash
+     uv run pytest <connector folder>/tests --update-prompt-snapshots
+     ```
+
+  3. Read every generated `prompt.md`. Make sure that the prompt is complete and does not give away
+     the answer. Commit both folders.
+
+  See "Prompt snapshots" in `docs/connectors.md` for more details.
 - Run `make check` and `make test`, and state which checks you ran (per AGENTS.md).
 
 ## Further reading

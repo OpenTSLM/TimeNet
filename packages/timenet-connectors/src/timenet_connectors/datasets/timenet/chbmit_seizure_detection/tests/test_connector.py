@@ -23,7 +23,7 @@ from timenet.types import (
     TimeInterval,
     read_value,
 )
-from timenet_connectors.datasets.physionet.chbmit.connector import CASES, ChbMitCase, ChbMitConnector, ChbMitSource
+from timenet_connectors.datasets.physionet.chbmit.connector import ChbMitCase, ChbMitConnector, ChbMitSource
 from timenet_connectors.datasets.timenet.chbmit_seizure_detection.connector import (
     SUBJECT_SPLITS,
     ChbMitSeizureDetectionConnector,
@@ -97,12 +97,13 @@ def _convert_parent(root: Path, case_ids: tuple[str, ...]) -> TimeFDataset:
     subject_info_path = root / "SUBJECT-INFO"
     # SUBJECT-INFO has no row for chb24, as in the release.
     subject_info_path.write_text("Case\tGender\tAge (years)\n\nchb03\tF\t14\nchb21\tF\t13\n", encoding="utf-8")
-    records_path = root / "RECORDS"
-    records_path.write_text(
-        "".join(f"{case.case_id}/{path.name}\n" for case in cases for path in case.edf_paths), encoding="utf-8"
-    )
+    # The parent checks each case against the list of the release, and does not check the digests.
+    listed = [f"{case.case_id}/{path.name}" for case in cases for path in case.edf_paths]
+    listed += [f"{path}.seizures" for path in listed if path.split("/")[1] in _SEIZURES_S]
+    checksums_path = root / "SHA256SUMS.txt"
+    checksums_path.write_text("".join(f"{'0' * 64}  {path}\n" for path in listed), encoding="utf-8")
     return ChbMitConnector().convert(
-        ChbMitSource(cases=cases, subject_info_path=subject_info_path, records_path=records_path)
+        ChbMitSource(cases=cases, subject_info_path=subject_info_path, checksums_path=checksums_path)
     )
 
 
@@ -214,10 +215,9 @@ def test_parent_seizures_that_the_windows_cannot_count_are_refused(tmp_path, spa
         pass
 
 
-def test_every_case_of_the_parent_belongs_to_a_subject_with_a_split():
-    subjects = {ChbMitCase(case_id=case_id, edf_paths=()).subject_id for case_id in CASES}
-    # chb24 names no subject, and is left out.
-    assert subjects == {*SUBJECT_SPLITS, None}
+def test_every_subject_of_the_parent_has_a_split():
+    # The parent names a subject for chb01 to chb23, and chb21 is chb01. chb24 names none, and is left out.
+    assert set(SUBJECT_SPLITS) == {f"chb{number:02d}" for number in range(1, 24)} - {"chb21"}
 
 
 def test_a_window_that_ends_with_its_recording_is_kept():

@@ -34,6 +34,9 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 
+DATA_FIXES_TAG = "has-data-fixes"
+"""The tag of datasets whose connectors change wrong source content."""
+
 
 class DatasetMetadata(TimeFModel):
     """Dataset identity, release version, source information, and access requirements.
@@ -63,6 +66,12 @@ class DatasetMetadata(TimeFModel):
     """Kinds of data the dataset contains."""
     tags: tuple[StrictStr, ...] = ()
     """Free-form tags for search and grouping."""
+    data_fixes: tuple[NonEmptyText, ...] = Field(default=(), exclude_if=lambda fixes: not fixes)
+    """Changes that are made by the connector because source content is wrong, with one entry per fix.
+
+    Cards with fixes also need the ``has-data-fixes`` tag. Empty lists are left out of manifests, so
+    that releases without fixes can be read by older TimeNet versions.
+    """
     source_url: StrictStr | None = None
     """Link to the dataset's origin, if any."""
     license_url: StrictStr | None = None
@@ -100,6 +109,15 @@ class DatasetMetadata(TimeFModel):
             raise TimeFValidationError("license_url is required when license is License.OTHER")
         if self.access is not Access.OPEN and not self.access_url:
             raise ValueError(f"access_url is required when access is {self.access.value!r}")
+        return self
+
+    @model_validator(mode="after")
+    def _data_fixes_match_the_tag(self) -> Self:
+        if bool(self.data_fixes) != (DATA_FIXES_TAG in self.tags):
+            missing = f"the tag {DATA_FIXES_TAG!r}" if self.data_fixes else "a data_fixes entry for each fix"
+            raise TimeFValidationError(
+                f"{self.dataset_id} needs {missing}; the tag and data_fixes must be used together"
+            )
         return self
 
     @model_validator(mode="after")
