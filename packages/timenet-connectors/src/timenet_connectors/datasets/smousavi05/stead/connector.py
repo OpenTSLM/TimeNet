@@ -87,7 +87,7 @@ _LOCALIZATION_PROMPT = "Locate the P arrival and the S arrival of the earthquake
 _MAGNITUDE_PROMPT = "What is the magnitude of the earthquake, on the given scale?"
 
 # The columns that stay in the record metadata as the release states them. The other earthquake
-# columns are annotations, except the two that README.md lists as left out.
+# columns are annotations, except the back azimuth and the distance in degrees (see README.md).
 _EARTHQUAKE_METADATA_COLUMNS = {
     "path_p_travel_sec",
     "source_origin_time",

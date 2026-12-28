@@ -85,12 +85,22 @@ samples are in counts, and the release does not hold the instrument responses.
 
 ### What is left out
 
-- **Back azimuth.** The STEAD README says that some values are misplaced. 8.9 % differ by more than 5°
-  from the value that the coordinates give *(measured)*. The coordinates are in the record metadata.
-- **One coda end.** `TRF.AK_20150225093858_EV` states sample 6000, and its last sample is 5999.
 - **The distance in degrees.** It repeats the distance in km.
 - **The network code `NA`.** The SeisBench table lost this code, so the 44 traces of `SABA.NA` and
   `SMRT.NA` have no `network_code` annotation. Their `trace_name` states it.
+
+## Data fixes
+
+The connector drops two kinds of values because they are wrong. The original values are in the
+`metadata.csv` of the SeisBench copy, in the row whose `trace_name_original` is the `trace_name` in the
+metadata of the record.
+
+- **All back azimuths** (`path_back_azimuth_deg`), in 1,030,231 earthquake traces. The STEAD README says
+  that some values are misplaced. 91,189 of them (8.9 %) differ by more than 5° from the value that the
+  coordinates give *(measured)*. For example, `109C.TA_20060723155859_EV` states 159.3°, and its
+  coordinates give 339.3°. The coordinates are in the record metadata, so you can compute the value.
+- **One coda end** (`trace_coda_end_sample`), in 1 trace. `TRF.AK_20150225093858_EV` states sample 6000,
+  and its last sample is 5999.
 
 ## Known problems of the release
 
