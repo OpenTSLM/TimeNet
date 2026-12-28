@@ -2,7 +2,7 @@
 
 The 6 s window of `chb01_04` from 12283 s to 12289 s on the timeline of its case. The seizure starts at 12285 s, so the last 4 s of the window are seizure (`seizure_overlap` 4, two thirds of the window), and it is `seizure`.
 
-`timenet/chbmit-seizure-detection@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
+`timenet/chbmit-seizure-detection@1.1.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
 ## Input
 

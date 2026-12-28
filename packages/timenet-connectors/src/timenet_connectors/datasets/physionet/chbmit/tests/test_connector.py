@@ -179,6 +179,8 @@ def test_localization_targets_match_the_seizures_files(dataset):
         assert isinstance(task, TemporalLocalizationTask)
         assert task.targets == targets
         assert task.mode is LocalizationMode.EXHAUSTIVE
+        # The question is the same for a recording without a seizure, so it does not give the answer away.
+        assert read_value(task.prompt) == "When do seizures occur in this recording?"
         assert tuple(one.span for one in record.annotations if one.key == "seizure") == targets
 
 
