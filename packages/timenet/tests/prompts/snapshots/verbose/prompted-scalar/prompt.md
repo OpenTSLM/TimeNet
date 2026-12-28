@@ -19,12 +19,12 @@ Record 1:
 ```
 
 ```text
-Predict mean_rate (bpm).
-Report the mean rate.
+Predict peak_acceleration (g).
+What is the highest acceleration in this recording?
 ```
 
 ## Target
 
 ```text
-60.0
+2.999
 ```

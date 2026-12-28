@@ -22,6 +22,7 @@ from timenet.prompts.views import (
     SpanTargetView,
     SpanView,
     StepPointView,
+    TaskInputView,
     TaskTargetView,
     TemporalLocalizationInputView,
     TimeIntervalView,
@@ -157,8 +158,13 @@ def describe_candidate(number: int, channel: str | None = None) -> str:
     return f"Candidate {number}" + (f", channel {channel}" if channel else "")
 
 
-def _span_target(item: SpanTargetView) -> str:
-    prefix = ", ".join(item.channels) + ": " if item.channels else ""
+def has_several_channels(task: TaskInputView) -> bool:
+    """Return whether the input Records hold more than one Signal, so that a reply has to name the ones it means."""
+    return sum(len(record.signals) for record in task.input_records) > 1
+
+
+def _span_target(item: SpanTargetView, *, name_channels: bool) -> str:
+    prefix = ", ".join(item.channels) + ": " if name_channels and item.channels else ""
     return prefix + describe_span(item.span)
 
 
@@ -180,7 +186,8 @@ def target_prompt(
 ) -> PromptBuilder:
     """Reply items are rendered in task order after any rationale.
 
-    The reply to a localization task without a target is ``No events``.
+    The reply to a localization task without a target is ``No events``. Spans on some of the channels start with
+    the names of these channels, unless the input has only one channel.
 
     Returns:
         A builder with the rationale, if any, and the reply.
@@ -203,7 +210,7 @@ def target_prompt(
         elif isinstance(item, CandidateMatch):
             prompt.add_text(describe_candidate(item.number, item.channel))
         elif isinstance(item, SpanTargetView):
-            prompt.add_text(_span_target(item))
+            prompt.add_text(_span_target(item, name_channels=has_several_channels(task.input_view)))
         elif isinstance(item, str):
             prompt.add_text(item)
         elif isinstance(item, bool | int | float):

@@ -3,7 +3,7 @@
 Run ``pytest --update-prompt-snapshots`` to rewrite them after a renderer change.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 import dataclasses
 from dataclasses import dataclass
 from fractions import Fraction
@@ -42,6 +42,7 @@ from timenet.types import (
     TSCorrespondenceTask,
     TSEditingTask,
     TSGenerationTask,
+    ureg,
 )
 
 
@@ -117,9 +118,9 @@ def _task_with_options_in_prompt(capture: Capture) -> Task:
     return capture.replace(prompt=f"What is the subject doing? Choose one of: {labels}. Answer with the label only.")
 
 
-def _step_count(time_axis: TimeAxis, name: str = "steps") -> Signal:
+def _step_count(time_axis: TimeAxis, name: str = "steps", counts: Sequence[int] = (1, 2, 3)) -> Signal:
     spec = TimeSeriesSpec(spec_type="count", name="Step count", unit_value=None, dtype="int32")
-    return Signal(spec=spec, time_axis=time_axis, name=name, data=[1, 2, 3])
+    return Signal(spec=spec, time_axis=time_axis, name=name, data=list(counts))
 
 
 def _step_scope_task(capture: Capture) -> Task:
@@ -160,10 +161,29 @@ def _wrist_record(*channels: Literal["x", "y", "z"]) -> Record:
     return Record(sources=[Source("Axivity AX3", signals=[Capture.acceleration(name) for name in channels])])
 
 
+def _acceleration_record(**channels: np.ndarray) -> Record:
+    """A Record with the given values as the channels of one device, at 100 Hz."""
+    signals = [
+        Signal(spec=ACCELERATION, time_axis=RegularAxis.from_rate_hz(100), name=name, data=values.astype(np.float32))
+        for name, values in channels.items()
+    ]
+    return Record(sources=[Source("Axivity AX3", signals=signals)])
+
+
+def _pulses(*intervals_s: tuple[float, float], duration_s: int = 30) -> np.ndarray:
+    """Values at 100 Hz that are 1 in each interval and 0 elsewhere."""
+    values = np.zeros(duration_s * 100)
+    for start_s, end_s in intervals_s:
+        values[round(start_s * 100) : round(end_s * 100)] = 1
+    return values
+
+
 def _scalar_task(capture: Capture) -> Task:
-    """A scalar task without a prompt, and with two values as its answer."""
+    """A scalar task without a prompt. The answer is the mean of the ramp from 0 to 2.999 g."""
     return capture.add(
-        ScalarPredictionTask(inputs=[_wrist_record("x")], target_name="speed", unit="m/s", targets=[7.25, 4.75])
+        ScalarPredictionTask(
+            inputs=[_wrist_record("x")], target_name="mean_acceleration", unit="standard_gravity", targets=1.4995
+        )
     )
 
 
@@ -171,23 +191,27 @@ def _prompted_scalar_task(capture: Capture) -> Task:
     return capture.add(
         ScalarPredictionTask(
             inputs=[_wrist_record("x")],
-            prompt="Report the mean rate.",
-            target_name="mean_rate",
-            unit="bpm",
-            targets=60.0,
+            prompt="What is the highest acceleration in this recording?",
+            target_name="peak_acceleration",
+            unit="standard_gravity",
+            targets=2.999,
         )
     )
 
 
+_KNOCK = (3, 3.05)
+_SHAKE = (12, 14)
+
+
 def _localization_task(capture: Capture) -> Task:
-    """A sparse task whose answers are a point on one Signal, to the microsecond, and an interval of the Record."""
-    record = _wrist_record("x", "y")
+    """A sparse task whose answers are a point on one of two channels and an interval on both."""
+    record = _acceleration_record(x=_pulses(_KNOCK, _SHAKE), y=_pulses(_SHAKE))
     [x, _] = record.sources[0].signals
     return capture.add(
         TemporalLocalizationTask(
             inputs=[record],
-            prompt="When does the subject take a step?",
-            targets=[TimePoint.micros(1_234_567, time_series=(x,)), TimeInterval.seconds(2, 4)],
+            prompt="When is the sensor knocked or shaken?",
+            targets=[TimePoint.seconds(3, time_series=(x,)), TimeInterval.seconds(*_SHAKE)],
         )
     )
 
@@ -196,8 +220,8 @@ def _localization_task_without_events(capture: Capture) -> Task:
     """An exhaustive task whose empty target says that the recording holds no event."""
     return capture.add(
         TemporalLocalizationTask(
-            inputs=[_wrist_record("x")],
-            prompt="Where are the seizures in this recording?",
+            inputs=[_acceleration_record(x=_pulses())],
+            prompt="When is the sensor knocked or shaken?",
             targets=[],
             mode=LocalizationMode.EXHAUSTIVE,
         )
@@ -205,65 +229,86 @@ def _localization_task_without_events(capture: Capture) -> Task:
 
 
 def _step_localization_task(capture: Capture) -> Task:
-    steps = _step_count(OrdinalAxis())
+    steps = _step_count(OrdinalAxis(), counts=[0, 0, 12, 15, 11, 0, 0, 9, 0])
     return capture.add(
         TemporalLocalizationTask(
             inputs=[Record(sources=[Source("pedometer", signals=[steps])])],
-            prompt="Where does the count rise?",
-            targets=[StepPoint(time_series=steps, start=1), StepInterval(time_series=steps, start=0, stop=2)],
+            prompt="Where does the subject walk?",
+            targets=[StepInterval(time_series=steps, start=2, stop=5), StepPoint(time_series=steps, start=7)],
         )
     )
 
 
 def _annotation_localization_task(capture: Capture) -> Task:
     """A task whose answers are annotations of the Record and of a Signal, each with a span."""
-    record = _wrist_record("x")
+    record = _acceleration_record(x=_pulses(_KNOCK, _SHAKE))
     [x] = record.sources[0].signals
-    onset = record.annotate(Annotation("onset", span=TimePoint.seconds(1.5)))
-    noise = x.annotate(Annotation("noise", span=TimeInterval.seconds(3, 4)))
+    knock = record.annotate(Annotation("knock", span=TimePoint.seconds(3)))
+    shake = x.annotate(Annotation("shake", span=TimeInterval.seconds(*_SHAKE)))
     return capture.add(
         TemporalLocalizationTask(
-            inputs=[record], prompt="Locate the onset and the noise.", target_annotations=[onset, noise]
+            inputs=[record], prompt="Locate the knock and the shake.", target_annotations=[knock, shake]
         )
     )
 
 
 def _forecasting_task(capture: Capture) -> Task:
-    future = _wrist_record("y")
-    capture.dataset.add_record(future)
-    return capture.add(
-        ForecastingTask(
-            inputs=[_wrist_record("x")], prompt="Forecast the next 30 s.", targets=future.sources[0].signals
-        )
+    """A task whose answer continues the ramp of the input, from 30 s to 60 s."""
+    future_x = Signal(
+        spec=ACCELERATION,
+        time_axis=RegularAxis.from_rate_hz(100, offset_us=30_000_000),
+        name="x",
+        data=(np.arange(3000, 6000) / 1000).astype(np.float32),
     )
+    capture.dataset.add_record(Record(sources=[Source("Axivity AX3", signals=[future_x])]))
+    return capture.add(ForecastingTask(inputs=[_wrist_record("x")], prompt="Forecast the next 30 s.", targets=future_x))
 
 
 def _interval_forecasting_task(capture: Capture) -> Task:
-    """A forecasting task whose answer is a time after the scope, not a Signal."""
+    """A task whose scope holds three contractions, which it gives as annotations, and whose answer is the fourth."""
+    contractions_s = [(1, 2), (4, 5), (7, 8), (10, 11)]
+    grip = Signal(
+        spec=TimeSeriesSpec(spec_type="force", name="Grip force", unit_value=ureg.newton),
+        time_axis=RegularAxis.from_rate_hz(100),
+        name="grip",
+        data=(50 * _pulses(*contractions_s, duration_s=12)).astype(np.float32),
+    )
+    record = Record(sources=[Source("dynamometer", signals=[grip])])
+    *past, future = [TimeInterval.seconds(*contraction) for contraction in contractions_s]
     return capture.add(
         ForecastingTask(
-            inputs=[_wrist_record("x")],
+            inputs=[record],
             scope=TimeInterval.seconds(0, 10),
-            prompt="When does the next event happen?",
-            targets=TimeInterval.seconds(10, 20),
+            prompt="When does the next contraction happen?",
+            input_annotations=[record.annotate(Annotation("contraction", span=span)) for span in past],
+            targets=future,
         )
     )
 
 
 def _editing_task(capture: Capture) -> Task:
-    edited = _wrist_record("y")
+    ramp = np.arange(3000) / 1000
+    edited = _acceleration_record(x=ramp[::-1])
     capture.dataset.add_record(edited)
-    return capture.add(TSEditingTask(inputs=[_wrist_record("x")], prompt="Reverse the ramp.", targets=edited))
+    return capture.add(
+        TSEditingTask(inputs=[_acceleration_record(x=ramp)], prompt="Reverse the recording in time.", targets=edited)
+    )
 
 
 def _generation_task(capture: Capture) -> Task:
-    """A task without an input, whose answer is a Signal and two Records. Only the Records are numbered."""
-    records = [_wrist_record("x"), _wrist_record("y"), _wrist_record("z")]
+    """A task without an input, whose answer is two Records."""
+    ramp = np.arange(3000) / 1000
+    records = [_acceleration_record(x=ramp), _acceleration_record(x=ramp[::-1])]
     for record in records:
         capture.dataset.add_record(record)
-    [signal] = records[0].sources[0].signals
     return capture.add(
-        TSGenerationTask(prompt="Generate a rising ramp, a falling ramp and a sine.", targets=[signal, *records[1:]])
+        TSGenerationTask(
+            prompt=(
+                "Generate two recordings of wrist acceleration in g, each 30 s long at 100 Hz. The first rises "
+                "steadily from 0 g to 3 g, and the second falls steadily from 3 g to 0 g."
+            ),
+            targets=records,
+        )
     )
 
 
@@ -307,7 +352,7 @@ class SnapshotCase:
 TASK_TYPE_CASES: dict[str, tuple[Callable[[Capture], Task], str]] = {
     "scalar": (
         _scalar_task,
-        "A scalar task without a prompt: the quantity and the unit form the question, and the reply holds only the values.",
+        "A scalar task without a prompt: the quantity and the unit form the question, and the reply holds only the value.",
     ),
     "prompted-scalar": (
         _prompted_scalar_task,
@@ -315,7 +360,7 @@ TASK_TYPE_CASES: dict[str, tuple[Callable[[Capture], Task], str]] = {
     ),
     "localization": (
         _localization_task,
-        "A localization task with a point on one channel and an interval of the whole Record as its answers.",
+        "A localization task with a point on one of two channels and an interval on both as its answers.",
     ),
     "localization-without-events": (
         _localization_task_without_events,
@@ -323,19 +368,19 @@ TASK_TYPE_CASES: dict[str, tuple[Callable[[Capture], Task], str]] = {
     ),
     "localization-in-steps": (
         _step_localization_task,
-        "A localization task on a Signal that is indexed by step.",
+        "A localization task on a Signal that is indexed by step. The reply does not name the only channel.",
     ),
     "localization-by-annotation": (
         _annotation_localization_task,
-        "A localization task whose answers are annotations. Their names and times are only in the reply.",
+        "A localization task whose answers are annotations, so the reply gives the name and the time of each.",
     ),
     "forecasting": (
         _forecasting_task,
-        "A forecasting task with a Signal as its answer.",
+        "A forecasting task with a Signal as its answer, which starts where the input ends.",
     ),
     "interval-forecasting": (
         _interval_forecasting_task,
-        "A forecasting task that asks for the time of the next event, with an interval as its answer.",
+        "A forecasting task that shows three contractions and asks for the time of the next one.",
     ),
     "editing": (
         _editing_task,
@@ -343,7 +388,7 @@ TASK_TYPE_CASES: dict[str, tuple[Callable[[Capture], Task], str]] = {
     ),
     "generation": (
         _generation_task,
-        "A generation task without an input. The answer is a Signal and two Records.",
+        "A generation task without an input. The answer is two Records.",
     ),
     "correspondence": (
         _correspondence_task,

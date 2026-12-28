@@ -1,6 +1,6 @@
 # Task 2
 
-A forecasting task that asks for the time of the next event, with an interval as its answer.
+A forecasting task that shows three contractions and asks for the time of the next one.
 
 `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
@@ -9,22 +9,25 @@ A forecasting task that asks for the time of the next event, with an interval as
 ```text
 Input: 10 s window.
 Record 1:
-  Source: Axivity AX3
+  contraction (1-2 s)
+  contraction (4-5 s)
+  contraction (7-8 s)
+  Source: dynamometer
 ```
 
-<!-- signal: x, 0-10 s, 1000 values -->
-![x](signal-1-x.svg)
+<!-- signal: grip, 0-10 s, 1000 values -->
+![grip](signal-1-grip.svg)
 
 ```text
-    Channel x: Wrist acceleration, unit g, 100 Hz, 0-10 s.
+    Channel grip: Grip force, unit N, 100 Hz, 0-10 s.
 ```
 
 ```text
-When does the next event happen?
+When does the next contraction happen?
 ```
 
 ## Target
 
 ```text
-10-20 s
+10-11 s
 ```

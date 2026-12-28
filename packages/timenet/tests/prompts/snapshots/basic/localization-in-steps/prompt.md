@@ -1,21 +1,21 @@
 # Task 2
 
-A localization task on a Signal that is indexed by step.
+A localization task on a Signal that is indexed by step. The reply does not name the only channel.
 
 `BasicPromptRenderer(shuffle_options=False, show_options=True)`
 
 ## Input
 
-<!-- signal: steps, 3 steps, 3 values -->
+<!-- signal: steps, 9 steps, 9 values -->
 ![steps](signal-1-steps.svg)
 
 ```text
-Where does the count rise?
+Where does the subject walk?
 ```
 
 ## Target
 
 ```text
-steps: at step 1
-steps: steps 0-2
+steps 2-5
+at step 7
 ```

@@ -1,6 +1,6 @@
 # Task 2
 
-A scalar task without a prompt: the quantity and the unit form the question, and the reply holds only the values.
+A scalar task without a prompt: the quantity and the unit form the question, and the reply holds only the value.
 
 `BasicPromptRenderer(shuffle_options=False, show_options=True)`
 
@@ -10,12 +10,11 @@ A scalar task without a prompt: the quantity and the unit form the question, and
 ![x](signal-1-x.svg)
 
 ```text
-Predict speed (m/s).
+Predict mean_acceleration (g).
 ```
 
 ## Target
 
 ```text
-7.25
-4.75
+1.4995
 ```

@@ -1,6 +1,6 @@
 # Task 2
 
-A scalar task without a prompt: the quantity and the unit form the question, and the reply holds only the values.
+A scalar task without a prompt: the quantity and the unit form the question, and the reply holds only the value.
 
 `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
@@ -19,12 +19,11 @@ Record 1:
 ```
 
 ```text
-Predict speed (m/s).
+Predict mean_acceleration (g).
 ```
 
 ## Target
 
 ```text
-7.25
-4.75
+1.4995
 ```

@@ -1,6 +1,6 @@
 # Task 2
 
-A forecasting task with a Signal as its answer.
+A forecasting task with a Signal as its answer, which starts where the input ends.
 
 `BasicPromptRenderer(shuffle_options=False, show_options=True)`
 
@@ -15,5 +15,5 @@ Forecast the next 30 s.
 
 ## Target
 
-<!-- signal: y, 0-30 s, 3000 values -->
-![y](signal-2-y.svg)
+<!-- signal: x, 30-60 s, 3000 values -->
+![x](signal-2-x.svg)

@@ -12,6 +12,7 @@ from timenet.prompts.formatting import (
     as_separate_lines,
     describe_annotation,
     describe_span,
+    has_several_channels,
     render_seconds,
     render_unit_symbol,
     scalar_question,
@@ -299,16 +300,24 @@ def render_answer_instructions(label_set: LabelSetView, settings: OptionSettings
 def render_localization_instructions(task: TemporalLocalizationInputView) -> str:
     """Return the sentences that say how to write the located events.
 
-    The text depends only on whether the input Signals are indexed by time or by step. It is the same for sparse and
-    exhaustive tasks, so that it does not tell whether the inputs hold an event.
+    The text depends on whether the input Signals are indexed by time or by step, on whether there are several of
+    them, and on whether the events have names. Among tasks whose events have no names, it does not tell whether the
+    inputs hold an event.
     """
     signals = [signal for record in task.input_records for signal in record.signals]
     in_steps = bool(signals) and all(signal.scoped_signal.is_ordinal for signal in signals)
-    unit, examples = ("position", '"steps 1-2" or "at step 5"') if in_steps else ("time", '"1-2 s" or "at 5 s"')
-    return (
-        f"Answer with the {unit} of each event, one per line, such as {examples}. "
-        f'If there are none, answer "{NO_EVENTS}".'
-    )
+    unit, interval, point = ("position", "steps 1-3", "at step 5") if in_steps else ("time", "1-2 s", "at 5 s")
+    if task.named_events:
+        what, examples = f"name and the {unit}", f'"<name> ({interval})" or "<name> ({point})"'
+    else:
+        what, examples = unit, f'"{interval}" or "{point}"'
+    sentences = [f"Answer with the {what} of each event, one per line, such as {examples}."]
+    if in_steps:
+        sentences.append(f'The end is excluded, so "{interval}" are the steps 1 and 2.')
+    if has_several_channels(task) and not task.named_events:
+        sentences.append(f'If an event is only on some channels, name them first, such as "<channel>: {interval}".')
+    sentences.append(f'If there are none, answer "{NO_EVENTS}".')
+    return " ".join(sentences)
 
 
 def reply_line(target: str, markers: dict[str, str], settings: OptionSettings) -> str:

@@ -10,11 +10,11 @@ A scalar task with a prompt. Only the verbose renderer adds the quantity and the
 ![x](signal-1-x.svg)
 
 ```text
-Report the mean rate.
+What is the highest acceleration in this recording?
 ```
 
 ## Target
 
 ```text
-60.0
+2.999
 ```

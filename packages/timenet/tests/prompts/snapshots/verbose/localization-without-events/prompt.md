@@ -19,7 +19,7 @@ Record 1:
 ```
 
 ```text
-Where are the seizures in this recording?
+When is the sensor knocked or shaken?
 Answer with the time of each event, one per line, such as "1-2 s" or "at 5 s". If there are none, answer "No events".
 ```
 

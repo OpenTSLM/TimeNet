@@ -101,7 +101,7 @@ task order.
 | --- | --- |
 | Classification and answer | Each label or answer is shown on its own line. Line breaks in labels raise `TimeFValidationError`. |
 | Scalar prediction | The reply contains the expected values. Quantity and unit are shown where available. In basic prompts, they are used to form a question if the task has no prompt. |
-| Temporal localization | Points and intervals are shown in seconds or steps. Interval ends are excluded. Target annotations are shown with their keys and spans. If an exhaustive task has no target, the reply is `No events`. A sparse task without a target raises `TimeFValidationError`. In verbose prompts, a sentence after the question says how to write the events. It can be disabled with `render_answer_instructions=False`. |
+| Temporal localization | Points and intervals are shown in seconds or steps. Interval ends are excluded. If the input has more than one channel, an event on some of them starts with their names, such as `x: 1-2 s`. Target annotations are shown with their keys and spans, such as `shake (1-2 s)`. If an exhaustive task has no target, the reply is `No events`. A sparse task without a target raises `TimeFValidationError`. In verbose prompts, an instruction after the question says how to write the events. It asks for names only if the task has target annotations. If some tasks of a dataset have no event, give the events of all its tasks as `targets`, or this instruction tells the two apart. It can be disabled with `render_answer_instructions=False`. |
 | Forecasting | The expected signals are shown in full in the reply. Points and intervals are shown as for temporal localization. |
 | Editing and generation | The expected signals are shown in full in the reply. |
 | Correspondence | Candidates are shown in task order. Each reply names the match by candidate number, starting at 1. Signal matches also give the channel name. In basic prompts, the caption of each candidate signal names it in the same way, such as `Candidate 2, channel x`. |
@@ -146,7 +146,7 @@ Some task types supply extra fields through subclasses of `TaskInputView`.
 | --- | --- |
 | `ClassificationInputView` | `label_set` |
 | `ScalarPredictionInputView` | `target_name`, `unit` |
-| `TemporalLocalizationInputView` | `mode` |
+| `TemporalLocalizationInputView` | `mode`, `named_events` |
 | `TSCorrespondenceInputView` | `candidates` |
 
 The `TaskTargetView` provides the input view, an optional rationale, and the targets in task order.

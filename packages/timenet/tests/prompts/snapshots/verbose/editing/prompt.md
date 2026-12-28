@@ -19,7 +19,7 @@ Record 1:
 ```
 
 ```text
-Reverse the ramp.
+Reverse the recording in time.
 ```
 
 ## Target
@@ -29,9 +29,9 @@ Record 1:
   Source: Axivity AX3
 ```
 
-<!-- signal: y, 0-30 s, 3000 values -->
-![y](signal-2-y.svg)
+<!-- signal: x, 0-30 s, 3000 values -->
+![x](signal-2-x.svg)
 
 ```text
-    Channel y: Wrist acceleration, unit g, 100 Hz, 0-30 s.
+    Channel x: Wrist acceleration, unit g, 100 Hz, 0-30 s.
 ```

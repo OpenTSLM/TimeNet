@@ -10,7 +10,7 @@ An exhaustive localization task for a recording without an event.
 ![x](signal-1-x.svg)
 
 ```text
-Where are the seizures in this recording?
+When is the sensor knocked or shaken?
 ```
 
 ## Target

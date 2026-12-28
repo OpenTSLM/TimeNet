@@ -428,6 +428,9 @@ class TemporalLocalizationInputView(TaskInputView):
     """The type of time location requested from the model is exposed to the renderer."""
 
     mode: LocalizationMode
+    named_events: bool
+    """Whether the reply gives a name with each event. This is the case for tasks that hold their answer in
+    ``target_annotations``. Such tasks have at least one event."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -542,7 +545,9 @@ def build_view(task: Task) -> BuiltView:
         )
         targets = _build_target_views(task)
     elif isinstance(task, TemporalLocalizationTask):
-        task_view = TemporalLocalizationInputView(**shared_attributes, mode=task.mode)
+        task_view = TemporalLocalizationInputView(
+            **shared_attributes, mode=task.mode, named_events=task.targets is None
+        )
         targets = _build_target_views(task, spans_are_targets=True)
         if not targets and task.mode is LocalizationMode.SPARSE:
             raise TimeFValidationError(

@@ -1,6 +1,6 @@
 # Task 2
 
-A localization task with a point on one channel and an interval of the whole Record as its answers.
+A localization task with a point on one of two channels and an interval on both as its answers.
 
 `BasicPromptRenderer(shuffle_options=False, show_options=True)`
 
@@ -13,12 +13,12 @@ A localization task with a point on one channel and an interval of the whole Rec
 ![y](signal-2-y.svg)
 
 ```text
-When does the subject take a step?
+When is the sensor knocked or shaken?
 ```
 
 ## Target
 
 ```text
-x: at 1.234567 s
-2-4 s
+x: at 3 s
+12-14 s
 ```

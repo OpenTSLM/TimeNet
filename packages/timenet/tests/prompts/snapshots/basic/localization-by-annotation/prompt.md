@@ -1,6 +1,6 @@
 # Task 2
 
-A localization task whose answers are annotations. Their names and times are only in the reply.
+A localization task whose answers are annotations, so the reply gives the name and the time of each.
 
 `BasicPromptRenderer(shuffle_options=False, show_options=True)`
 
@@ -10,12 +10,12 @@ A localization task whose answers are annotations. Their names and times are onl
 ![x](signal-1-x.svg)
 
 ```text
-Locate the onset and the noise.
+Locate the knock and the shake.
 ```
 
 ## Target
 
 ```text
-onset (at 1.5 s)
-noise (3-4 s)
+knock (at 3 s)
+shake (12-14 s)
 ```

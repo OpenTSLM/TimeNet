@@ -1,6 +1,6 @@
 # Task 2
 
-A localization task whose answers are annotations. Their names and times are only in the reply.
+A localization task whose answers are annotations, so the reply gives the name and the time of each.
 
 `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
@@ -19,13 +19,13 @@ Record 1:
 ```
 
 ```text
-Locate the onset and the noise.
-Answer with the time of each event, one per line, such as "1-2 s" or "at 5 s". If there are none, answer "No events".
+Locate the knock and the shake.
+Answer with the name and the time of each event, one per line, such as "<name> (1-2 s)" or "<name> (at 5 s)". If there are none, answer "No events".
 ```
 
 ## Target
 
 ```text
-onset (at 1.5 s)
-noise (3-4 s)
+knock (at 3 s)
+shake (12-14 s)
 ```
