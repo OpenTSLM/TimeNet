@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 import json
 from pathlib import Path
+from typing import Literal
 
 from _prompt_capture import ACCELERATION, WALMSLEY, Capture
 import numpy as np
@@ -28,11 +29,19 @@ from timenet.types import (
     Annotation,
     AnswerTask,
     ClassificationTask,
+    ForecastingTask,
+    LocalizationMode,
+    ScalarPredictionTask,
     StepInterval,
+    StepPoint,
     Task,
+    TemporalLocalizationTask,
     TimeInterval,
     TimePoint,
     TimeSeriesSpec,
+    TSCorrespondenceTask,
+    TSEditingTask,
+    TSGenerationTask,
 )
 
 
@@ -146,6 +155,144 @@ def _multi_label_task(capture: Capture) -> Task:
     return capture.replace(label_set=Capture.label_set(multi_label=True), targets=["sleep", "light"])
 
 
+def _wrist_record(*channels: Literal["x", "y", "z"]) -> Record:
+    """A Record with the given acceleration channels of one device."""
+    return Record(sources=[Source("Axivity AX3", signals=[Capture.acceleration(name) for name in channels])])
+
+
+def _scalar_task(capture: Capture) -> Task:
+    """A scalar task without a prompt, and with two values as its answer."""
+    return capture.add(
+        ScalarPredictionTask(inputs=[_wrist_record("x")], target_name="speed", unit="m/s", targets=[7.25, 4.75])
+    )
+
+
+def _prompted_scalar_task(capture: Capture) -> Task:
+    return capture.add(
+        ScalarPredictionTask(
+            inputs=[_wrist_record("x")],
+            prompt="Report the mean rate.",
+            target_name="mean_rate",
+            unit="bpm",
+            targets=60.0,
+        )
+    )
+
+
+def _localization_task(capture: Capture) -> Task:
+    """A sparse task whose answers are a point on one Signal, to the microsecond, and an interval of the Record."""
+    record = _wrist_record("x", "y")
+    [x, _] = record.sources[0].signals
+    return capture.add(
+        TemporalLocalizationTask(
+            inputs=[record],
+            prompt="When does the subject take a step?",
+            targets=[TimePoint.micros(1_234_567, time_series=(x,)), TimeInterval.seconds(2, 4)],
+        )
+    )
+
+
+def _localization_task_without_events(capture: Capture) -> Task:
+    """An exhaustive task whose empty target says that the recording holds no event."""
+    return capture.add(
+        TemporalLocalizationTask(
+            inputs=[_wrist_record("x")],
+            prompt="Where are the seizures in this recording?",
+            targets=[],
+            mode=LocalizationMode.EXHAUSTIVE,
+        )
+    )
+
+
+def _step_localization_task(capture: Capture) -> Task:
+    steps = _step_count(OrdinalAxis())
+    return capture.add(
+        TemporalLocalizationTask(
+            inputs=[Record(sources=[Source("pedometer", signals=[steps])])],
+            prompt="Where does the count rise?",
+            targets=[StepPoint(time_series=steps, start=1), StepInterval(time_series=steps, start=0, stop=2)],
+        )
+    )
+
+
+def _annotation_localization_task(capture: Capture) -> Task:
+    """A task whose answers are annotations of the Record and of a Signal, each with a span."""
+    record = _wrist_record("x")
+    [x] = record.sources[0].signals
+    onset = record.annotate(Annotation("onset", span=TimePoint.seconds(1.5)))
+    noise = x.annotate(Annotation("noise", span=TimeInterval.seconds(3, 4)))
+    return capture.add(
+        TemporalLocalizationTask(
+            inputs=[record], prompt="Locate the onset and the noise.", target_annotations=[onset, noise]
+        )
+    )
+
+
+def _forecasting_task(capture: Capture) -> Task:
+    future = _wrist_record("y")
+    capture.dataset.add_record(future)
+    return capture.add(
+        ForecastingTask(
+            inputs=[_wrist_record("x")], prompt="Forecast the next 30 s.", targets=future.sources[0].signals
+        )
+    )
+
+
+def _interval_forecasting_task(capture: Capture) -> Task:
+    """A forecasting task whose answer is a time after the scope, not a Signal."""
+    return capture.add(
+        ForecastingTask(
+            inputs=[_wrist_record("x")],
+            scope=TimeInterval.seconds(0, 10),
+            prompt="When does the next event happen?",
+            targets=TimeInterval.seconds(10, 20),
+        )
+    )
+
+
+def _editing_task(capture: Capture) -> Task:
+    edited = _wrist_record("y")
+    capture.dataset.add_record(edited)
+    return capture.add(TSEditingTask(inputs=[_wrist_record("x")], prompt="Reverse the ramp.", targets=edited))
+
+
+def _generation_task(capture: Capture) -> Task:
+    """A task without an input, whose answer is a Signal and two Records. Only the Records are numbered."""
+    records = [_wrist_record("x"), _wrist_record("y"), _wrist_record("z")]
+    for record in records:
+        capture.dataset.add_record(record)
+    [signal] = records[0].sources[0].signals
+    return capture.add(
+        TSGenerationTask(prompt="Generate a rising ramp, a falling ramp and a sine.", targets=[signal, *records[1:]])
+    )
+
+
+def _correspondence_task(capture: Capture, *, match_signal: bool = False) -> Task:
+    """Two channels to match with three candidates of two channels each.
+
+    The second candidate has a selected annotation on its Record, and one on a Signal.
+    """
+    candidates = [_wrist_record("x", "y"), _wrist_record("y", "z"), _wrist_record("x", "z")]
+    site = candidates[1].annotate(Annotation("site", value="clinic B"))
+    [y, _] = candidates[1].sources[0].signals
+    note = y.annotate(Annotation("note", value="loose strap"))
+    for candidate in candidates:
+        capture.dataset.add_record(candidate)
+    return capture.add(
+        TSCorrespondenceTask(
+            inputs=[_wrist_record("y", "z")],
+            prompt="Which candidate is from the same subject?",
+            candidate_records=candidates,
+            targets=y if match_signal else candidates[1],
+            input_annotations=[site, note],
+        )
+    )
+
+
+def _signal_correspondence_task(capture: Capture) -> Task:
+    return _correspondence_task(capture, match_signal=True)
+
+
 @dataclass(frozen=True)
 class SnapshotCase:
     """A renderer with its settings, and the task to render with it."""
@@ -157,7 +304,65 @@ class SnapshotCase:
     """What the case shows, for a reviewer of the snapshot. It goes below the title of ``prompt.md``."""
 
 
+TASK_TYPE_CASES: dict[str, tuple[Callable[[Capture], Task], str]] = {
+    "scalar": (
+        _scalar_task,
+        "A scalar task without a prompt: the quantity and the unit form the question, and the reply holds only the values.",
+    ),
+    "prompted-scalar": (
+        _prompted_scalar_task,
+        "A scalar task with a prompt. Only the verbose renderer adds the quantity and the unit.",
+    ),
+    "localization": (
+        _localization_task,
+        "A localization task with a point on one channel and an interval of the whole Record as its answers.",
+    ),
+    "localization-without-events": (
+        _localization_task_without_events,
+        "An exhaustive localization task for a recording without an event.",
+    ),
+    "localization-in-steps": (
+        _step_localization_task,
+        "A localization task on a Signal that is indexed by step.",
+    ),
+    "localization-by-annotation": (
+        _annotation_localization_task,
+        "A localization task whose answers are annotations. Their names and times are only in the reply.",
+    ),
+    "forecasting": (
+        _forecasting_task,
+        "A forecasting task with a Signal as its answer.",
+    ),
+    "interval-forecasting": (
+        _interval_forecasting_task,
+        "A forecasting task that asks for the time of the next event, with an interval as its answer.",
+    ),
+    "editing": (
+        _editing_task,
+        "An editing task with a Record as its answer.",
+    ),
+    "generation": (
+        _generation_task,
+        "A generation task without an input. The answer is a Signal and two Records.",
+    ),
+    "correspondence": (
+        _correspondence_task,
+        "A matching task with three candidates of two channels. The second has an annotation on its Record and one on a Signal.",
+    ),
+    "signal-correspondence": (
+        _signal_correspondence_task,
+        "The same matching task with one Signal of a candidate as its answer.",
+    ),
+}
+"""Tasks of the types other than classification and answer, which both renderers show with their default settings."""
+
+
 SNAPSHOT_CASES: dict[str, SnapshotCase] = {
+    **{
+        f"{renderer.type}/{name}": SnapshotCase(renderer, make_task, description=description)
+        for renderer in (BasicPromptRenderer(), VerbosePromptRenderer())
+        for name, (make_task, description) in TASK_TYPE_CASES.items()
+    },
     "basic/classification": SnapshotCase(
         BasicPromptRenderer(),
         _classification_task,

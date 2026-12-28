@@ -9,6 +9,7 @@ from typing_extensions import override
 
 from timenet.prompts.formatting import (
     as_separate_lines,
+    describe_candidate,
     render_annotation_line,
     scalar_question,
     shuffle_label_set,
@@ -58,7 +59,7 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
         prompt += annotations_prompt(task.dataset_annotations)
         if isinstance(task, TSCorrespondenceInputView):
             for number, candidate in enumerate(task.candidates, start=1):
-                prompt += record_prompt(candidate, name=f"Candidate {number}")
+                prompt += candidate_prompt(number, candidate)
         prompt += question_prompt(task, show_options=self.show_options)
         return prompt
 
@@ -68,22 +69,47 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
         return target_prompt(task)
 
 
-def record_prompt(record: RecordView, *, name: str | None = None) -> PromptBuilder:
-    """Signals are shown before the name of a candidate and before annotations on records and sources."""
+def record_prompt(record: RecordView) -> PromptBuilder:
+    """Signals are shown before annotations on records and sources."""
     prompt = signals_prompt(record)
-    if name is not None:
-        prompt.add_text(name)
     prompt += annotations_prompt(record.annotations)
     prompt += annotations_prompt(source_annotations(record))
     return prompt
 
 
-def signals_prompt(record: RecordView) -> PromptBuilder:
-    """Add each Signal of the Record, with its annotations as its caption."""
+def candidate_prompt(number: int, candidate: RecordView) -> PromptBuilder:
+    """Each Signal of a candidate has the candidate's number and its channel in its caption.
+
+    Annotations on the Record and its Sources follow the Signals, below a line with the candidate's number.
+
+    Returns:
+        A builder with the Signals and annotations of the candidate.
+    """
+    prompt = signals_prompt(candidate, candidate_number=number)
+    annotations = [*candidate.annotations, *source_annotations(candidate)]
+    if annotations:
+        prompt.add_text(f"{describe_candidate(number)}:")
+        prompt += annotations_prompt(annotations)
+    return prompt
+
+
+def signals_prompt(record: RecordView, *, candidate_number: int | None = None) -> PromptBuilder:
+    """Add each Signal of the Record, with its annotations as its caption.
+
+    Args:
+        record: The Record.
+        candidate_number: The number of the Record in the list of candidates. The caption then starts with a line
+            such as ``Candidate 2, channel x``.
+
+    Returns:
+        A builder with the Signals.
+    """
     prompt = PromptBuilder()
     for signal in record.signals:
-        caption = as_separate_lines(map(render_annotation_line, signal.annotations))
-        prompt.add_signal(signal, caption=caption or None)
+        lines = [render_annotation_line(annotation) for annotation in signal.annotations]
+        if candidate_number is not None:
+            lines.insert(0, describe_candidate(candidate_number, signal.name))
+        prompt.add_signal(signal, caption=as_separate_lines(lines) or None)
     return prompt
 
 

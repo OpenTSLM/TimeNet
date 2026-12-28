@@ -8,6 +8,7 @@ from pydantic import StrictBool, model_validator
 from typing_extensions import override
 
 from timenet.prompts.formatting import (
+    NO_EVENTS,
     as_separate_lines,
     describe_annotation,
     describe_span,
@@ -39,6 +40,7 @@ from timenet.prompts.views import (
     StepIntervalView,
     TaskInputView,
     TaskTargetView,
+    TemporalLocalizationInputView,
     TimeIntervalView,
     TSCorrespondenceInputView,
 )
@@ -62,8 +64,8 @@ class VerbosePromptRenderer(TimeFModel, PromptRenderer):
     """How to list the options of a label set and how the reply gives them. The default lists them with a dash,
     without markers, in the label set's order, and the reply gives the names."""
     render_answer_instructions: StrictBool = True
-    """Write the sentence that says how many labels to answer with after the question. Turn it off for a dataset
-    whose prompts say how to answer, such as TSAQA."""
+    """Write the sentence that says how to answer after the question of a classification or localization task. Turn
+    it off for a dataset whose prompts say how to answer, such as TSAQA."""
 
     @model_validator(mode="after")
     def _check_that_a_random_reply_is_explained(self) -> Self:
@@ -132,7 +134,11 @@ class VerbosePromptRenderer(TimeFModel, PromptRenderer):
         """Render the question: either the task's own prompt, or else the question from the label set."""
         prompt = PromptBuilder()
         if not isinstance(task, ClassificationInputView):
-            return prompt.add_text(task.prompt) if task.prompt else prompt
+            if task.prompt:
+                prompt.add_text(task.prompt)
+            if isinstance(task, TemporalLocalizationInputView) and self.render_answer_instructions:
+                prompt.add_text(render_localization_instructions(task))
+            return prompt
         prompt.add_text(task.prompt or "Question: Which label matches the input?")
         if line := label_set_line(task.label_set):
             prompt.add_text(line)
@@ -288,6 +294,21 @@ def render_answer_instructions(label_set: LabelSetView, settings: OptionSettings
     if label_set.multi_label:
         return f"Answer with the {what} of every option that applies, one per line."
     return f"Answer with the {what} of one option."
+
+
+def render_localization_instructions(task: TemporalLocalizationInputView) -> str:
+    """Return the sentences that say how to write the located events.
+
+    The text depends only on whether the input Signals are indexed by time or by step. It is the same for sparse and
+    exhaustive tasks, so that it does not tell whether the inputs hold an event.
+    """
+    signals = [signal for record in task.input_records for signal in record.signals]
+    in_steps = bool(signals) and all(signal.scoped_signal.is_ordinal for signal in signals)
+    unit, examples = ("position", '"steps 1-2" or "at step 5"') if in_steps else ("time", '"1-2 s" or "at 5 s"')
+    return (
+        f"Answer with the {unit} of each event, one per line, such as {examples}. "
+        f'If there are none, answer "{NO_EVENTS}".'
+    )
 
 
 def reply_line(target: str, markers: dict[str, str], settings: OptionSettings) -> str:

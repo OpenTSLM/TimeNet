@@ -101,9 +101,10 @@ task order.
 | --- | --- |
 | Classification and answer | Each label or answer is shown on its own line. Line breaks in labels raise `TimeFValidationError`. |
 | Scalar prediction | The reply contains the expected values. Quantity and unit are shown where available. In basic prompts, they are used to form a question if the task has no prompt. |
-| Temporal localization | Points and intervals are shown in seconds or steps. Interval ends are excluded. Target annotations are shown with their keys and spans. |
-| Forecasting, editing and generation | The expected signals are shown in full in the reply. |
-| Correspondence | Candidates are shown in task order. Each reply names the match by candidate number, starting at 1. Signal matches also give the channel name. |
+| Temporal localization | Points and intervals are shown in seconds or steps. Interval ends are excluded. Target annotations are shown with their keys and spans. If an exhaustive task has no target, the reply is `No events`. A sparse task without a target raises `TimeFValidationError`. In verbose prompts, a sentence after the question says how to write the events. It can be disabled with `render_answer_instructions=False`. |
+| Forecasting | The expected signals are shown in full in the reply. Points and intervals are shown as for temporal localization. |
+| Editing and generation | The expected signals are shown in full in the reply. |
+| Correspondence | Candidates are shown in task order. Each reply names the match by candidate number, starting at 1. Signal matches also give the channel name. In basic prompts, the caption of each candidate signal names it in the same way, such as `Candidate 2, channel x`. |
 
 Set `candidate_records` on correspondence tasks before rendering. Rendering raises
 `TimeFValidationError` if the list is empty.

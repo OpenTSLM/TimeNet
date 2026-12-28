@@ -23,10 +23,15 @@ from timenet.prompts.views import (
     SpanView,
     StepPointView,
     TaskTargetView,
+    TemporalLocalizationInputView,
     TimeIntervalView,
     TimePointView,
 )
 from timenet.types import ureg
+
+
+NO_EVENTS = "No events"
+"""The reply to a localization task whose inputs hold no event."""
 
 
 def as_separate_lines(items: Iterable[object]) -> str:
@@ -143,6 +148,15 @@ def scalar_question(task: ScalarPredictionInputView) -> PromptBuilder:
     return prompt
 
 
+def describe_candidate(number: int, channel: str | None = None) -> str:
+    """Name a candidate, or one of its Signals, in the same words in the input and in the reply.
+
+    Returns:
+        Text such as ``Candidate 2`` or ``Candidate 2, channel x``.
+    """
+    return f"Candidate {number}" + (f", channel {channel}" if channel else "")
+
+
 def _span_target(item: SpanTargetView) -> str:
     prefix = ", ".join(item.channels) + ": " if item.channels else ""
     return prefix + describe_span(item.span)
@@ -164,12 +178,20 @@ def target_prompt(
     record_prompt: Callable[[int, RecordView], PromptBuilder] = _plain_record,
     signal_prompt: Callable[[SignalView], PromptBuilder] = _plain_signal,
 ) -> PromptBuilder:
-    """Reply items are rendered in task order after any rationale."""
+    """Reply items are rendered in task order after any rationale.
+
+    The reply to a localization task without a target is ``No events``.
+
+    Returns:
+        A builder with the rationale, if any, and the reply.
+    """
     prompt = PromptBuilder()
     if isinstance(task.input_view, ClassificationInputView):
         validate_label_set(task.input_view.label_set)
     if task.rationale is not None:
         prompt.add_text(task.rationale, "")
+    if not task.targets and isinstance(task.input_view, TemporalLocalizationInputView):
+        prompt.add_text(NO_EVENTS)
     record_numbers = count(1)
     for item in task.targets:
         if isinstance(item, RecordView):
@@ -179,7 +201,7 @@ def target_prompt(
         elif isinstance(item, AnnotationView):
             prompt.add_text(describe_annotation(item))
         elif isinstance(item, CandidateMatch):
-            prompt.add_text(f"Candidate {item.number}" + (f", channel {item.channel}" if item.channel else ""))
+            prompt.add_text(describe_candidate(item.number, item.channel))
         elif isinstance(item, SpanTargetView):
             prompt.add_text(_span_target(item))
         elif isinstance(item, str):

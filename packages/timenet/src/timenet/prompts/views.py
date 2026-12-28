@@ -544,7 +544,15 @@ def build_view(task: Task) -> BuiltView:
     elif isinstance(task, TemporalLocalizationTask):
         task_view = TemporalLocalizationInputView(**shared_attributes, mode=task.mode)
         targets = _build_target_views(task, spans_are_targets=True)
-    elif isinstance(task, ForecastingTask | TSEditingTask | TSGenerationTask):
+        if not targets and task.mode is LocalizationMode.SPARSE:
+            raise TimeFValidationError(
+                "a sparse localization task without a target has no answer, because it does not say what the "
+                "unmarked time holds; use the exhaustive mode if the inputs hold no event"
+            )
+    elif isinstance(task, ForecastingTask):
+        task_view = TaskInputView(**shared_attributes)
+        targets = _build_target_views(task, spans_are_targets=True)
+    elif isinstance(task, TSEditingTask | TSGenerationTask):
         task_view = TaskInputView(**shared_attributes)
         targets = _build_target_views(task)
     elif isinstance(task, TSCorrespondenceTask):
@@ -600,7 +608,7 @@ def _build_target_views(task: PromptTask, *, spans_are_targets: bool = False) ->
         if isinstance(value, Span) and not spans_are_targets:
             raise TimeFValidationError(
                 f"a {type(task).__name__} has a span as a target, but a span is an answer only in a "
-                "TemporalLocalizationTask"
+                "TemporalLocalizationTask or a ForecastingTask"
             )
         views.append(_target_item(value))
     return tuple(views)
