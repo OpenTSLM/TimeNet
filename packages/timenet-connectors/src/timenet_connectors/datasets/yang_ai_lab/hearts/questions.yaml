@@ -1,0 +1,135 @@
+# The questions of the 30 task folders, adapted from the pinned HEARTS reference harness.
+# A question describes the input and the task. The answer formats of the benchmark are in answer_formats.yaml.
+
+cgmacros/a1c_classification: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL. Predict the disease status of the subject from the entire CGM time series. There are 3 different statuses: normal, prediabetes, and diabetes.
+cgmacros/cgm_stat_calculation: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL. Calculate the percentage of time that the CGM is below and above the normal range (70 - 180 mg/dL). Give the percentage of time below 70 mg/dL first, then the percentage of time above 180 mg/dL.
+cgmacros/fasting_glu_prediction: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL. Predict the subject's fasting blood glucose value (in mg/dL) from the entire CGM time series.
+cgmacros/iauc_calculation: |-
+  The continuous glucose monitor (CGM) data for the 2 hours after a meal is given as glucose values in mg/dL. The time axis starts when the meal starts.
+  Calculate the incremental Area Under the Curve (iAUC) of the postprandial glucose response, with time in minutes. Use the first CGM value as the baseline.
+cgmacros/meal_react_comparison: |-
+  Two continuous glucose monitor (CGM) windows are given as glucose values in mg/dL. Each is a 4-hour window (1 hour before and 3 hours after a meal), and the two windows are from two different subjects. The annotation 'window' names the windows A and B. Both subjects ate a meal with similar carbohydrate and calorie content, but one subject is normal (non-diabetes) and the other has prediabetes or diabetes.
+
+  Decide which window (A or B) is from the normal subject.
+cgmacros/meal_time_localization: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL. There is exactly one meal event in this 2-hour window. Find the time, counted from the start of the window, at which the meal starts.
+cgmacros/meal_forecasting: |-
+  The continuous glucose monitor (CGM) data of this subject's first three days is given as glucose values in mg/dL, for your reference.
+  All meal events of the first three days are given as annotations at the time of each meal: 'meal_type' names the meal, and 'calories', 'carbs', 'protein', 'fat' and 'fiber' give its content. These meal events are for your reference.
+  The CGM data for the 1 hour before the following meal event is also given.
+  A meal event occurred at $meal_time. The annotation 'meal_time' marks it.
+  Forecast the CGM values (in mg/dL) for the 30 minutes after the meal starts, with one value per minute.
+cgmacros/meal_forecasting_meal_info: |-
+  The continuous glucose monitor (CGM) data of this subject's first three days is given as glucose values in mg/dL, for your reference.
+  All meal events of the first three days are given as annotations at the time of each meal: 'meal_type' names the meal, and 'calories', 'carbs', 'protein', 'fat' and 'fiber' give its content. These meal events are for your reference.
+  The CGM data for the 1 hour before the following meal event is also given.
+  A meal event occurred at $meal_time. The annotation 'meal_time' marks it. The information for this meal is: $meal_info.
+  Forecast the CGM values (in mg/dL) for the 30 minutes after the meal starts, with one value per minute.
+cgmacros/meal_forecasting_no_ref: |-
+  The continuous glucose monitor (CGM) data for the 1 hour before the following meal event is given as glucose values in mg/dL.
+  A meal event occurred at $meal_time. The annotation 'meal_time' marks it.
+  Forecast the CGM values (in mg/dL) for the 30 minutes after the meal starts, with one value per minute.
+cgmacros/meal_forecasting_no_ref_meal_info: |-
+  The continuous glucose monitor (CGM) data for the 1 hour before the following meal event is given as glucose values in mg/dL.
+  A meal event occurred at $meal_time. The annotation 'meal_time' marks it. The information for this meal is: $meal_info.
+  Forecast the CGM values (in mg/dL) for the 30 minutes after the meal starts, with one value per minute.
+cgmacros/meal_img_classification: |-
+  The continuous glucose monitor (CGM) data for the 4 hours around a meal event (1 hour before and 3 hours after) is given as glucose values in mg/dL. A meal event occurred at $meal_time. The annotation 'meal_time' marks it.
+  The 4 possible meal image options are given as the images a.jpg, b.jpg, c.jpg and d.jpg, in this order.
+  Choose which image is most likely this meal, based on the CGM data.
+cgmacros/non_meal_imputation_calories: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL, together with the activity calories (an estimate by a smartwatch of the calories burned in the past minute).
+  In this 2-hour window, a 30-min segment of CGM readings is corrupted (set to 0), from $mask_start to $mask_end. The annotation 'cgm_mask' marks this segment. Impute the missing CGM values in this segment, using the calories and the remaining CGM data.
+cgmacros/non_meal_imputation_cgm_only: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL.
+  In this 2-hour window, a 30-min segment of CGM readings is corrupted (set to 0), from $mask_start to $mask_end. The annotation 'cgm_mask' marks this segment. Impute the missing CGM values in this segment, using the remaining CGM data.
+cgmacros/non_meal_imputation_hr: |-
+  The continuous glucose monitor (CGM) data of one subject is given as glucose values in mg/dL, together with the heart rate (HR, in beats per minute).
+  In this 2-hour window, a 30-min segment of CGM readings is corrupted (set to 0), from $mask_start to $mask_end. The annotation 'cgm_mask' marks this segment. Impute the missing CGM values in this segment, using the heart rate and the remaining CGM data.
+coswara/audio_classification: |-
+  One audio recording is given.
+
+  Classify the audio as one of the following categories:
+  - speech: spoken words or sounds like counting or vowels
+  - cough: coughing sounds
+  - breathing: breathing sounds (deep or shallow)
+coswara/cough_covid_status_classification: |-
+  One audio recording of a cough is given.
+
+  Based on the sound of the cough, classify the subject as either healthy or covid positive.
+coswara/cough_covid_status_classification_with_symptoms: |-
+  One audio recording of a cough is given, together with the subject's symptoms.
+
+  Symptoms: $symptoms
+
+  Based on the sound of the cough and the symptoms, classify the subject as either healthy or covid positive.
+coswara/cough_covid_status_classification_symptoms_only: |-
+  The symptoms of one subject are given.
+
+  Symptoms: $symptoms
+
+  Based on the symptoms, classify the subject as either healthy or covid positive.
+coswara/speech_covid_status_classification: |-
+  One audio recording of speech is given.
+
+  Based on the sound of the speech, classify the subject as either healthy or covid positive.
+coughvid/cough_detection_good_qual: |-
+  One audio recording is given, which is sampled at 48 kHz. Analyze the audio and determine if a cough is present in the recording.
+coughvid/cough_detection_poor_qual: |-
+  One audio recording is given, which is sampled at 48 kHz. Analyze the audio and determine if a cough is present in the recording.
+coughvid/covid_status_classification: |-
+  One audio recording is given, which is sampled at 48 kHz. Analyze the audio and determine if the subject has COVID-19.
+coughvid/diagnosis_classification: |-
+  One audio recording is given, which is sampled at 48 kHz. Analyze the audio and determine the most likely diagnosis from the following options:
+  - upper_infection
+  - lower_infection
+  - obstructive_disease
+  - COVID-19
+  - healthy_cough
+coughvid/health_status_classification: |-
+  One audio recording is given, which is sampled at 48 kHz. Analyze the audio and determine if the subject is healthy.
+
+  Healthy is defined as the subject having no underlying health conditions that can be recognized from the audio.
+coughvid/mfcc_mean_std: |-
+  One audio recording is given, which is sampled at 48 kHz. Calculate the Mel Frequency Cepstral Coefficients (MFCCs) with 13 coefficients, then compute the mean and standard deviation of each MFCC over time. Give the 13 means first, then the 13 standard deviations.
+harespod/altitude_ranking_respiration: |-
+  You are given three 5-minute segments of respiration signals. The annotation 'segment' names the segments A, B and C. Each segment corresponds to one of the altitude ranges provided below:
+
+  - 1.5k-2k meters
+  - 2k-2.5k meters
+  - 2.5k-3k meters
+  - 3k-3.5k meters
+  - 3.5k-4k meters
+
+  Your task is to analyze the respiration signals and rank the segments from highest altitude to lowest altitude.
+harespod/altitude_ranking_spo2: |-
+  You are given three 5-minute segments of SpO2 (oxygen saturation) signals. The annotation 'segment' names the segments A, B and C. Each segment corresponds to one of the altitude ranges provided below:
+
+  - 1.5k-2k meters
+  - 2k-2.5k meters
+  - 2.5k-3k meters
+  - 3k-3.5k meters
+  - 3.5k-4k meters
+
+  Your task is to analyze the SpO2 signals and rank the segments from highest altitude to lowest altitude.
+harespod/hr_resp_pairing: |-
+  You are given 5-minute segments of respiration and heart rate signals from the same subject at different altitude phases.
+
+  The two respiration signals are given first. The annotation 'segment' names them A and B.
+
+  The two heart rate signals are the candidates 1 and 2.
+
+  Your task is to analyze the signals and pair which heart rate signal corresponds to which respiration signal, based on them being from the same altitude phase. The pairing should reflect which heart rate matches which respiration from the same phase.
+harespod/spo2_resp_pairing: |-
+  You are given 5-minute segments of respiration and SpO2 (oxygen saturation) signals from the same subject at different altitude phases.
+
+  The two respiration signals are given first. The annotation 'segment' names them A and B.
+
+  The two SpO2 signals are the candidates 1 and 2.
+
+  Your task is to analyze the signals and pair which SpO2 signal corresponds to which respiration signal, based on them being from the same altitude phase. The pairing should reflect which SpO2 matches which respiration from the same phase.
+vctk/waveform_temporal_direction_detection: |-
+  A raw audio waveform is given. This is a mono audio signal sampled at 16000 Hz. The waveform may be playing forward (normal) or time-reversed (backward). Speaker: $speaker (accent: $accent). Determine whether the waveform is playing in the forward direction or has been time-reversed.
