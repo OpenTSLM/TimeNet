@@ -10,7 +10,8 @@ Each classification task draws its target from one closed set. The ``name`` anno
 ``LabelSet`` holds the annotation key whose values the set lists. The tasks that ask one question
 share one set.
 
-No task carries a prompt. The release states no question in words.
+Only the localization tasks have a prompt. The release states no question in words. The other tasks
+state what they ask in their label set or target name, and a localization task has neither.
 """
 
 from collections.abc import Iterator, Sequence
@@ -73,6 +74,11 @@ CONDITIONS = LabelSet(
     [str(one) for one in Condition],
     annotations=[Annotation("name", value=str(AnnotationKey.CONDITION))],
 )
+
+# The questions of the two localization tasks. Both ask about the whole recording, so without a
+# prompt nothing tells them apart.
+SLEEP_PERIOD_PROMPT = "When does the subject sleep? Give one interval, from the start of the first sleep epoch to the end of the last one."
+LIGHTS_OFF_PROMPT = "When were the lights turned off?"
 
 
 def build_epoch_tasks(recording_id: str, span_annotations: Sequence[Annotation]) -> Iterator[ClassificationTask]:
@@ -193,6 +199,7 @@ def build_record_tasks(
     night = find_sleep_period(span_annotations)
     if night is not None:
         yield TemporalLocalizationTask(
+            prompt=SLEEP_PERIOD_PROMPT,
             targets=night,
             # The interval does not tile the recording. A cassette recording is mostly wake on
             # either side of one night, and that time is unmarked rather than something else.
@@ -356,6 +363,7 @@ def build_lights_off_task(
         return None
 
     return TemporalLocalizationTask(
+        prompt=LIGHTS_OFF_PROMPT,
         targets=at,
         mode=LocalizationMode.SPARSE,
     )

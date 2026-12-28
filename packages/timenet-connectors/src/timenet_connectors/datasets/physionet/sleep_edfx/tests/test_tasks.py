@@ -98,7 +98,7 @@ def test_every_task_shares_the_stage_label_set():
     assert all(one.label_set is tasks.SLEEP_STAGES for one in built)
 
 
-def test_no_task_carries_a_prompt():
+def test_no_epoch_task_carries_a_prompt():
     built = list(tasks.build_epoch_tasks(_RECORDING_ID, [_stage("Sleep stage 2", 0, 60)]))
     assert all(one.prompt is None for one in built)
 
@@ -257,6 +257,15 @@ def test_a_trailing_unscored_entry_does_not_bound_the_night():
 
 def test_a_scoring_with_no_sleep_gives_no_night():
     assert tasks.find_sleep_period([_stage("Sleep stage W", 0, 100 * 30)]) is None
+
+
+def test_the_two_localization_tasks_of_a_recording_ask_different_questions():
+    stages = [_stage("Sleep stage 2", 3600, 25200)]
+    night = _pick(list(tasks.build_record_tasks(_RECORDING_ID, _CASSETTE_FACTS, stages)), TemporalLocalizationTask)
+    lights = tasks.build_lights_off_task(_RECORDING_ID, _SESSION, [_fact(AnnotationKey.LIGHTS_OFF, "22:30:00", 1800)])
+    assert lights is not None
+    assert "sleep" in str(read_value(night.prompt))
+    assert "lights" in str(read_value(lights.prompt))
 
 
 def test_the_localization_task_is_sparse_and_names_no_series():

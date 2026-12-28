@@ -136,9 +136,10 @@ such as cross-task derivations, do not run. Each task carries its own `inputs`.
 **The stream reads no file.** It expands the sleep-stage annotations that the records already
 carry. A second read of the hypnograms can let the tasks and the annotations disagree.
 
-**The connector invents no prompt.** The release states no question in words. A consumer who wants
-a prompted form composes it from the task type and the label set, and different consumers word it
-differently.
+**Only the localization tasks have a prompt.** The release states no question in words. A label set
+or a target name says what the other tasks ask, so a consumer who wants a prompted form composes it
+from those. A localization task has neither, and the two of a recording differ only in what they ask.
+Their prompts are in `tasks.py`, and the wording is this connector's.
 
 ## Inconsistencies
 
