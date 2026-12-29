@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: tsibbledata/aus-retail-forecast
+dataset_version: 1.0.0
+name: Australian retail turnover forecasting
+description: >-
+  The monthly retail turnover in Australia in millions of Australian dollars, by industry and by
+  state or territory, from the Australian Bureau of Statistics (catalogue 8501.0, table 11, original
+  series). There are 115 series. Most start in April 1982. Those of the Northern Territory start in
+  April 1988, and two series of Queensland in July 1998.
+
+  Each task gives up to 512 past months and asks for the next 16 months. TimeNet derived these
+  windows from the series. They are not published by the authors.
+
+  The M4 competition contains many of these series, and GIFT-Eval includes M4. One group of M4
+  series, with an earlier classification of the industries, has its test months from December 2004
+  to May 2006. Another has them from July 2015 to December 2016. All months from December 2004 on
+  are therefore left out of every series. The source continues to December 2018. Two series of
+  Tasmania start after this cut and are not included.
+
+  The source also has the turnover of five groups of industries. A group is left out if the source
+  has all its industries over the same months, because it is only their sum. The group of food
+  retailing is included for the Northern Territory, Queensland and Tasmania, where some of its
+  industries are missing for some or all months.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://github.com/vincentarelbundock/Rdatasets/blob/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/tsibbledata/aus_retail.csv
+source_revision: 1dcc2bf5f955cc1224a3e1307256e1fe86b68dae
+citation: >-
+  Australian Bureau of Statistics. Retail Trade, Australia, catalogue 8501.0, table 11. O'Hara-Wild,
+  M., Hyndman, R., Wang, E., and Godahewa, R. (2022). tsibbledata: Diverse Datasets for 'tsibble'. R
+  package version 0.4.1. https://cran.r-project.org/package=tsibbledata. Makridakis, S., Spiliotis,
+  E., and Assimakopoulos, V. (2020). The M4 Competition: 100,000 time series and 61 forecasting
+  methods. International Journal of Forecasting, 36(1), 54-74. Arel-Bundock, V. Rdatasets: a
+  collection of datasets originally distributed in various R packages.
+  https://vincentarelbundock.github.io/Rdatasets/.
+access: open
+domains:
+  - economics
+tags:
+  - forecasting
+  - retail
+  - australia
+  - m4
+  - monthly

@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: uci/seoul-bike-forecast
+dataset_version: 1.0.0
+name: Seoul bike sharing demand forecasting
+description: >-
+  The number of public bikes rented per hour in Seoul, from 2017-12-01 00:00 to 2018-11-30 23:00 in
+  local time (UTC+9, without daylight saving time). It is one series of 8,760 hours.
+
+  Each task gives up to 512 past hours and asks for the next 16 hours. TimeNet derived these windows
+  from the series. They are not published by the authors. Nothing is held out, because the source names
+  no test period.
+
+  The source marks 295 hours on 13 days as not functioning and gives them a count of 0. This dataset
+  holds them as missing. The city reports between 25,557 and 61,525 rentals for each of these days, so
+  the zeros are not observations.
+
+  The daily sums are lower than the totals that the city publishes: by about a tenth in January 2018 and
+  by more than 40 percent at the end of November 2018. The authors do not explain the difference. Read
+  the values as the counts of this table, not as all rentals in the city, and be careful with the trend.
+
+  The weather, season and holiday columns of the source are not included.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://archive.ics.uci.edu/dataset/560/seoul+bike+sharing+demand
+source_revision: 10.24432/C5F62R
+citation: >-
+  Veerappampalayam Easwaramoorthy, S. (2020). Seoul Bike Sharing Demand [Dataset]. UCI Machine Learning
+  Repository. https://doi.org/10.24432/C5F62R.
+  Sathishkumar, V. E., Park, J., and Cho, Y. (2020). Using data mining techniques for bike sharing demand
+  prediction in metropolitan city. Computer Communications, 153, 353-366.
+  https://doi.org/10.1016/j.comcom.2020.02.007.
+access: open
+domains:
+  - transport
+tags:
+  - forecasting
+  - uci
+  - bike-sharing
+  - hourly
+  - has-data-fixes
+data_fixes:
+  - Mark the 295 hours that the source labels as not functioning as missing. The source gives them a count of 0.

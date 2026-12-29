@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: uci/tetouan-forecast
+dataset_version: 1.0.0
+name: Tetouan city power consumption forecasting
+description: >-
+  The power consumption of the three electricity distribution networks (zones) of the city of Tetouan in
+  northern Morocco, every 10 minutes from 2017-01-01 00:00 to 2017-12-30 23:50. The three zones are the
+  targets of one series with 52,416 steps and no missing values.
+
+  Each task gives up to 512 past steps and asks for the next 16 steps. TimeNet derived these windows from
+  the series. They are not published by the authors.
+
+  The UCI page does not state the unit. TimeNet uses kilowatts: other users of the table name this unit,
+  and the sum of the zones, about 71 megawatts on average, fits a city of this size. The authors do not
+  name the clock either. No hour is missing or repeated on the days in 2017 when Morocco changed its
+  clocks.
+
+  Nothing is held out, because the source names no test period. The weather columns of the source are not
+  included.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://archive.ics.uci.edu/dataset/849/power+consumption+of+tetouan+city
+source_revision: 10.24432/C5B034
+citation: >-
+  Salam, A., and El Hibaoui, A. (2018). Power Consumption of Tetouan City [Dataset]. UCI Machine Learning
+  Repository. https://doi.org/10.24432/C5B034.
+  Salam, A., and El Hibaoui, A. (2018). Comparison of Machine Learning Algorithms for the Power
+  Consumption Prediction: Case Study of Tetouan city. 6th International Renewable and Sustainable Energy
+  Conference (IRSEC), 1-5.
+access: open
+domains:
+  - energy
+tags:
+  - forecasting
+  - uci
+  - electricity-load
+  - 10-minute

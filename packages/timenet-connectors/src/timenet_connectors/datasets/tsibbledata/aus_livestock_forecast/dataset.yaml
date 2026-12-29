@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: tsibbledata/aus-livestock-forecast
+dataset_version: 1.0.0
+name: Australian livestock slaughter forecasting
+description: >-
+  The monthly number of animals slaughtered in Australia, for seven kinds of animals and eight
+  states and territories, from the Australian Bureau of Statistics (catalogue 7218.0.55.001,
+  original series). There are 47 series. They start between July 1972 and July 1978. The bureau
+  rounds the numbers to 100 animals.
+
+  Each task gives up to 512 past months and asks for the next 16 months. TimeNet derived these
+  windows from the series. They are not published by the authors.
+
+  The M4 competition contains many of these series, and GIFT-Eval includes M4. The earliest test
+  month of these M4 series is March 2015. All months from March 2015 on are left out of every
+  series. The source continues to December 2018.
+
+  The series of all cattle without calves are left out where the source also has their two parts,
+  bulls, bullocks and steers, and cows and heifers. The Australian Capital Territory has no series
+  of cows and heifers, so its series of all cattle is included.
+
+  The numbers of the two territories end in long runs of zeros, which are left out (see data_fixes).
+  Shorter runs of zeros inside these series are kept.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://github.com/vincentarelbundock/Rdatasets/blob/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/tsibbledata/aus_livestock.csv
+source_revision: 1dcc2bf5f955cc1224a3e1307256e1fe86b68dae
+citation: >-
+  Australian Bureau of Statistics. Livestock and Meat, Australia, December 2018, catalogue
+  7218.0.55.001, tables 1 to 7. O'Hara-Wild, M., Hyndman, R., Wang, E., and Godahewa, R. (2022).
+  tsibbledata: Diverse Datasets for 'tsibble'. R package version 0.4.1.
+  https://cran.r-project.org/package=tsibbledata. Makridakis, S., Spiliotis, E., and Assimakopoulos,
+  V. (2020). The M4 Competition: 100,000 time series and 61 forecasting methods. International
+  Journal of Forecasting, 36(1), 54-74. Arel-Bundock, V. Rdatasets: a collection of datasets
+  originally distributed in various R packages. https://vincentarelbundock.github.io/Rdatasets/.
+access: open
+domains:
+  - economics
+tags:
+  - forecasting
+  - livestock
+  - agriculture
+  - australia
+  - m4
+  - monthly
+  - has-data-fixes
+data_fixes:
+  - >-
+    Leave out 2,714 zeros at the end of 11 series of the Northern Territory and the Australian
+    Capital Territory. They stand for numbers that the bureau does not publish, or for a territory
+    without abattoirs.

@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: fpp3/aus-births-forecast
+dataset_version: 1.0.0
+name: Australian births forecasting
+description: >-
+  The monthly number of births in each of the six states and two territories of Australia, by month
+  of birth, from January 1975 to December 2021. The data come from the Australian Bureau of
+  Statistics. There are eight series of 564 months without missing values. The total of Australia is
+  not included.
+
+  Each task gives up to 512 past months and asks for the next 16 months. TimeNet derived these
+  windows from the series. They are not published by the authors.
+
+  Births that were registered late may be missing from the last months.
+
+  Nothing is held out, because the source names no test period and no series was found in the M1, M3
+  and M4 competitions.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://github.com/vincentarelbundock/Rdatasets/blob/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/fpp3/aus_births.csv
+source_revision: 1dcc2bf5f955cc1224a3e1307256e1fe86b68dae
+citation: >-
+  Australian Bureau of Statistics. Births, Australia, 2022. Hyndman, R., Athanasopoulos, G., and
+  O'Hara-Wild, M. (2026). fpp3: Data for "Forecasting: Principles and Practice" (3rd Edition). R
+  package version 1.0.3. https://cran.r-project.org/package=fpp3. Arel-Bundock, V. Rdatasets: a
+  collection of datasets originally distributed in various R packages.
+  https://vincentarelbundock.github.io/Rdatasets/.
+access: open
+domains:
+  - health
+tags:
+  - forecasting
+  - births
+  - demography
+  - australia
+  - monthly

@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: openstef/liander-2024-forecast
+dataset_version: 1.0.0
+name: Liander 2024 grid power forecasting
+description: >-
+  Power measurements every 15 minutes from the grid of the Dutch operator Liander, from the OpenSTEF Liander
+  2024 benchmark. The 54 series cover January and February 2024 in UTC, with 5,760 steps each: 15
+  medium-voltage cables that leave a substation, 14 substation installations, 15 transformers, 5 solar parks
+  and 5 wind parks.
+
+  Each task gives up to 512 past steps and asks for the next 16 steps. TimeNet derived these windows from
+  the series. They are not published by the authors.
+
+  The benchmark evaluates every target from 2024-03-01 to the end of 2024. That period is not included. The
+  weather, price and consumption profile tables of the benchmark are not included either.
+
+  The cables, installations and transformers are in watts. The source does not state the direction of positive
+  values, and it differs between the measuring points: at some of them, a higher demand gives a more negative
+  value. The solar and wind parks are anonymous and normalized by Liander, and their generation is negative. Each
+  park reaches exactly -1 at one time in 2024. For all solar parks and two wind parks this is after February, so
+  the scale of these series depends on the benchmark period.
+
+  Five installations have no values at the start, for between 8 and 59 days. These steps are missing. Some
+  transformers have long runs of zeros, such as OS Tiel until 2024-01-11, which are kept as they are.
+
+  The installation OS Apeldoorn is left out, because 99% of its values equal those of the transformer OS
+  Apeldoorn.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+citation: >-
+  Liander (2025). Historische 15-minuten bedrijfsmetingen. https://www.liander.nl/over-ons/open-data.
+  OpenSTEF. Liander 2024 Short Term Energy Forecasting Benchmark.
+  https://huggingface.co/datasets/OpenSTEF/liander2024-energy-forecasting-benchmark.
+access: open
+domains:
+  - energy
+tags:
+  - forecasting
+  - openstef
+  - electricity-load
+  - renewable-generation
+  - 15-minute

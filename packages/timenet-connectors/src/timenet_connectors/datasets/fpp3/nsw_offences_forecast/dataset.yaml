@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: fpp3/nsw-offences-forecast
+dataset_version: 1.0.0
+name: New South Wales offences forecasting
+description: >-
+  The monthly number of criminal incidents recorded by the police in New South Wales, Australia, for
+  21 types of offences, from January 1995 to December 2023. The data come from the NSW Bureau of
+  Crime Statistics and Research. The fpp3 package added up the areas and the subcategories. No type
+  is the sum of other types.
+
+  Each task gives up to 512 past months and asks for the next 16 months. TimeNet derived these
+  windows from the series. They are not published by the authors.
+
+  A value of 0 is a month without a recorded incident. The bureau revises its numbers. The file of
+  the bureau from December 2026 has slightly different numbers for many of these months.
+
+  Nothing is held out, because the source names no test period and no series was found in the M1, M3
+  and M4 competitions.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://github.com/vincentarelbundock/Rdatasets/blob/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/fpp3/nsw_offences.csv
+source_revision: 1dcc2bf5f955cc1224a3e1307256e1fe86b68dae
+citation: >-
+  NSW Bureau of Crime Statistics and Research. Recorded criminal incidents by month, by local
+  government area. Hyndman, R., Athanasopoulos, G., and O'Hara-Wild, M. (2026). fpp3: Data for
+  "Forecasting: Principles and Practice" (3rd Edition). R package version 1.0.3.
+  https://cran.r-project.org/package=fpp3. Arel-Bundock, V. Rdatasets: a collection of datasets
+  originally distributed in various R packages. https://vincentarelbundock.github.io/Rdatasets/.
+access: open
+domains:
+  - general
+tags:
+  - forecasting
+  - crime
+  - australia
+  - monthly

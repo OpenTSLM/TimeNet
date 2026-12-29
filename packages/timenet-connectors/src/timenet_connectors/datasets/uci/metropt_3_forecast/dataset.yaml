@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: uci/metropt-3-forecast
+dataset_version: 1.0.0
+name: MetroPT-3 compressor motor current forecasting
+description: >-
+  The current in one phase of the motor of an air compressor on a metro train in Porto, Portugal, in
+  February 2020. The motor is off near 0 A, runs without load near 4 A, runs under load near 7 A and
+  starts near 9 A.
+
+  Each task gives up to 512 past readings (about 85 minutes) and asks for the next 16 readings (under 3
+  minutes). TimeNet derived these windows from the recording. They are not published by the authors.
+
+  The full source covers February to August 2020. Its authors suggest the first month for training and
+  the rest for testing, so the readings from March on are left out. The four failures that the company
+  reported are all in the part that is left out.
+
+  The description of the source names a rate of 1 Hz and also one of 0.1 Hz. The table has one reading
+  every 9 or 10 seconds, about 9.91 seconds on average. Each step of more than 15 seconds starts a new
+  series, so no series has a gap. Within a series, the time of a step is computed from the mean step and
+  differs from the time in the source by less than one step. Recordings with fewer than 32 readings are left out.
+
+  The other sensors of the source are not included. The releases MetroPT and MetroPT2 hold recordings of
+  2022.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://archive.ics.uci.edu/dataset/791/metropt+3+dataset
+source_revision: 10.24432/C5VW3R
+citation: >-
+  Davari, N., Veloso, B., Ribeiro, R. P., and Gama, J. (2021). MetroPT-3 Dataset [Dataset]. UCI Machine
+  Learning Repository. https://doi.org/10.24432/C5VW3R.
+  Davari, N., Veloso, B., Ribeiro, R. P., Pereira, P. M., and Gama, J. (2021). Predictive maintenance
+  based on anomaly detection using deep learning for air production unit in the railway industry. IEEE
+  8th International Conference on Data Science and Advanced Analytics (DSAA), 1-10.
+  https://doi.org/10.1109/DSAA53316.2021.9564181.
+access: open
+domains:
+  - industrial
+tags:
+  - forecasting
+  - uci
+  - compressor
+  - motor-current
+  - sensor

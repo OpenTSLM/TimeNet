@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: uci/metro-interstate-forecast
+dataset_version: 1.0.0
+name: Interstate 94 traffic volume forecasting
+description: >-
+  The number of vehicles per hour on westbound Interstate 94 at station ATR 301 of the Minnesota
+  Department of Transportation, roughly midway between Minneapolis and St Paul, from October 2012 to
+  September 2018.
+
+  Each task gives up to 512 past hours and asks for the next 16 hours. TimeNet derived these windows
+  from the recording. They are not published by the authors. Nothing is held out, because the source
+  names no test period.
+
+  The source has no rows from August 2014 to June 2015, so the recording is two series: 2012-10-02 to
+  2014-08-08 and 2015-06-11 to 2018-09-30. Shorter gaps, up to 10 days, are missing values. The source repeats an
+  hour for each weather description. The repeated rows always agree on the traffic volume, and this
+  dataset holds the hour once.
+
+  The source gives local time with daylight saving time (America/Chicago). The steps of the series are
+  real hours. The local hour 01:00 on the day when summer time ends stands for two hours, and the
+  source does not say which one it counted, so both are missing.
+
+  Some hours of 2016 repeat the value of the day before for up to 11 hours in a row, for example
+  Sunday 31 July from 13:00 to 23:00. They are probably estimates and not counts. The source does not
+  mark them, so they are unchanged. A few hours have almost no traffic, most of them on 23 and 24 July
+  2016. The holiday and weather columns are not included.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://archive.ics.uci.edu/dataset/492/metro+interstate+traffic+volume
+source_revision: 10.24432/C5X60B
+citation: >-
+  Hogue, J. (2019). Metro Interstate Traffic Volume [Dataset]. UCI Machine Learning Repository.
+  https://doi.org/10.24432/C5X60B.
+access: open
+domains:
+  - transport
+tags:
+  - forecasting
+  - uci
+  - road-traffic
+  - hourly
+  - has-data-fixes
+data_fixes:
+  - Mark the traffic volume at 01:00 on four days when summer time ends as missing, because this local hour occurs twice.
