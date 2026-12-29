@@ -37,7 +37,7 @@ NO_EVENTS = "No events"
 NO_LABEL_REPLY = "None"
 """The reply to a multi-label task when no label applies."""
 
-NO_LABEL_INSTRUCTION = f'If no label applies, answer "{NO_LABEL_REPLY}".'
+NO_LABEL_INSTRUCTION = f'If no option applies, answer "{NO_LABEL_REPLY}".'
 """The sentence that tells the model about :data:`NO_LABEL_REPLY`."""
 
 

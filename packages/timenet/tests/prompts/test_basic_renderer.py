@@ -46,7 +46,7 @@ def test_multi_label_answer_sentence(capture: Capture):
     task = capture.replace(targets=("sleep",), label_set=capture.label_set(multi_label=True))
 
     assert _text(render(task, BasicPromptRenderer()).input).endswith(
-        'Answer with every label that applies, one per line. If no label applies, answer "None".'
+        'Answer with every label that applies, one per line. If no option applies, answer "None".'
     )
 
 

@@ -252,7 +252,7 @@ Options:
   - HPT flow modifier
   - LPT flow modifier
   - Fan flow modifier
-Answer with every label that applies (LPT efficiency modifier, Fan efficiency modifier, ...), one per line. If no label applies, answer "None".
+Answer with every label that applies (LPT efficiency modifier, Fan efficiency modifier, ...), one per line. If no option applies, answer "None".
 ```
 
 ## Target

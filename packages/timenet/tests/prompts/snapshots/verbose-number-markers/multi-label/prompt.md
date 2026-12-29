@@ -46,7 +46,7 @@ Options:
   2. moderate-vigorous: All behavior at 3 METs or more.
   3. sedentary: Waking behavior at 1.5 METs or less in a sitting, lying or reclining posture.
   4. sleep: Non-waking behavior.
-Answer with the number of every option that applies, one per line. If no label applies, answer "None".
+Answer with the number of every option that applies, one per line. If no option applies, answer "None".
 ```
 
 ## Target
