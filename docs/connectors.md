@@ -458,6 +458,12 @@ the events render as live progress bars, one row per file, that update at the sa
 Hub download shows as one row for all its files. Piped output
 falls back to throttled text lines. The `--quiet` flag silences all output.
 
+Forecasting connectors store each series once and describe windows of it. They pass `ForecastSeries`
+objects to `build_forecasting_dataset` from `timenet_connectors.sources.forecasting`. It adds a Record
+per series and a `ForecastingTask` per window: the `scope` is the history, at most 512 steps, and the
+target is the interval to predict. `BaseGiftEvalForecastConnector` reads the sources of GIFT-Eval Pretrain this
+way, so its subclasses only describe the variables.
+
 PhysioNet connectors extend `BasePhysioNetConnector` for WFDB record I/O. They use `ensure_archive` to
 pull their database archive.
 
