@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: salesforce/gift-smart-forecast
+dataset_version: 1.0.0
+name: Smart* home electricity forecasting (GIFT-Eval Pretrain)
+description: >-
+  Hourly electricity use of five homes in western Massachusetts, one series per home, from the 2017
+  release of the UMass Smart* project. HomeB, HomeC and HomeF start in January 2014, HomeD and HomeG in
+  January 2016. HomeC and HomeG end on 15 December 2016, the others at the end of 2016. The values are the
+  average power in kilowatts in each hour. BuildingsBench computed them from readings every minute to
+  every hour, and GIFT-Eval Pretrain has the same values.
+  The values are the "use" column of one meter per home. For HomeG this meter covers about 80% of the
+  use that its four meters record. For HomeD the column is lower than the sum of the separately
+  measured circuits, and the source does not say what it leaves out. HomeC, HomeD and HomeF have solar
+  panels. Their generation is a separate column that is not included here.
+  Timestamps mark the end of an hour in local time (US Eastern) with daylight saving time. The hour that
+  is skipped each March is missing. In November the two hours with the same clock time are averaged into
+  one step.
+  Tasks give up to 512 past steps and ask for the next 16. TimeNet derived these windows; the authors did
+  not publish them, and they define no forecast horizon. No part of the hourly series is held out. BuildingsBench
+  evaluates day-ahead forecasts on these same homes and dates, so do not report its SMART results for a model
+  that was trained on this dataset.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+citation: >-
+  Barker, S., Mishra, A., Irwin, D., Cecchet, E., Shenoy, P., and Albrecht, J. (2012). Smart*: An Open Data Set
+  and Tools for Enabling Research in Sustainable Homes. SustKDD 2012.
+  https://traces.cs.umass.edu/docs/traces/smartstar/.
+  Emami, P., Sahu, A., and Graf, P. (2023). BuildingsBench: A Large-Scale Dataset of 900K Buildings and Benchmark
+  for Short-Term Load Forecasting. NeurIPS 2023 Datasets and Benchmarks. arXiv:2307.00142.
+  Aksu, T., et al. (2024). GIFT-Eval: A Benchmark For General Time Series Forecasting Model Evaluation.
+  arXiv:2410.10393.
+access: open
+domains:
+  - energy
+tags:
+  - forecasting
+  - electricity-demand
+  - has-data-fixes
+data_fixes:
+  - >-
+    Replace 11 interpolated values with missing values, at the hour that is skipped when daylight saving time
+    starts.
+  - >-
+    Replace 11 values of HomeF in October and November 2015 with missing values, because the meter reported
+    false zeros (9 values are zero, 2 are averages with zeros).

@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: salesforce/gift-borealis-forecast
+dataset_version: 1.0.0
+name: Borealis household electric power forecasting
+description: >-
+  The electric power use of 15 homes in Waterloo, Ontario, Canada, as one hourly series per home. The
+  series have 3,528 to 7,447 steps and lie between January and November 2011. Each value is the mean
+  real power of the whole home in one hour, in kilowatts. Researchers of the University of Waterloo
+  published the original readings, about one every 6 seconds, in the Borealis data repository.
+  BuildingsBench made the hourly means and kept the homes and years with at most 10% missing hours.
+  GIFT-Eval Pretrain holds the same values.
+
+  Each task gives up to 512 past hours and asks for the next 16 hours, or for the last 24 hours of
+  the series. BuildingsBench also forecasts 24 hours. TimeNet derived these windows from the series.
+  They are not published by the authors.
+
+  All tasks are in the train split and nothing is held out. BuildingsBench evaluates models on these
+  same homes and dates, so do not report its Borealis results for a model that was trained on this
+  dataset. The 16-hour tasks also cover the hours of the 24-hour tasks.
+
+  A timestamp marks the end of its hour: 17:00 stands for 16:00 to 17:00. The source states no time
+  zone, but the readings follow local time with daylight saving time. The hour that is skipped on
+  13 March 2011 is missing. On 6 November 2011 the two hours with the same clock time are averaged
+  into one step.
+
+  BuildingsBench filled hours without a reading with invented values. This dataset sets them to
+  missing. Some other hours have few readings, and their value is the mean of those: 310 hours have
+  fewer than 60 readings instead of about 560, and 243 of them belong to home4. The original
+  readings of home2 are exactly 0 W in 15 hours on 10 and 11 March 2011, between gaps. The source does
+  not say whether this is a power cut or a fault of the meter, so the zeros are kept.
+license: CC0-1.0
+license_url: https://creativecommons.org/publicdomain/zero/1.0/
+citation: >-
+  Ardakanian, O., Huo, S., and Keshav, S. (2020). 6-second load measurement dataset. Borealis, V1.
+  https://doi.org/10.5683/SP2/R4SVBF.
+  Ardakanian, O., Keshav, S., and Rosenberg, C. (2011). Markovian Models for Home Electricity
+  Consumption. ACM SIGCOMM Workshop on Green Networking. https://doi.org/10.1145/2018536.2018544.
+  Emami, P., Sahu, A., and Graf, P. (2023). BuildingsBench: A Large-Scale Dataset of 900K Buildings
+  and Benchmark for Short-Term Load Forecasting. NeurIPS 2023 Datasets and Benchmarks. arXiv:2307.00142.
+  Aksu, T., Woo, G., Liu, J., Liu, X., Liu, C., Savarese, S., Xiong, C., and Sahoo, D. (2024).
+  GIFT-Eval: A Benchmark For General Time Series Forecasting Model Evaluation. arXiv:2410.10393.
+access: open
+domains:
+  - energy
+tags:
+  - forecasting
+  - gift-eval
+  - buildingsbench
+  - electricity
+  - household
+  - hourly
+  - has-data-fixes
+data_fixes:
+  - >-
+    Set 3,372 of 83,269 hourly values to missing. The original data has no usable reading for these
+    hours, and the source holds 3,170 interpolated values and 202 zeros in their place.
