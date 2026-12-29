@@ -29,7 +29,7 @@ Options:
 - moderate-vigorous
 - sedentary
 - sleep
-Answer with every label that applies, one per line. If none applies, answer "None".
+Answer with every label that applies, one per line. If no label applies, answer "None".
 ```
 
 ## Target
