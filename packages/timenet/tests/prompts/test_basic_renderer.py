@@ -46,7 +46,7 @@ def test_multi_label_answer_sentence(capture: Capture):
     task = capture.replace(targets=("sleep",), label_set=capture.label_set(multi_label=True))
 
     assert _text(render(task, BasicPromptRenderer()).input).endswith(
-        "Answer with every label that applies, one per line."
+        'Answer with every label that applies, one per line. If none applies, answer "None".'
     )
 
 
@@ -147,6 +147,13 @@ def test_option_with_a_line_break_fails(capture: Capture):
 
     with pytest.raises(TimeFValidationError, match="line break"):
         render(task, BasicPromptRenderer())
+
+
+def test_multi_label_option_that_reads_like_the_reply_for_no_label_fails(capture: Capture):
+    label_set = capture.label_set(labels={"None": None, "sleep": None}, multi_label=True)
+
+    with pytest.raises(TimeFValidationError, match="reply when no label applies"):
+        render(capture.replace(label_set=label_set), BasicPromptRenderer())
 
 
 def test_answer_task_asks_its_prompt_and_replies_with_the_answers(capture: Capture):

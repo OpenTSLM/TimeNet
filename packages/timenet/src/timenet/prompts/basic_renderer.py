@@ -8,6 +8,7 @@ from pydantic import StrictBool
 from typing_extensions import override
 
 from timenet.prompts.formatting import (
+    NO_LABEL_INSTRUCTION,
     as_separate_lines,
     describe_candidate,
     render_annotation_line,
@@ -142,7 +143,7 @@ def question_prompt(task: TaskInputView, *, show_options: bool = True) -> Prompt
     validate_label_set(task.label_set)
     options = [f"- {label.name}" for label in task.label_set.labels]
     if task.label_set.multi_label:
-        answer_instructions = "Answer with every label that applies, one per line."
+        answer_instructions = f"Answer with every label that applies, one per line. {NO_LABEL_INSTRUCTION}"
     else:
         answer_instructions = "Answer with one label."
     return PromptBuilder().add_text(question, "Options:", *options, answer_instructions)

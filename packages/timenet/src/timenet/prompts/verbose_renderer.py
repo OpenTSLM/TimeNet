@@ -9,6 +9,7 @@ from typing_extensions import override
 
 from timenet.prompts.formatting import (
     NO_EVENTS,
+    NO_LABEL_INSTRUCTION,
     as_separate_lines,
     describe_annotation,
     describe_span,
@@ -119,7 +120,7 @@ class VerbosePromptRenderer(TimeFModel, PromptRenderer):
             return target_prompt(task, render_record, render_signal)
         view = self._resolve_task(task.input_view, ctx)
         settings = self._resolve_option_settings(task.input_view, ctx)
-        if settings.reply_format is OptionReplyFormat.NAME:
+        if settings.reply_format is OptionReplyFormat.NAME or not task.targets:
             return target_prompt(task, render_record, render_signal)
         validate_label_set(view.label_set)
         names = [label.name for label in view.label_set.labels]
@@ -288,12 +289,12 @@ def render_answer_instructions(label_set: LabelSetView, settings: OptionSettings
     if settings.reply_format is OptionReplyFormat.NAME:
         example_names = _render_example_label_names(label_set, ctx)
         if label_set.multi_label:
-            return f"Answer with every label that applies ({example_names}), one per line."
+            return f"Answer with every label that applies ({example_names}), one per line. {NO_LABEL_INSTRUCTION}"
         return f"Answer with one label ({example_names})."
     noun = _MARKER_NOUNS[settings.marker]
     what = noun if settings.reply_format is OptionReplyFormat.MARKER else f"{noun} and the name"
     if label_set.multi_label:
-        return f"Answer with the {what} of every option that applies, one per line."
+        return f"Answer with the {what} of every option that applies, one per line. {NO_LABEL_INSTRUCTION}"
     return f"Answer with the {what} of one option."
 
 

@@ -156,6 +156,11 @@ def _multi_label_task(capture: Capture) -> Task:
     return capture.replace(label_set=Capture.label_set(multi_label=True), targets=["sleep", "light"])
 
 
+def _multi_label_task_without_a_label(capture: Capture) -> Task:
+    """The classification task with a multi-label label set of which no label applies."""
+    return capture.replace(label_set=Capture.label_set(multi_label=True), targets=[])
+
+
 def _wrist_record(*channels: Literal["x", "y", "z"]) -> Record:
     """A Record with the given acceleration channels of one device."""
     return Record(sources=[Source("Axivity AX3", signals=[Capture.acceleration(name) for name in channels])])
@@ -440,6 +445,11 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
             "and two targets."
         ),
     ),
+    "basic/multi-label-without-a-label": SnapshotCase(
+        BasicPromptRenderer(),
+        _multi_label_task_without_a_label,
+        description="A multi-label task to which no label applies. The instruction and the reply say so with `None`.",
+    ),
     "basic-prompt-only/prompted": SnapshotCase(
         BasicPromptRenderer(show_options=False),
         _task_with_options_in_prompt,
@@ -514,6 +524,13 @@ SNAPSHOT_CASES: dict[str, SnapshotCase] = {
         ),
         _multi_label_task,
         description="A multi-label task with number markers and no bullet. The reply gives one marker per line.",
+    ),
+    "verbose-number-markers/multi-label-without-a-label": SnapshotCase(
+        VerbosePromptRenderer(
+            options=OptionSettings(bullet="none", marker="numbers", marker_separator="dot", reply_format="marker")
+        ),
+        _multi_label_task_without_a_label,
+        description="A multi-label task to which no label applies. The reply is `None` and not a marker.",
     ),
     "verbose-prompt-only/prompted": SnapshotCase(
         VerbosePromptRenderer(options=OptionSettings(show=False), render_answer_instructions=False),

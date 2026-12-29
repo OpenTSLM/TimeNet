@@ -34,6 +34,12 @@ from timenet.types import ureg
 NO_EVENTS = "No events"
 """The reply to a localization task whose inputs hold no event."""
 
+NO_LABEL_REPLY = "None"
+"""The reply to a multi-label task when no label applies."""
+
+NO_LABEL_INSTRUCTION = f'If none applies, answer "{NO_LABEL_REPLY}".'
+"""The sentence that tells the model about :data:`NO_LABEL_REPLY`."""
+
 
 def as_separate_lines(items: Iterable[object]) -> str:
     """Return each item as text on a line of its own."""
@@ -79,12 +85,18 @@ def render_unit_symbol(unit: pint.Unit | None, custom_unit_symbols: Mapping[pint
 
 
 def validate_label_set(label_set: LabelSetView) -> None:
-    """Make sure that each label fits on one line, as the options and the reply write it.
+    """Make sure that a reply with these labels is clear.
 
     Raises:
-        TimeFValidationError: If a label holds a line break, which would read as two labels.
+        TimeFValidationError: If a label holds a line break, which would read as two labels, or if a multi-label set
+            has a label that reads like the reply for no label.
     """
     for label in label_set.labels:
+        if label_set.multi_label and label.name == NO_LABEL_REPLY:
+            raise TimeFValidationError(
+                f"a multi-label set has the label {label.name!r}, which is also the reply when no label applies; "
+                "rename the label, or remove it and give such a task no target"
+            )
         if "\n" in label.name:
             raise TimeFValidationError(
                 f"label {label.name!r} holds a line break, but the prompt writes each label on one line"
@@ -186,8 +198,9 @@ def target_prompt(
 ) -> PromptBuilder:
     """Reply items are rendered in task order after any rationale.
 
-    The reply to a localization task without a target is ``No events``. Spans on some of the channels start with
-    the names of these channels, unless the input has only one channel.
+    The reply to a localization task without a target is ``No events``, and to a classification task without a
+    target it is ``None``. Spans on some of the channels start with the names of these channels, unless the input
+    has only one channel.
 
     Returns:
         A builder with the rationale, if any, and the reply.
@@ -199,6 +212,8 @@ def target_prompt(
         prompt.add_text(task.rationale, "")
     if not task.targets and isinstance(task.input_view, TemporalLocalizationInputView):
         prompt.add_text(NO_EVENTS)
+    if not task.targets and isinstance(task.input_view, ClassificationInputView):
+        prompt.add_text(NO_LABEL_REPLY)
     record_numbers = count(1)
     for item in task.targets:
         if isinstance(item, RecordView):

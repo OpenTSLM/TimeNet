@@ -124,7 +124,7 @@ def _instruction(task, seed: int = 0) -> str:
     ("multi_label", "instruction"),
     [
         (False, "Answer with one label (yes, no)."),
-        (True, "Answer with every label that applies (yes, no), one per line."),
+        (True, 'Answer with every label that applies (yes, no), one per line. If none applies, answer "None".'),
     ],
 )
 def test_the_answer_instruction_names_every_label_of_two(capture: Capture, multi_label: bool, instruction: str):
