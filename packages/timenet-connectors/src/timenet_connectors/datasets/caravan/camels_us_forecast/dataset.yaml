@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: caravan/camels-us-forecast
+dataset_version: 1.0.0
+name: CAMELS-US daily river discharge forecasting
+description: >-
+  The daily mean discharge of 671 river gauges of the U.S. Geological Survey (USGS), from the CAMELS
+  dataset. The catchments have little human influence. The records run from 1980 to 2014.
+
+  Each record holds one gauge from its first to its last observed day, with one value per day. The
+  values are in mm/day: the discharge divided by the catchment area. Missing days stay missing. The
+  source rounds to 0.01 mm/day, so a zero can also be a very small flow.
+
+  Each task gives up to 512 past days and asks for the next 16 days. TimeNet derived these windows
+  from the records. They are not published by the authors.
+
+  We compared 30 gauges with the values that the USGS serves today, up to a constant factor per
+  gauge for the catchment area. 99.9 percent of the days agree within 5 percent. The other days were
+  probably revised by the USGS after the CAMELS release.
+
+  Hydrology papers often train on October 1999 to September 2008 and test on October 1989 to
+  September 1999 for 531 of these gauges. These years are included here, so scores on them are not
+  comparable with those papers.
+
+  No period is held out. We found no gauge of this dataset in GIFT-Eval, FEV-Bench, the Monash
+  archive or the Chronos benchmarks.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+citation: >-
+  Newman, A. J., Clark, M. P., Sampson, K., Wood, A., Hay, L. E., Bock, A., Viger, R. J., Blodgett,
+  D., Brekke, L., Arnold, J. R., Hopson, T., and Duan, Q. (2015). Development of a large-sample
+  watershed-scale hydrometeorological dataset for the contiguous USA. Hydrology and Earth System
+  Sciences, 19, 209-223. https://doi.org/10.5194/hess-19-209-2015. Data:
+  https://doi.org/10.5065/D6MW2F4D. Kratzert, F., Nearing, G., Addor, N., Erickson, T., Gauch, M.,
+  Gilon, O., Gudmundsson, L., Hassidim, A., Klotz, D., Nevo, S., Shalev, G., and Matias, Y. (2023).
+  Caravan - A global community dataset for large-sample hydrology. Scientific Data, 10, 61.
+  https://doi.org/10.1038/s41597-023-01975-w. Version 1.6: https://doi.org/10.5281/zenodo.15530022.
+source_url: https://zenodo.org/records/15530022
+source_revision: "1.6"
+access: open
+domains:
+  - environment
+tags:
+  - forecasting
+  - hydrology
+  - river-discharge
+  - daily
+  - united-states

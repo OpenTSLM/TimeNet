@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: caravan/camels-br-forecast
+dataset_version: 1.0.0
+name: CAMELS-BR daily river discharge forecasting
+description: >-
+  The daily mean discharge of 870 river gauges of the Brazilian water agency ANA, from the CAMELS-BR
+  dataset. The records run from 1980 to 2018.
+
+  Each record holds one gauge from its first to its last observed day, with one value per day. The
+  values are in mm/day: the discharge divided by the catchment area. Missing days stay missing. The
+  source rounds to 0.01 mm/day, so a zero can also be a very small flow.
+
+  Each task gives up to 512 past days and asks for the next 16 days. TimeNet derived these windows
+  from the records. They are not published by the authors.
+
+  Caravan has no values for 1980 for 318 of the gauges, although CAMELS-BR has some. They are
+  missing here too.
+
+  No period is held out. We found no gauge of this dataset in GIFT-Eval, FEV-Bench, the Monash
+  archive or the Chronos benchmarks.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+citation: >-
+  Chagas, V. B. P., Chaffe, P. L. B., Addor, N., Fan, F. M., Fleischmann, A. S., Paiva, R. C. D.,
+  and Siqueira, V. A. (2020). CAMELS-BR: hydrometeorological time series and landscape attributes
+  for 897 catchments in Brazil. Earth System Science Data, 12, 2075-2096.
+  https://doi.org/10.5194/essd-12-2075-2020. Data: https://doi.org/10.5281/zenodo.3964745. Kratzert,
+  F., Nearing, G., Addor, N., Erickson, T., Gauch, M., Gilon, O., Gudmundsson, L., Hassidim, A.,
+  Klotz, D., Nevo, S., Shalev, G., and Matias, Y. (2023). Caravan - A global community dataset for
+  large-sample hydrology. Scientific Data, 10, 61. https://doi.org/10.1038/s41597-023-01975-w.
+  Version 1.6: https://doi.org/10.5281/zenodo.15530022.
+source_url: https://zenodo.org/records/15530022
+source_revision: "1.6"
+access: open
+domains:
+  - environment
+tags:
+  - forecasting
+  - hydrology
+  - river-discharge
+  - daily
+  - brazil

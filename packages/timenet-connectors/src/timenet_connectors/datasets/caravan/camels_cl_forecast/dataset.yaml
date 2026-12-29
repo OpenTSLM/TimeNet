@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: caravan/camels-cl-forecast
+dataset_version: 1.0.0
+name: CAMELS-CL daily river discharge forecasting
+description: >-
+  The daily mean discharge of 504 river gauges in Chile, from the CAMELS-CL dataset. The records run
+  from 1951 to 2020 at most, and many have long gaps.
+
+  Each record holds one gauge from its first to its last observed day, with one value per day. The
+  values are in mm/day: the discharge divided by the catchment area. Missing days stay missing. The
+  source rounds to 0.01 mm/day, so a zero can also be a very small flow.
+
+  Each task gives up to 512 past days and asks for the next 16 days. TimeNet derived these windows
+  from the records. They are not published by the authors.
+
+  Caravan used the update of CAMELS-CL of January 2022. 98.9 percent of its days agree within 5
+  percent with that file. We do not know the reason for each of the others, but the update also
+  changed the outlines of some catchments: for camelscl_11317001 the two copies differ by a factor
+  of 2.4.
+
+  Caravan has no values before 1981 for many of the gauges, although CAMELS-CL has some. They are
+  missing here too. Some gauges in the Atacama Desert have only a few different values because of
+  the rounding. The gauge camelscl_3041004 is left out: the source rounds each of its values to
+  zero.
+
+  No period is held out. We found no gauge of this dataset in GIFT-Eval, FEV-Bench, the Monash
+  archive or the Chronos benchmarks.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+citation: >-
+  Alvarez-Garreton, C., Mendoza, P. A., Boisier, J. P., Addor, N., Galleguillos, M.,
+  Zambrano-Bigiarini, M., Lara, A., Puelma, C., Cortes, G., Garreaud, R., McPhee, J., and Ayala, A.
+  (2018). The CAMELS-CL dataset: catchment attributes and meteorology for large sample studies -
+  Chile dataset. Hydrology and Earth System Sciences, 22, 5817-5846.
+  https://doi.org/10.5194/hess-22-5817-2018. Data: https://doi.org/10.1594/PANGAEA.894885. Kratzert,
+  F., Nearing, G., Addor, N., Erickson, T., Gauch, M., Gilon, O., Gudmundsson, L., Hassidim, A.,
+  Klotz, D., Nevo, S., Shalev, G., and Matias, Y. (2023). Caravan - A global community dataset for
+  large-sample hydrology. Scientific Data, 10, 61. https://doi.org/10.1038/s41597-023-01975-w.
+  Version 1.6: https://doi.org/10.5281/zenodo.15530022.
+source_url: https://zenodo.org/records/15530022
+source_revision: "1.6"
+access: open
+domains:
+  - environment
+tags:
+  - forecasting
+  - hydrology
+  - river-discharge
+  - daily
+  - chile
+  - has-data-fixes
+data_fixes:
+  - Leave out one gauge whose discharge the source rounds to zero on every day.

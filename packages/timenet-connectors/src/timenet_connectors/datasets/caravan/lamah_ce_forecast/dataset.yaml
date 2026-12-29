@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: caravan/lamah-ce-forecast
+dataset_version: 1.0.0
+name: LamaH-CE daily river discharge forecasting
+description: >-
+  The daily mean discharge of 859 river gauges in Austria and the neighboring parts of Germany, the
+  Czech Republic, Switzerland and Liechtenstein, from the LamaH-CE dataset. The records run from
+  1981 to 2017.
+
+  Each record holds one gauge from its first to its last observed day, with one value per day. The
+  values are in mm/day: the discharge divided by the catchment area. Missing days stay missing. The
+  source rounds to 0.01 mm/day, so a zero can also be a very small flow.
+
+  Each task gives up to 512 past days and asks for the next 16 days. TimeNet derived these windows
+  from the records. They are not published by the authors.
+
+  Caravan averaged the hourly values of LamaH-CE again over local days, so the values differ from
+  the daily files of LamaH-CE. For the median gauge, 98 percent of the days agree within 5 percent.
+  Its last day, 2018-01-01, holds only the last hour of the source and is left out.
+
+  No period is held out. We found no gauge of this dataset in GIFT-Eval, FEV-Bench, the Monash
+  archive or the Chronos benchmarks.
+license: CC-BY-SA-4.0
+license_url: https://creativecommons.org/licenses/by-sa/4.0/
+citation: >-
+  Klingler, C., Schulz, K., and Herrnegger, M. (2021). LamaH-CE: LArge-SaMple DAta for Hydrology and
+  Environmental Sciences for Central Europe. Earth System Science Data, 13, 4529-4565.
+  https://doi.org/10.5194/essd-13-4529-2021. Data: https://doi.org/10.5281/zenodo.5153305. Kratzert,
+  F., Nearing, G., Addor, N., Erickson, T., Gauch, M., Gilon, O., Gudmundsson, L., Hassidim, A.,
+  Klotz, D., Nevo, S., Shalev, G., and Matias, Y. (2023). Caravan - A global community dataset for
+  large-sample hydrology. Scientific Data, 10, 61. https://doi.org/10.1038/s41597-023-01975-w.
+  Version 1.6: https://doi.org/10.5281/zenodo.15530022.
+source_url: https://zenodo.org/records/15530022
+source_revision: "1.6"
+access: open
+domains:
+  - environment
+tags:
+  - forecasting
+  - hydrology
+  - river-discharge
+  - daily
+  - central-europe
+  - has-data-fixes
+data_fixes:
+  - Leave out 2018-01-01 for 847 gauges, because its value comes from one hour instead of a whole day.
