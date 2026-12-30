@@ -29,7 +29,6 @@ TEMPERATURE = _create_spec("temperature", "Temperature", ureg.degC)
 FLOW_RATE = _create_spec("flow_rate", "Flow rate", ureg.meter**3 / ureg.second)
 CHOKE_OPENING = _create_spec("choke_opening", "Choke opening", ureg.percent)
 VALVE_STATE = _create_spec("valve_state", "Valve state", ureg.dimensionless)
-"""1 is an open valve, 0 is a closed valve, and 0.5 is any other state."""
 
 
 @dataclass(frozen=True)
@@ -41,6 +40,10 @@ class Variable:
     spec: TimeSeriesSpec
     description: str
     """What the variable measures, and where in the well, in the subsea tree or on the platform."""
+
+
+def _valve(name: str, description: str) -> Variable:
+    return Variable(name, VALVE_STATE, f"{description} (0 = closed, 1 = open, 0.5 = any other state)")
 
 
 VARIABLES = (
@@ -78,17 +81,16 @@ VARIABLES = (
     Variable("QGL", FLOW_RATE, "Gas lift flow rate on the platform"),
     Variable("P-JUS-BS", PRESSURE, "Downstream pressure of the SP (service pump) on the platform"),
     Variable("QBS", FLOW_RATE, "Flow rate at the SP (service pump) on the platform"),
-    Variable(
+    _valve(
         "ESTADO-DHSV",
-        VALVE_STATE,
         "State of the DHSV (downhole safety valve) in the production tubing, below the subsea tree",
     ),
-    Variable("ESTADO-M1", VALVE_STATE, "State of the PMV (production master valve) in the subsea tree"),
-    Variable("ESTADO-M2", VALVE_STATE, "State of the AMV (annulus master valve) in the subsea tree"),
-    Variable("ESTADO-W1", VALVE_STATE, "State of the PWV (production wing valve) in the subsea tree"),
-    Variable("ESTADO-W2", VALVE_STATE, "State of the AWV (annulus wing valve) in the subsea tree"),
-    Variable("ESTADO-XO", VALVE_STATE, "State of the XO (crossover) valve in the subsea tree"),
-    Variable("ESTADO-PXO", VALVE_STATE, "State of the PXO (pig-crossover) valve in the subsea tree"),
-    Variable("ESTADO-SDV-P", VALVE_STATE, "State of the production SDV (shutdown valve) on the platform"),
-    Variable("ESTADO-SDV-GL", VALVE_STATE, "State of the gas lift SDV (shutdown valve) on the platform"),
+    _valve("ESTADO-M1", "State of the PMV (production master valve) in the subsea tree"),
+    _valve("ESTADO-M2", "State of the AMV (annulus master valve) in the subsea tree"),
+    _valve("ESTADO-W1", "State of the PWV (production wing valve) in the subsea tree"),
+    _valve("ESTADO-W2", "State of the AWV (annulus wing valve) in the subsea tree"),
+    _valve("ESTADO-XO", "State of the XO (crossover) valve in the subsea tree"),
+    _valve("ESTADO-PXO", "State of the PXO (pig-crossover) valve in the subsea tree"),
+    _valve("ESTADO-SDV-P", "State of the production SDV (shutdown valve) on the platform"),
+    _valve("ESTADO-SDV-GL", "State of the gas lift SDV (shutdown valve) on the platform"),
 )

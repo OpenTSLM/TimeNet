@@ -32,7 +32,7 @@ Record 1:
 
 ```text
     Channel ESTADO-DHSV: Valve state, 1 Hz, 0-10610 s.
-      description: State of the DHSV (downhole safety valve) in the production tubing, below the subsea tree
+      description: State of the DHSV (downhole safety valve) in the production tubing, below the subsea tree (0 = closed, 1 = open, 0.5 = any other state)
 ```
 
 <!-- signal: ESTADO-M1, 0-10610 s, 10610 values -->
@@ -40,7 +40,7 @@ Record 1:
 
 ```text
     Channel ESTADO-M1: Valve state, 1 Hz, 0-10610 s.
-      description: State of the PMV (production master valve) in the subsea tree
+      description: State of the PMV (production master valve) in the subsea tree (0 = closed, 1 = open, 0.5 = any other state)
 ```
 
 <!-- signal: ESTADO-M2, 0-10610 s, 10610 values -->
@@ -48,7 +48,7 @@ Record 1:
 
 ```text
     Channel ESTADO-M2: Valve state, 1 Hz, 0-10610 s.
-      description: State of the AMV (annulus master valve) in the subsea tree
+      description: State of the AMV (annulus master valve) in the subsea tree (0 = closed, 1 = open, 0.5 = any other state)
 ```
 
 <!-- signal: ESTADO-PXO, 0-10610 s, 10610 values -->
@@ -56,7 +56,7 @@ Record 1:
 
 ```text
     Channel ESTADO-PXO: Valve state, 1 Hz, 0-10610 s.
-      description: State of the PXO (pig-crossover) valve in the subsea tree
+      description: State of the PXO (pig-crossover) valve in the subsea tree (0 = closed, 1 = open, 0.5 = any other state)
 ```
 
 <!-- signal: ESTADO-W1, 0-10610 s, 10610 values -->
@@ -64,7 +64,7 @@ Record 1:
 
 ```text
     Channel ESTADO-W1: Valve state, 1 Hz, 0-10610 s.
-      description: State of the PWV (production wing valve) in the subsea tree
+      description: State of the PWV (production wing valve) in the subsea tree (0 = closed, 1 = open, 0.5 = any other state)
 ```
 
 <!-- signal: ESTADO-W2, 0-10610 s, 10610 values -->
@@ -72,7 +72,7 @@ Record 1:
 
 ```text
     Channel ESTADO-W2: Valve state, 1 Hz, 0-10610 s.
-      description: State of the AWV (annulus wing valve) in the subsea tree
+      description: State of the AWV (annulus wing valve) in the subsea tree (0 = closed, 1 = open, 0.5 = any other state)
 ```
 
 <!-- signal: ESTADO-XO, 0-10610 s, 10610 values -->
@@ -80,7 +80,7 @@ Record 1:
 
 ```text
     Channel ESTADO-XO: Valve state, 1 Hz, 0-10610 s.
-      description: State of the XO (crossover) valve in the subsea tree
+      description: State of the XO (crossover) valve in the subsea tree (0 = closed, 1 = open, 0.5 = any other state)
 ```
 
 <!-- signal: P-ANULAR, 0-10610 s, 10610 values -->

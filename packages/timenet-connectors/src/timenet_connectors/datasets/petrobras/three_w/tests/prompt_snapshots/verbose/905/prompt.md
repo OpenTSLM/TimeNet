@@ -16,7 +16,7 @@ Record 1:
 
 ```text
     Channel ESTADO-M2: Valve state, 1 Hz, 0-13818 s.
-      description: State of the AMV (annulus master valve) in the subsea tree
+      description: State of the AMV (annulus master valve) in the subsea tree (0 = closed, 1 = open, 0.5 = any other state)
 ```
 
 <!-- signal: ESTADO-PXO, 0-13818 s, 13818 values -->
@@ -24,7 +24,7 @@ Record 1:
 
 ```text
     Channel ESTADO-PXO: Valve state, 1 Hz, 0-13818 s.
-      description: State of the PXO (pig-crossover) valve in the subsea tree
+      description: State of the PXO (pig-crossover) valve in the subsea tree (0 = closed, 1 = open, 0.5 = any other state)
 ```
 
 <!-- signal: ESTADO-W2, 0-13818 s, 13818 values -->
@@ -32,7 +32,7 @@ Record 1:
 
 ```text
     Channel ESTADO-W2: Valve state, 1 Hz, 0-13818 s.
-      description: State of the AWV (annulus wing valve) in the subsea tree
+      description: State of the AWV (annulus wing valve) in the subsea tree (0 = closed, 1 = open, 0.5 = any other state)
 ```
 
 <!-- signal: ESTADO-XO, 0-13818 s, 13818 values -->
@@ -40,7 +40,7 @@ Record 1:
 
 ```text
     Channel ESTADO-XO: Valve state, 1 Hz, 0-13818 s.
-      description: State of the XO (crossover) valve in the subsea tree
+      description: State of the XO (crossover) valve in the subsea tree (0 = closed, 1 = open, 0.5 = any other state)
 ```
 
 <!-- signal: P-ANULAR, 0-13818 s, 13818 values -->
