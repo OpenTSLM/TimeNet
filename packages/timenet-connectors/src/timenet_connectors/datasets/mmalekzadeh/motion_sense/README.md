@@ -37,7 +37,7 @@ The times of a Record count from its first row, and the time between two recordi
 
 ## Tasks
 
-The 4,484 classification tasks ask "Which activity is the person doing?" about windows of 6 seconds.
+The 4,483 classification tasks ask "Which activity is the person doing?" about windows of 6 seconds.
 Windows do not overlap and start at the beginning of a recording. The rest of a recording that does
 not fill a window gets no task.
 
@@ -53,10 +53,10 @@ hand from the other 20 people.
 | walking downstairs | 285 | 46 | 63 |
 | walking upstairs | 344 | 61 | 77 |
 | walking | 800 | 139 | 173 |
-| jogging | 304 | 52 | 70 |
+| jogging | 303 | 52 | 70 |
 | sitting | 763 | 138 | 170 |
 | standing | 726 | 118 | 155 |
-| Total | 3,222 | 554 | 708 |
+| Total | 3,221 | 554 | 708 |
 
 ## Data fixes
 
@@ -72,14 +72,15 @@ hand from the other 20 people.
   last at most 153, so the real recording of trial 13 is probably missing. Only `sit_5/sub_1` has
   tasks, so no window appears twice. The Record of `sit_13/sub_1` is kept, and a `recording_problem`
   annotation marks it.
+- **A window with a hidden gap gets no task (1 window).** The phone turns by 59 degrees between rows
+  2830 and 2831 of `jog_9/sub_19`, but its rotation rate allows only 1 degree. Rows are missing
+  there, and the source does not say how many. The window from 54 to 60 seconds contains this place.
+  The Record keeps all rows, and a `missing_rows` annotation marks the time between the two rows.
 
 ## Known problems in the source
 
 The connector keeps this content as it is.
 
-- **A hidden gap.** The phone turns by 59 degrees between rows 2830 and 2831 of `jog_9/sub_19`, but
-  its rotation rate allows only 1 degree. Rows are missing there, and the source does not say how
-  many.
 - **Turns give away the stairs.** All people used the same staircases, so the direction of the turns
   alone separates upstairs from downstairs in 95% of the 6-second windows.
 - **Late windows are rarely walking.** Recordings of sitting and standing are the longest. No window of

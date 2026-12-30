@@ -4,9 +4,9 @@ import pytest
 
 from timenet.dataset import TimeFDataset
 from timenet.errors import TimeNetConnectorError
-from timenet.types import ClassificationTask, Split, TimeInterval
+from timenet.types import ClassificationTask, Split, TimeInterval, TimeSpan
 from timenet.types.text import read_value
-from timenet_connectors.datasets.mmalekzadeh.motion_sense.connector import TRIALS, MotionSenseConnector
+from timenet_connectors.datasets.mmalekzadeh.motion_sense.connector import MotionSenseConnector
 
 
 HEADER = (
@@ -15,7 +15,12 @@ HEADER = (
 )
 FIRST_ROW = "0,1.528132,-0.733896,0.696372,0.741895,0.669768,-0.031672000000000006,0.316738,0.77818,1.0827639999999998,0.294894,-0.18449300000000002,0.377542"
 """The first row of the recording ``dws_1/sub_1`` in the release."""
-PEOPLE = {1: "1,102,188,46,1", 5: "5,48,164,23,0", 7: "7,62,175,30,0", 9: "9,93,190,32,1"}
+TRIALS = [
+    *("dws_1", "dws_2", "dws_11", "ups_3", "ups_4", "ups_12", "wlk_7", "wlk_8", "wlk_15"),
+    *("jog_9", "jog_16", "sit_5", "sit_13", "std_6", "std_14"),
+]
+"""The folders of the release."""
+PEOPLE = {1: "1,102,188,46,1", 5: "5,48,164,23,0", 7: "7,62,175,30,0", 9: "9,93,190,32,1", 19: "19,78,164,28,0"}
 
 
 def recording_text(n_rows: int) -> str:
@@ -43,6 +48,8 @@ def tasks_of(dataset: TimeFDataset, recording: str) -> list[ClassificationTask]:
 
 def test_record_holds_the_channels_the_person_and_the_activity_of_its_file(tmp_path):
     dataset = MotionSenseConnector().convert(write_source(tmp_path, 1, 5))
+    names = [str(record.metadata["recording"]) for record in dataset.records]
+    assert sorted(names) == sorted(f"{trial}/sub_{code}" for trial in TRIALS for code in (1, 5))
     record = next(record for record in dataset.records if record.metadata["recording"] == "dws_1/sub_1")
 
     first_values = {
@@ -109,14 +116,26 @@ def test_recordings_with_a_problem_keep_their_record_but_get_no_task(tmp_path):
     assert without_task == {"dws_2/sub_9", "ups_3/sub_9", "sit_13/sub_1"}
 
 
+def test_window_with_a_hidden_gap_gets_no_task(tmp_path):
+    dataset = MotionSenseConnector().convert(write_source(tmp_path, 19, rows={"jog_9/sub_19": 3300}))
+
+    scopes = [task.scope for task in tasks_of(dataset, "jog_9/sub_19")]
+    starts = [scope.start_us // 1_000_000 for scope in scopes if isinstance(scope, TimeSpan)]
+    assert starts == [*range(0, 54, 6), 60]
+    record = next(record for record in dataset.records if record.metadata["recording"] == "jog_9/sub_19")
+    [span] = [annotation.span for annotation in record.annotations if annotation.key == "missing_rows"]
+    assert span == TimeInterval.micros(56_600_000, 56_620_000)
+
+
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
-        ("\n7,1.528132,", "\n7,,", "no value of 'attitude.roll' in row 7"),
+        ("\n7,1.528132,", "\n7,,", "no finite value of 'attitude.roll' in row 7"),
+        ("\n7,1.528132,", "\n7,inf,", "no finite value of 'attitude.roll' in row 7"),
         ("\n7,", "\n8,", "unexpected row number in row 7"),
         ("gravity.x,gravity.y", "gravity.y,gravity.x", "unexpected columns"),
     ],
-    ids=["missing-value", "missing-row", "swapped-columns"],
+    ids=["missing-value", "infinite-value", "missing-row", "swapped-columns"],
 )
 def test_file_that_breaks_an_assumption_is_rejected(tmp_path, old, new, message):
     root = write_source(tmp_path, 1)
@@ -128,9 +147,9 @@ def test_file_that_breaks_an_assumption_is_rejected(tmp_path, old, new, message)
     assert str(path) in str(error.value)
 
 
-def test_missing_recording_is_rejected(tmp_path):
-    root = write_source(tmp_path, 1)
+def test_recordings_must_match_the_participants(tmp_path):
+    root = write_source(tmp_path, 1, 5)
     (root / "A_DeviceMotion_data" / "jog_9" / "sub_1.csv").unlink()
 
-    with pytest.raises(TimeNetConnectorError, match="jog_9"):
+    with pytest.raises(TimeNetConnectorError, match="jog_9 has recordings of"):
         MotionSenseConnector().convert(root)

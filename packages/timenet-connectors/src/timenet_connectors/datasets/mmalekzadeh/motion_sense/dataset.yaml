@@ -32,3 +32,4 @@ tags:
 data_fixes:
   - Create no task for 2 stair recordings of participant 9 (16 windows), because their labels are probably swapped.
   - Create no task for 1 sitting recording of participant 1 (34 windows), because it is a copy of another recording.
+  - Create no task for 1 window of a jogging recording of participant 19, because rows are missing inside it.

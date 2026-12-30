@@ -6,7 +6,7 @@ one Record, and tasks ask for the activity in windows of 6 seconds.
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Literal
 
@@ -68,6 +68,7 @@ _LABEL_PROBLEM = Annotation(
         "the other direction on the stairs."
     ),
 )
+_MISSING_ROWS = "Rows are missing between these two readings. The source does not mark the gap or tell its length."
 _COPIED_RECORDING = Annotation(
     "recording_problem",
     value="This recording is a copy of sit_5/sub_1. The real recording of this trial is probably missing in the source.",
@@ -78,6 +79,10 @@ RECORDINGS_WITHOUT_TASKS = {
     "sit_13/sub_1": _COPIED_RECORDING,
 }
 """Recordings with a problem in the source, and the annotation that describes it. The README gives the evidence."""
+
+FIRST_ROW_AFTER_GAP = {"jog_9/sub_19": 2831}
+"""Recordings in which rows are missing without a mark, and the first row after the gap. The README gives the
+evidence."""
 
 VALIDATION_PARTICIPANTS = frozenset({7, 14, 20})
 """One woman and two men, chosen by hand from the participants that the authors use for training."""
@@ -146,35 +151,13 @@ class RecordingFile:
         """The activity in the name of the trial."""
         return _ACTIVITY_BY_PREFIX[self.path.parent.name.split("_")[0]]
 
-    def count_rows(self) -> int:
-        """Check the content of the file and count its rows.
-
-        Returns:
-            The number of rows.
-
-        Raises:
-            TimeNetConnectorError: If a column or a value is missing, or the row numbers have a gap.
-        """
-        table = self._read_columns()
-        if table.column_names != list(_COLUMN_TYPES):
-            raise TimeNetConnectorError(f"{self.path}: unexpected columns {table.column_names}")
-        for column in table.column_names:
-            values = table[column].combine_chunks()
-            if values.null_count:
-                row = values.is_null().index(True).as_py()
-                raise TimeNetConnectorError(f"{self.path}: no value of {column!r} in row {row}")
-        misplaced = np.flatnonzero(table[_ROW_NUMBER].to_numpy() != np.arange(len(table)))
-        if misplaced.size:
-            raise TimeNetConnectorError(f"{self.path}: unexpected row number in row {misplaced[0]}")
-        return len(table)
-
     def read_channel(self, channel: Channel) -> pa.Array:
         """Read all values of one channel.
 
         Returns:
             One value for each row of the file.
         """
-        return self._read_columns([channel.column])[channel.column].combine_chunks()
+        return _read_table(self.path)[channel.column].combine_chunks()
 
     def create_record(self) -> Record:
         """Create the Record of the recording. The values are read when they are needed.
@@ -182,7 +165,7 @@ class RecordingFile:
         Returns:
             The Record, not yet added to a dataset.
         """
-        n_rows = self.count_rows()
+        n_rows = len(_read_table(self.path))
         signals = [
             Signal.from_loader(
                 spec=channel.spec,
@@ -195,6 +178,9 @@ class RecordingFile:
             for channel in CHANNELS
         ]
         problems = [RECORDINGS_WITHOUT_TASKS[self.name]] if self.name in RECORDINGS_WITHOUT_TASKS else []
+        if row := FIRST_ROW_AFTER_GAP.get(self.name):
+            gap = TimeInterval.micros(SAMPLED_AT_50_HZ.time_offset_us(row - 1), SAMPLED_AT_50_HZ.time_offset_us(row))
+            problems.append(Annotation("missing_rows", value=_MISSING_ROWS, span=gap))
         return Record(
             sources=[Source("iPhone 6s", signals=signals)],
             metadata={"recording": self.name},
@@ -210,7 +196,7 @@ class RecordingFile:
     def create_tasks(self, record: Record) -> Iterator[ClassificationTask]:
         """Create a task for each full window of 6 seconds, counted from the start of the recording.
 
-        Recordings in :data:`RECORDINGS_WITHOUT_TASKS` get no task.
+        Recordings in :data:`RECORDINGS_WITHOUT_TASKS` get no task, and neither do windows with missing rows inside.
 
         Yields:
             The tasks in time order.
@@ -222,7 +208,10 @@ class RecordingFile:
             *(annotation for annotation in record.annotations if annotation.key == "placement"),
             *(annotation for signal in signals for annotation in signal.annotations),
         ]
+        first_row_after_gap = FIRST_ROW_AFTER_GAP.get(self.name, 0)
         for window in range(signals[0].n_values // _WINDOW_ROWS):
+            if window * _WINDOW_ROWS < first_row_after_gap < (window + 1) * _WINDOW_ROWS:
+                continue
             yield ClassificationTask(
                 inputs=[record],
                 scope=TimeInterval.seconds(window * WINDOW_S, (window + 1) * WINDOW_S),
@@ -233,20 +222,30 @@ class RecordingFile:
                 split=self.participant.split,
             )
 
-    def _read_columns(self, columns: list[str] | None = None) -> pa.Table:
-        """Read the given columns, or all columns.
 
-        Returns:
-            One row for each sample.
+@lru_cache(maxsize=1)
+def _read_table(path: Path) -> pa.Table:
+    """Read and check a recording file. The cache holds the last file, for the Signals that share it.
 
-        Raises:
-            TimeNetConnectorError: If the file is missing or cannot be parsed.
-        """
-        options = pa_csv.ConvertOptions(column_types=_COLUMN_TYPES, include_columns=columns or [])
-        try:
-            return pa_csv.read_csv(self.path, convert_options=options)
-        except (OSError, pa.ArrowException) as exc:
-            raise TimeNetConnectorError(f"{self.path}: {exc}") from exc
+    Returns:
+        One row for each sample.
+
+    Raises:
+        TimeNetConnectorError: If the file is missing or cannot be parsed, the columns or the row numbers differ from
+            the release, or a value is missing or not a finite number.
+    """
+    try:
+        table = pa_csv.read_csv(path, convert_options=pa_csv.ConvertOptions(column_types=_COLUMN_TYPES))
+    except (OSError, pa.ArrowException) as exc:
+        raise TimeNetConnectorError(f"{path}: {exc}") from exc
+    if table.column_names != list(_COLUMN_TYPES):
+        raise TimeNetConnectorError(f"{path}: unexpected columns {table.column_names}")
+    for column in table.column_names:
+        if len(rows := np.flatnonzero(~np.isfinite(table[column].to_numpy()))):
+            raise TimeNetConnectorError(f"{path}: no finite value of {column!r} in row {rows[0]}")
+    if len(rows := np.flatnonzero(table[_ROW_NUMBER].to_numpy() != np.arange(len(table)))):
+        raise TimeNetConnectorError(f"{path}: unexpected row number in row {rows[0]}")
+    return table
 
 
 class MotionSenseConnector(BaseConnector[Path]):
@@ -274,10 +273,18 @@ class MotionSenseConnector(BaseConnector[Path]):
 
         Returns:
             The populated dataset.
+
+        Raises:
+            TimeNetConnectorError: If the recordings of a trial do not match the participants, or a file breaks an
+                assumption.
         """
         dataset = TimeFDataset(metadata=self.metadata())
         participants = list(CsvDataReader(root / _PARTICIPANTS_FILE, Participant).iter_rows())
+        expected = sorted(f"sub_{participant.code}" for participant in participants)
         for trial in TRIALS:
+            found = sorted(path.stem for path in (root / _RECORDINGS_FOLDER / trial).glob("*.csv"))
+            if found != expected:
+                raise TimeNetConnectorError(f"{trial} has recordings of {found}, but the participants are {expected}")
             for participant in participants:
                 path = root / _RECORDINGS_FOLDER / trial / f"sub_{participant.code}.csv"
                 recording = RecordingFile(path, participant)

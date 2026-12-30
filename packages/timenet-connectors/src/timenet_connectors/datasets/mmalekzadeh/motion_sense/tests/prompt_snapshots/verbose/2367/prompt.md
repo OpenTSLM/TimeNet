@@ -1,6 +1,6 @@
-# Task 2714
+# Task 2367
 
-Sitting, test split. The phone hardly moves, so its orientation is the main sign of sitting.
+Jogging, test split. The steps are faster and the acceleration is much stronger than in walking.
 
 `mmalekzadeh/motion-sense@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
@@ -119,11 +119,11 @@ Options:
   - jogging
   - sitting
   - standing
-Answer with one label (walking downstairs, jogging, ...).
+Answer with one label (walking upstairs, walking, ...).
 ```
 
 ## Target
 
 ```text
-sitting
+jogging
 ```
