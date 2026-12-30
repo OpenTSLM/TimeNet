@@ -460,28 +460,71 @@ def test_the_patient_gets_the_sex_from_ptbxl(sex, rationale, expected):
     assert correct_patient_sex(rationale, sex) == expected
 
 
-def test_a_fact_about_both_sexes_stays():
-    rationale = "The Cornell criteria are met above 28 mm in men or 20 mm in women. Answer: yes."
-    assert correct_patient_sex(rationale, "female") == rationale
+@pytest.mark.parametrize(
+    ("sex", "rationale", "expected"),
+    [
+        (
+            "female",
+            "In a 66-year-old male, the normal QTc is up to 450 milliseconds. It is prolonged above 440 ms in men.",
+            "In a 66-year-old female, the normal QTc is up to 460 milliseconds. It is prolonged above 460 ms in women.",
+        ),
+        (
+            "male",
+            "The normal range is 360-460 ms for females, and 450 ms to 470 ms is borderline.",
+            "The normal range is 350-450 ms for males, and 430 ms to 450 ms is borderline.",
+        ),
+        # The sentence with the limit does not name the sex, but the limit is the one for women.
+        (
+            "male",
+            "This 70-year-old female patient has a pacemaker. The normal QTc is less than 460 ms.",
+            "This 70-year-old male patient has a pacemaker. The normal QTc is less than 450 ms.",
+        ),
+        # The Sokolow-Lyon limit of 35 mm is the same for both sexes, and so is 20 mm in a limb lead.
+        (
+            "female",
+            "S in V1 plus R in V5 is above 35 mm, or R in aVL plus S in V3 is above 28 mm in men.",
+            "S in V1 plus R in V5 is above 35 mm, or R in aVL plus S in V3 is above 20 mm in women.",
+        ),
+        (
+            "male",
+            "A female patient. An R wave above 20 mm in lead I.",
+            "A male patient. An R wave above 20 mm in lead I.",
+        ),
+        # Doctors use both 440 ms and 450 ms for men.
+        ("male", "The QTc of females is normal below 440 ms.", "The QTc of males is normal below 440 ms."),
+    ],
+)
+def test_normal_limits_follow_the_sex_from_ptbxl(sex, rationale, expected):
+    assert correct_patient_sex(rationale, sex) == expected
 
 
 @pytest.mark.parametrize(
     "rationale",
     [
-        "In a 66-year-old male, the normal QTc range is up to 450 milliseconds.",
-        "The QT interval is normal if it is within 350-450 ms for males.",
-        "Given the patient's age and gender, the normal QTc is up to 450 ms.",
-        "This 56-year-old male patient has a pacemaker. The QTc limit is 450 ms for men and 460 ms for women.",
+        "The criterion is met above 28 mm in men or 20 mm in women. Answer: yes.",
+        "The normal QTc is less than 460 ms. Answer: yes.",
     ],
 )
-def test_reasoning_with_the_wrong_sex_is_removed(rationale):
+def test_a_text_that_does_not_name_the_sex_of_the_patient_stays(rationale):
+    assert correct_patient_sex(rationale, "male") == rationale
+
+
+@pytest.mark.parametrize(
+    "rationale",
+    [
+        "A sinus arrhythmia is commonly seen in young males.",
+        "The patient is a 65-year-old male, which suggests a shorter QT interval compared to females.",
+        "The normal QTc is up to 440 ms in men, though some sources extend this to 450 ms.",
+    ],
+)
+def test_a_statement_that_cannot_be_corrected_is_removed(rationale):
     assert correct_patient_sex(rationale, "female") is None
 
 
 def test_tasks_carry_the_corrected_rationales(tmp_path, records_dir, monkeypatch):
     described = "This 56-year-old female patient has a regular rhythm. Answer: no"
-    limited = "For a 56-year-old female, the QTc limit is 460 ms. Answer: sinus rhythm"
-    rows = [_ROWS[0] | {"rationale": described}, _ROWS[1] | {"rationale": limited}, _ROWS[2]]
+    general = "This rhythm is commonly seen in young females. Answer: sinus rhythm"
+    rows = [_ROWS[0] | {"rationale": described}, _ROWS[1] | {"rationale": general}, _ROWS[2]]
     monkeypatch.setattr(f"{__name__}._ROWS", rows)
     with _composed(tmp_path, records_dir) as dataset:
         tasks = list(dataset.iter_tasks())

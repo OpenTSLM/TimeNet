@@ -14,36 +14,46 @@ and 52% of its recordings are from male patients, as its documentation states.
 
 | | Train | Validation | Test | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Corrected | 87,677 | 17,511 | 23,420 | 128,608 |
-| Removed | 3,686 | 752 | 904 | 5,342 |
-| Unchanged | 67,950 | 12,874 | 16,769 | 97,593 |
+| Corrected | 91,255 | 18,252 | 24,300 | 133,807 |
+| Removed | 17 | 1 | 2 | 20 |
+| Unchanged | 68,041 | 12,884 | 16,791 | 97,716 |
 
 The questions, the answers and the splits do not change.
 
-### Corrected rationales
+### Words for the patient
 
-Most rationales only describe the patient. The connector replaces the words for the patient with the
-words for the sex in PTB-XL. For example, for a female patient:
+The connector replaces the words for the sex with those for the sex in PTB-XL. For example, for a female
+patient:
 
 - Source: "The ECG recording of this 81-year-old male patient shows the presence of a pacemaker"
 - Corrected: "The ECG recording of this 81-year-old female patient shows the presence of a pacemaker"
 
 Statements about both sexes stay as they are, for example "exceeds 28 mm in men or 20 mm in women".
 
+### Normal limits
+
+Some rationales apply a normal limit that depends on the sex. They use the limit for the wrong sex, so
+the connector replaces the limit in 2,569 of the corrected rationales. For example, for a female patient:
+
+- Source: "In a 66-year-old male, the normal QTc range is generally considered to be up to 450 milliseconds."
+- Corrected: "In a 66-year-old female, the normal QTc range is generally considered to be up to 460
+  milliseconds."
+
+| Limit | Men | Women | Rationales |
+| --- | --- | --- | ---: |
+| Upper limit of the corrected QT interval (QTc) | 450 ms | 460 ms | 2,332 |
+| Cornell criterion for left ventricular hypertrophy | 28 mm | 20 mm | 237 |
+
+The lower end of a QTc range becomes 350 ms for men and 360 ms for women. The borderline QTc range is
+430-450 ms for men and 450-470 ms for women. A limit in the source that is also in use for the correct
+sex stays, for example 440 ms for a man. The replaced numbers are all normal limits. None is a
+measurement of the patient.
+
 ### Removed rationales
 
-Some rationales use the sex in their reasoning. For example, this is a rationale for a female patient:
-
-> In a 66-year-old male, the normal QTc range is generally considered to be up to 450 milliseconds.
-
-The limit for women is different, so another word does not make this reasoning correct. The connector
-removes the rationale and keeps the question and its answer. It removes a rationale if one of these is
-true:
-
-- It names sex or gender as a factor.
-- It states a fact for one sex only.
-- It compares the sexes and also names the sex of the patient.
-- It names the sex of the patient in the same sentence as a normal limit or range.
+The connector removes 20 rationales and keeps their questions and answers. They make a statement about one
+sex that is not a normal limit, for example "commonly seen in young males", or they give two limits that
+would become the same number.
 
 The original rationales are in the source archive (`ECG_QA_COT_URL` in `connector.py`) and in version
 1.2.1 of this dataset.

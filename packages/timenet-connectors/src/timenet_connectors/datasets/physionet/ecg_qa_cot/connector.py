@@ -21,7 +21,7 @@ age and sex, the recording device, and the signal-quality issues, extra beats, a
 records for the recording.
 
 The rationales of the release name the wrong sex for the patient. The connector corrects them with the
-sex from PTB-XL, and removes the rationales whose reasoning depends on the wrong sex.
+sex from PTB-XL, and also corrects the normal limits that depend on the sex.
 """
 
 import ast
