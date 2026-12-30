@@ -37,8 +37,8 @@ NO_EVENTS = "No events"
 NO_LABEL_REPLY = "None"
 """The reply to a multi-label task when no label applies."""
 
-NO_LABEL_INSTRUCTION = f'If no option applies, answer "{NO_LABEL_REPLY}".'
-"""The sentence that tells the model about :data:`NO_LABEL_REPLY`."""
+_NONE_LABELS = frozenset({"none", "none of the above"})
+"""Label names, in lower case, that say that no other label applies. Extend it when a dataset uses another one."""
 
 
 def as_separate_lines(items: Iterable[object]) -> str:
@@ -85,22 +85,33 @@ def render_unit_symbol(unit: pint.Unit | None, custom_unit_symbols: Mapping[pint
 
 
 def validate_label_set(label_set: LabelSetView) -> None:
-    """Make sure that a reply with these labels is clear.
+    """Make sure that each label fits on one line, as the options and the reply write it.
 
     Raises:
-        TimeFValidationError: If a label holds a line break, which would read as two labels, or if a multi-label set
-            has a label that reads like the reply for no label.
+        TimeFValidationError: If a label holds a line break, which would read as two labels.
     """
     for label in label_set.labels:
-        if label_set.multi_label and label.name == NO_LABEL_REPLY:
-            raise TimeFValidationError(
-                f"a multi-label set has the label {label.name!r}, which is also the reply when no label applies; "
-                "rename the label, or remove it and give such a task no target"
-            )
         if "\n" in label.name:
             raise TimeFValidationError(
                 f"label {label.name!r} holds a line break, but the prompt writes each label on one line"
             )
+
+
+def has_none_label(label_set: LabelSetView) -> bool:
+    """Return whether the set has a label for "no other label applies", such as ``None``, in upper or lower case."""
+    return any(label.name.casefold() in _NONE_LABELS for label in label_set.labels)
+
+
+def add_no_label_instruction(answer_instruction: str, label_set: LabelSetView) -> str:
+    """Add how to answer a multi-label task when no option applies.
+
+    Returns:
+        The instruction with one more sentence. A set with its own label for this, such as ``None``, leaves
+        it as it is, because the options already show how to say that nothing applies.
+    """
+    if has_none_label(label_set):
+        return answer_instruction
+    return f'{answer_instruction} If no option applies, answer "{NO_LABEL_REPLY}".'
 
 
 def shuffle_label_set(label_set: LabelSetView, rng: random.Random) -> LabelSetView:
@@ -191,6 +202,15 @@ def _plain_signal(signal: SignalView) -> PromptBuilder:
     return PromptBuilder().add_signal(signal)
 
 
+def _empty_target_prompt(task: TaskInputView) -> PromptBuilder:
+    prompt = PromptBuilder()
+    if isinstance(task, TemporalLocalizationInputView):
+        prompt.add_text(NO_EVENTS)
+    if isinstance(task, ClassificationInputView) and not has_none_label(task.label_set):
+        prompt.add_text(NO_LABEL_REPLY)
+    return prompt
+
+
 def target_prompt(
     task: TaskTargetView,
     record_prompt: Callable[[int, RecordView], PromptBuilder] = _plain_record,
@@ -199,8 +219,9 @@ def target_prompt(
     """Reply items are rendered in task order after any rationale.
 
     The reply to a localization task without a target is ``No events``, and to a classification task without a
-    target it is ``None``. Spans on some of the channels start with the names of these channels, unless the input
-    has only one channel.
+    target it is ``None``. The latter reply is empty if the label set has its own label for this, because the task
+    must then have that label as its target. Spans on some of the channels start with the names of these channels,
+    unless the input has only one channel.
 
     Returns:
         A builder with the rationale, if any, and the reply.
@@ -210,10 +231,8 @@ def target_prompt(
         validate_label_set(task.input_view.label_set)
     if task.rationale is not None:
         prompt.add_text(task.rationale, "")
-    if not task.targets and isinstance(task.input_view, TemporalLocalizationInputView):
-        prompt.add_text(NO_EVENTS)
-    if not task.targets and isinstance(task.input_view, ClassificationInputView):
-        prompt.add_text(NO_LABEL_REPLY)
+    if not task.targets:
+        prompt += _empty_target_prompt(task.input_view)
     record_numbers = count(1)
     for item in task.targets:
         if isinstance(item, RecordView):

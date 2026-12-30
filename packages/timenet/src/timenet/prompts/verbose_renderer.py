@@ -9,7 +9,7 @@ from typing_extensions import override
 
 from timenet.prompts.formatting import (
     NO_EVENTS,
-    NO_LABEL_INSTRUCTION,
+    add_no_label_instruction,
     as_separate_lines,
     describe_annotation,
     describe_span,
@@ -289,12 +289,16 @@ def render_answer_instructions(label_set: LabelSetView, settings: OptionSettings
     if settings.reply_format is OptionReplyFormat.NAME:
         example_names = _render_example_label_names(label_set, ctx)
         if label_set.multi_label:
-            return f"Answer with every label that applies ({example_names}), one per line. {NO_LABEL_INSTRUCTION}"
+            return add_no_label_instruction(
+                f"Answer with every label that applies ({example_names}), one per line.", label_set
+            )
         return f"Answer with one label ({example_names})."
     noun = _MARKER_NOUNS[settings.marker]
     what = noun if settings.reply_format is OptionReplyFormat.MARKER else f"{noun} and the name"
     if label_set.multi_label:
-        return f"Answer with the {what} of every option that applies, one per line. {NO_LABEL_INSTRUCTION}"
+        return add_no_label_instruction(
+            f"Answer with the {what} of every option that applies, one per line.", label_set
+        )
     return f"Answer with the {what} of one option."
 
 
