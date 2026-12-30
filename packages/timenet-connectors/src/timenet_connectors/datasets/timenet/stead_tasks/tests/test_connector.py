@@ -14,6 +14,7 @@ from timenet.registry import LocalRegistry
 from timenet.types import (
     US_PER_S,
     ClassificationTask,
+    LocalizationMode,
     ScalarPredictionTask,
     Split,
     Task,
@@ -33,22 +34,22 @@ _N_HOURS = 12
 _COLUMNS = [name for name in TraceRow.model_fields if name != "earthquake"] + list(EarthquakeCells.model_fields)
 
 # Each has a P and an S arrival, in samples of 10 ms. The first can give every answer. In the second, S arrives
-# too late for a window with both waves.
-_ARRIVALS = {"NEAR": (700, 1200), "FAR": (650.25, 3000)}
+# too late after P for a window with both waves, and near the end of the recording.
+_ARRIVALS = {"NEAR": (700, 1200), "FAR": (2000.25, 5000)}
 
 # Station and hour, answer, start and end in seconds. If these change, every window of the release changes, so
 # the dataset needs a new version.
 _WINDOWS_OF_THE_FIRST_TWO_HOURS = [
-    ("FAR 00", "", 12.05, 21.05),
-    ("FAR 00", "P", 4.48, 13.48),
-    ("FAR 00", "S", 22.0, 31.0),
-    ("FAR 00", "at 30.0 s", 26.41, 31.41),
-    ("FAR 00", "at 6.5025 s", 2.06, 9.06),
-    ("FAR 01", "", 10.47, 20.47),
-    ("FAR 01", "P", 4.31, 14.31),
-    ("FAR 01", "S", 20.72, 30.72),
-    ("FAR 01", "at 30.0 s", 28.63, 36.63),
-    ("FAR 01", "at 6.5025 s", 3.92, 11.92),
+    ("FAR 00", "", 21.34, 30.34),
+    ("FAR 00", "P", 17.27, 26.27),
+    ("FAR 00", "S", 42.0, 51.0),
+    ("FAR 00", "at 20.0025 s", 13.65, 20.65),
+    ("FAR 00", "at 50.0 s", 46.41, 51.41),
+    ("FAR 01", "", 34.68, 44.68),
+    ("FAR 01", "P", 14.01, 24.01),
+    ("FAR 01", "S", 47.94, 57.94),
+    ("FAR 01", "at 20.0025 s", 12.54, 20.54),
+    ("FAR 01", "at 50.0 s", 48.63, 56.63),
     ("NEAR 00", "", 16.42, 25.42),
     ("NEAR 00", "P", 2.33, 11.33),
     ("NEAR 00", "P+S", 3.85, 12.85),
@@ -188,9 +189,11 @@ def test_accelerometer_recordings_are_left_out(dataset):
 def test_a_recording_gives_one_window_for_each_answer_it_can_give(dataset, station, answers):
     tasks = _tasks_of_station(dataset, station, ClassificationTask)
     assert {_answer(task) for task in tasks} == answers
+    assert all(isinstance(task, ClassificationTask) and task.label_set.multi_label for task in tasks)
+    # Only half of the recordings, picked by a hash, give a window without an arrival.
+    assert 0 < [_answer(task) for task in tasks].count(()) < _N_HOURS
     for record in {task.inputs[0].id: task.inputs[0] for task in tasks}.values():
         windows = {_answer(task): _window(task) for task in tasks if task.inputs[0] is record}
-        # Only half of the recordings, picked by a hash, give a window without an arrival.
         assert windows.keys() | {()} == answers
         assert len(windows) == sum(task.inputs[0] is record for task in tasks)
         assert len({window.end_us - window.start_us for window in windows.values()}) == 1
@@ -225,10 +228,13 @@ def test_a_noise_recording_gives_three_windows_without_an_arrival_that_do_not_ov
 def test_each_arrival_is_asked_for_in_a_window_that_holds_it(dataset):
     tasks = _tasks_of_station(dataset, "FAR", TemporalLocalizationTask)
     assert len(tasks) == 2 * _N_HOURS
-    for task, (wave, at_us) in zip(tasks, [("P", 6_502_500), ("S", 30_000_000)] * _N_HOURS, strict=True):
+    for task, (wave, at_us) in zip(tasks, [("P", 20_002_500), ("S", 50_000_000)] * _N_HOURS, strict=True):
         assert task.prompt is not None
         assert f"the {wave} wave" in task.prompt.read()
         assert task.targets == (TimePoint.micros(at_us),)
+        assert isinstance(task, TemporalLocalizationTask)
+        # Exhaustive would claim that a recording holds no second earthquake.
+        assert task.mode is LocalizationMode.SPARSE
         assert _window(task).start_us < at_us < _window(task).end_us
 
 
@@ -275,13 +281,13 @@ def test_an_arrival_too_close_to_the_edge_of_a_recording_has_no_task(tmp_path):
         tmp_path, [_earthquake_row(hour, "FAR", trace_p_arrival_sample="100") for hour in range(10)]
     ) as child:
         tasks = _tasks_of_station(child, "FAR", TemporalLocalizationTask)
-    assert [task.targets for task in tasks] == [(TimePoint.micros(30_000_000),)] * 10
+    assert [task.targets for task in tasks] == [(TimePoint.micros(50_000_000),)] * 10
 
 
 @pytest.mark.parametrize(
     ("cells", "message"),
     [
-        ({"trace_s_arrival_sample": "650.0"}, "does not arrive after the P wave"),
+        ({"trace_s_arrival_sample": "700"}, "does not arrive after the P wave"),
         ({"source_origin_time": "unknown"}, "origin time"),
     ],
 )
