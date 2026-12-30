@@ -1,4 +1,4 @@
-"""A verbose prompt renderer for classification and answer tasks."""
+"""Detailed prompts with signal descriptions and selected annotations."""
 
 from collections.abc import Iterable, Sequence
 import dataclasses
@@ -8,10 +8,14 @@ from pydantic import StrictBool, model_validator
 from typing_extensions import override
 
 from timenet.prompts.formatting import (
+    NO_EVENTS,
     as_separate_lines,
-    render_annotation_line,
+    describe_annotation,
+    describe_span,
+    has_several_channels,
     render_seconds,
     render_unit_symbol,
+    scalar_question,
     shuffle_label_set,
     target_prompt,
     validate_label_set,
@@ -31,13 +35,15 @@ from timenet.prompts.views import (
     ClassificationInputView,
     LabelSetView,
     RecordView,
+    ScalarPredictionInputView,
     SignalView,
     SourceView,
     StepIntervalView,
     TaskInputView,
     TaskTargetView,
+    TemporalLocalizationInputView,
     TimeIntervalView,
-    TimePointView,
+    TSCorrespondenceInputView,
 )
 from timenet.types._model import TimeFModel
 
@@ -59,8 +65,8 @@ class VerbosePromptRenderer(TimeFModel, PromptRenderer):
     """How to list the options of a label set and how the reply gives them. The default lists them with a dash,
     without markers, in the label set's order, and the reply gives the names."""
     render_answer_instructions: StrictBool = True
-    """Write the sentence that says how many labels to answer with after the question. Turn it off for a dataset
-    whose prompts say how to answer, such as TSAQA."""
+    """Write the sentence that says how to answer after the question of a classification or localization task. Turn
+    it off for a dataset whose prompts say how to answer, such as TSAQA."""
 
     @model_validator(mode="after")
     def _check_that_a_random_reply_is_explained(self) -> Self:
@@ -98,6 +104,11 @@ class VerbosePromptRenderer(TimeFModel, PromptRenderer):
         for record_number, record in enumerate(task.input_records, start=1):
             prompt += render_record(record_number, record)
         prompt += render_dataset_annotations(task.dataset_annotations)
+        if isinstance(task, TSCorrespondenceInputView):
+            for number, candidate in enumerate(task.candidates, start=1):
+                prompt += render_record(number, candidate, label="Candidate")
+        if isinstance(task, ScalarPredictionInputView):
+            prompt += scalar_question(task)
         prompt += self._render_question(task, settings, ctx)
         return prompt
 
@@ -105,18 +116,18 @@ class VerbosePromptRenderer(TimeFModel, PromptRenderer):
     def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
         """Render the expected reply, including rationale."""
         if not isinstance(task.input_view, ClassificationInputView):
-            return target_prompt(task)
+            return target_prompt(task, render_record, render_signal)
         view = self._resolve_task(task.input_view, ctx)
         settings = self._resolve_option_settings(task.input_view, ctx)
         if settings.reply_format is OptionReplyFormat.NAME:
-            return target_prompt(task)
+            return target_prompt(task, render_record, render_signal)
         validate_label_set(view.label_set)
         names = [label.name for label in view.label_set.labels]
         markers = dict(zip(names, _option_markers(settings.marker, len(names)), strict=True))
         prompt = PromptBuilder()
         if task.rationale is not None:
             prompt.add_text(task.rationale, "")
-        return prompt.add_text(*(reply_line(target, markers, settings) for target in task.targets))
+        return prompt.add_text(*(reply_line(target, markers, settings) for target in task.text_targets_or_raise()))
 
     def _render_question(
         self, task: TaskInputView, option_settings: OptionSettings, ctx: RenderContext
@@ -124,7 +135,11 @@ class VerbosePromptRenderer(TimeFModel, PromptRenderer):
         """Render the question: either the task's own prompt, or else the question from the label set."""
         prompt = PromptBuilder()
         if not isinstance(task, ClassificationInputView):
-            return prompt.add_text(task.prompt) if task.prompt else prompt
+            if task.prompt:
+                prompt.add_text(task.prompt)
+            if isinstance(task, TemporalLocalizationInputView) and self.render_answer_instructions:
+                prompt.add_text(render_localization_instructions(task))
+            return prompt
         prompt.add_text(task.prompt or "Question: Which label matches the input?")
         if line := label_set_line(task.label_set):
             prompt.add_text(line)
@@ -159,9 +174,9 @@ def render_scope(scope: TimeIntervalView | StepIntervalView | None) -> PromptBui
     return prompt
 
 
-def render_record(number: int, record: RecordView) -> PromptBuilder:
+def render_record(number: int, record: RecordView, *, label: str = "Record") -> PromptBuilder:
     """Write ``Record <number>:``, then its annotations and its Sources one level deeper."""
-    prompt = PromptBuilder().add_text(f"Record {number}:")
+    prompt = PromptBuilder().add_text(f"{label} {number}:")
     prompt += render_annotations(record.annotations, 1)
     for source in record.sources:
         prompt += render_source(source, 1)
@@ -179,7 +194,7 @@ def render_source(source: SourceView, level: int) -> PromptBuilder:
     return prompt
 
 
-def render_signal(signal: SignalView, level: int) -> PromptBuilder:
+def render_signal(signal: SignalView, level: int = 0) -> PromptBuilder:
     """The Signal is added with a caption: its channel line at ``level`` and its annotations one level deeper."""
     caption = [indented(describe_signal(signal), level)]
     caption += [indented(describe_annotation(annotation), level + 1) for annotation in signal.annotations]
@@ -215,34 +230,6 @@ def describe_signal(signal: SignalView) -> str:
     if (span := signal.span) is not None:
         details.append(describe_span(span))
     return f"Channel {signal.name}: {', '.join(details)}."
-
-
-def describe_span(span: TimePointView | TimeIntervalView) -> str:
-    """Write a span in seconds since the Record's origin, such as ``1-2 s`` or ``at 5 s``."""
-    if isinstance(span, TimePointView):
-        return f"at {render_seconds(span.at_us)} s"
-    return f"{render_seconds(span.start_us)}-{render_seconds(span.end_us)} s"
-
-
-def describe_annotation(item: AnnotationView) -> str:
-    """Write an annotation with its description and span after the key.
-
-    Examples: ``spike (1-2 s): big``, ``stimulus (at 5 s)``, and ``placement (Where it was worn.):`` with the value on
-    the next line. A description moves the value to the next line, as a text list's items already are.
-
-    Returns:
-        The annotation as text.
-    """
-    head = item.key
-    if item.description:
-        head += f" ({item.description})"
-    if item.span is not None:
-        head += f" ({describe_span(item.span)})"
-    # render_annotation_line starts with the key: nothing more for a marker, ": value", or ":" and a text list.
-    rest = render_annotation_line(item).removeprefix(item.key)
-    if item.description and rest.startswith(": "):
-        rest = ":\n" + rest.removeprefix(": ")
-    return head + rest
 
 
 def label_set_line(label_set: LabelSetView) -> str | None:
@@ -308,6 +295,29 @@ def render_answer_instructions(label_set: LabelSetView, settings: OptionSettings
     if label_set.multi_label:
         return f"Answer with the {what} of every option that applies, one per line."
     return f"Answer with the {what} of one option."
+
+
+def render_localization_instructions(task: TemporalLocalizationInputView) -> str:
+    """Return the sentences that say how to write the located events.
+
+    The text depends on whether the input Signals are indexed by time or by step, on whether there are several of
+    them, and on whether the events have names. Among tasks whose events have no names, it does not tell whether the
+    inputs hold an event.
+    """
+    signals = [signal for record in task.input_records for signal in record.signals]
+    in_steps = bool(signals) and all(signal.scoped_signal.is_ordinal for signal in signals)
+    unit, interval, point = ("position", "steps 1-3", "at step 5") if in_steps else ("time", "1-2 s", "at 5 s")
+    if task.named_events:
+        what, examples = f"name and the {unit}", f'"<name> ({interval})" or "<name> ({point})"'
+    else:
+        what, examples = unit, f'"{interval}" or "{point}"'
+    sentences = [f"Answer with the {what} of each event, one per line, such as {examples}."]
+    if in_steps:
+        sentences.append(f'The end is excluded, so "{interval}" are the steps 1 and 2.')
+    if has_several_channels(task) and not task.named_events:
+        sentences.append(f'If an event is only on some channels, name them first, such as "<channel>: {interval}".')
+    sentences.append(f'If there are none, answer "{NO_EVENTS}".')
+    return " ".join(sentences)
 
 
 def reply_line(target: str, markers: dict[str, str], settings: OptionSettings) -> str:
