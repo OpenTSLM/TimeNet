@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: uci/hhar
+dataset_version: 1.0.0
+# The SHA-256 of the one archive file, which connector.py pins as ARCHIVE_SHA256.
+source_revision: sha256:8c9f8dd5f50074feaad2c5cec5d927a4fc8366324de26079629a3de3aef0e124
+name: HHAR
+description: >-
+  Accelerometer and gyroscope recordings of eight phones and four smartwatches that nine people wore at the same
+  time while they were biking, sitting, standing, walking, walking upstairs and walking downstairs. The study,
+  Heterogeneity Activity Recognition, shows how much the readings differ between devices. Each sensor has
+  the rate of its device, between about 64 and 200 readings per second. The tasks ask for the activity in windows
+  of 6 seconds of one device. The split was made for TimeNet and has different participants in each part. The
+  eight phones of a participant recorded the same movement, so their tasks are not independent.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://archive.ics.uci.edu/dataset/344/heterogeneity+activity+recognition
+citation: >-
+  Stisen, A., Blunck, H., Bhattacharya, S., Prentow, T. S., Kjærgaard, M. B., Dey, A., Sonne, T., & Jensen, M. M.
+  (2015). Smart Devices are Different: Assessing and Mitigating Mobile Sensing Heterogeneities for Activity
+  Recognition. In Proceedings of the 13th ACM Conference on Embedded Networked Sensor Systems (SenSys '15),
+  127-140. https://doi.org/10.1145/2809695.2809718. Dataset: Blunck, H., Bhattacharya, S., Prentow, T.,
+  Kjærgaard, M., & Dey, A. (2015). Heterogeneity Activity Recognition. UCI Machine Learning Repository.
+  https://doi.org/10.24432/C5689X
+domains:
+  - activity
+  - motion
+tags:
+  - accelerometer
+  - gyroscope
+  - wearable
+  - smartphone
+  - smartwatch
+  - activity-recognition
+  - has-data-fixes
+data_fixes:
+  - >-
+    Leave off the activity labels in 13 sessions of a watch, because the watch sent its readings late and the
+    labels were set on arrival.
