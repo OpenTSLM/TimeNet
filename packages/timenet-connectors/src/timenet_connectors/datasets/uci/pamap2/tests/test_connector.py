@@ -167,9 +167,10 @@ def test_participant_decides_the_split_of_both_sessions(tmp_path):
         (("5.65 1 ", "5.65 8 "), "row 2: unknown activity ID 8"),
         (("5.65 1 NaN ", "5.65 1 "), "Expected 54 columns, got 53"),
         ((" 30.0001 ", " 30.OO01 "), "invalid value '30.OO01'"),
-        ((" 30.0001 ", " inf "), "a reading of chest_magnetometer_x is infinite"),
+        ((" 30.0001 ", " inf "), "a reading of chest_magnetometer_x is not a finite number"),
+        ((" 30.0001 ", " nan "), "a reading of chest_magnetometer_x is not a finite number"),
     ],
-    ids=["skipped-row", "no-time-stamp", "unknown-activity", "short-row", "not-a-number", "infinite"],
+    ids=["skipped-row", "no-time-stamp", "unknown-activity", "short-row", "not-a-number", "infinite", "lowercase-nan"],
 )
 def test_source_that_breaks_an_assumption_is_rejected(tmp_path, change, message):
     file = write_file(tmp_path, "Protocol/subject102.dat", [1, 1, 1])

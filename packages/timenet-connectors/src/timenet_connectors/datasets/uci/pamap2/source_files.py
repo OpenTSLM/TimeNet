@@ -203,13 +203,13 @@ class SourceFile:
 
         Raises:
             TimeNetConnectorError: If the file cannot be parsed, the rows are not 10 ms apart, a motion reading is
-                infinite, or an activity is unknown.
+                not a finite number, or an activity is unknown.
         """
         table = self.read_columns([_TIMESTAMP, _ACTIVITY, _HEART_RATE, *SIGNAL_COLUMNS])
         first_row_us = self._read_start(table[_TIMESTAMP])
         for column in SIGNAL_COLUMNS:
-            if np.isinf(table[column].to_numpy()).any():
-                raise TimeNetConnectorError(f"{self.name}: a reading of {column} is infinite")
+            if not np.isfinite(table[column].drop_null().to_numpy()).all():
+                raise TimeNetConnectorError(f"{self.name}: a reading of {column} is not a finite number")
         heart_rate = table[_HEART_RATE].combine_chunks()
         rows_with_heart_rate = np.flatnonzero(heart_rate.is_valid().to_numpy(zero_copy_only=False))
         return Recording(
