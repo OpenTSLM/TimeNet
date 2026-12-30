@@ -6,7 +6,7 @@ from fractions import Fraction
 import functools
 import hashlib
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pyarrow as pa
@@ -59,6 +59,29 @@ class MealEvent(BaseModel):
     image_path: str | None = Field(default=None, alias="Image path")
 
 
+class _RecordMetadata(BaseModel, frozen=True, extra="forbid"):
+    source_record_id: str
+    source_subject_id: str
+    subject_id: str
+
+
+class _PhotoMetadata(_RecordMetadata):
+    filename: str
+    sha256: str
+
+
+class _SupplementaryRow(BaseModel, frozen=True, extra="forbid"):
+    # Separate lists preserve repeated column names in bio.csv.
+    columns: list[str]
+    values: list[str]
+
+
+class _MeasurementMetadata(_RecordMetadata):
+    recording_start_local: str
+    supplementary: dict[str, _SupplementaryRow]
+    meals: list[MealEvent]
+
+
 class CGMacrosConnector(BaseConnector[Path]):
     """Participant measurements, supplementary tables, and photographs are read from CGMacros."""
 
@@ -101,13 +124,13 @@ def _photo_record(photo: Path, subject_id: str) -> Record:
     signal = image_signal(photo, name="photograph")
     return Record(
         sources=(Source(name="photograph", signals=(signal,)),),
-        metadata={
-            "source_record_id": record_id,
-            "source_subject_id": subject_id,
-            "subject_id": subject_id,
-            "filename": photo.name,
-            "sha256": hashlib.sha256(photo.read_bytes()).hexdigest(),
-        },
+        metadata=_PhotoMetadata(
+            source_record_id=record_id,
+            source_subject_id=subject_id,
+            subject_id=subject_id,
+            filename=photo.name,
+            sha256=hashlib.sha256(photo.read_bytes()).hexdigest(),
+        ).model_dump(mode="json"),
     )
 
 
@@ -161,7 +184,7 @@ def _read_meals(frame: "DataFrame") -> list[MealEvent]:
     return meals
 
 
-def _record(path: Path, supplementary: dict[str, Any]) -> Record:
+def _record(path: Path, supplementary: dict[str, _SupplementaryRow]) -> Record:
     from pandas import read_csv  # ruff: ignore[import-outside-top-level] - connector dependency
 
     # Only timing and event metadata are read here. Measurement columns stay behind lazy loaders.
@@ -180,14 +203,14 @@ def _record(path: Path, supplementary: dict[str, Any]) -> Record:
     meals = _read_meals(frame)
     record = Record(
         sources=(Source(name="sensors", signals=signals),),
-        metadata={
-            "source_record_id": record_id,
-            "source_subject_id": path.stem,
-            "subject_id": path.stem,
-            "recording_start_local": str(frame["Timestamp"].iloc[0]),
-            "supplementary": supplementary,
-            "meals": [meal.model_dump(mode="json", by_alias=True) for meal in meals],
-        },
+        metadata=_MeasurementMetadata(
+            source_record_id=record_id,
+            source_subject_id=path.stem,
+            subject_id=path.stem,
+            recording_start_local=str(frame["Timestamp"].iloc[0]),
+            supplementary=supplementary,
+            meals=meals,
+        ).model_dump(mode="json", by_alias=True),
     )
     for meal in meals:
         offset = int(_timestamps_us([meal.timestamp])[0]) - int(times[0])
@@ -199,11 +222,11 @@ def _record(path: Path, supplementary: dict[str, Any]) -> Record:
 def _measurements(path: Path) -> "DataFrame":
     from pandas import read_csv  # ruff: ignore[import-outside-top-level] - connector dependency
 
-    return read_csv(path, usecols=lambda column: column in CHANNELS, dtype="float64")
+    return read_csv(path, usecols=lambda column: column in CHANNELS, dtype=np.float64)
 
 
-def _supplementary(root: Path) -> dict[int, dict[str, Any]]:
-    result: dict[int, dict[str, Any]] = {}
+def _supplementary(root: Path) -> dict[int, dict[str, _SupplementaryRow]]:
+    result: dict[int, dict[str, _SupplementaryRow]] = {}
     for name in ("bio", "microbes", "gut_health_test"):
         with (root / f"{name}.csv").open(encoding="utf-8-sig", newline="") as handle:
             reader = csv.reader(handle)
@@ -217,7 +240,7 @@ def _supplementary(root: Path) -> dict[int, dict[str, Any]]:
                 tables = result.setdefault(int(cells[0]), {})
                 if name in tables:
                     raise TimeNetConnectorError(f"CGMacros {name}.csv repeats participant {cells[0]}")
-                tables[name] = {"columns": columns[1:], "values": cells[1:]}
+                tables[name] = _SupplementaryRow(columns=columns[1:], values=cells[1:])
     return result
 
 

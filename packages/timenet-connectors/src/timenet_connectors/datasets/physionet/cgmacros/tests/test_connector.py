@@ -65,6 +65,9 @@ def test_roundtrip_and_photo(source, tmp_path):
     store_dataset(dataset, registry, values_backend=connector.values_backend)
     with TimeFReader(open_local_version(registry / "physionet/cgmacros/1.0.0")) as reader:
         restored = list(reader.iter_records())
+        measurement, photo = restored
+        assert photo.metadata["subject_id"] == measurement.metadata["subject_id"] == "CGMacros-001"
+        assert photo.metadata["filename"] == "meal.jpg"
         assert {record.id for record in restored} == {record.id for record in dataset.records}
         assert next(s for r in restored for s in r.signals if s.name == "Dexcom GL").to_arrow().to_pylist() == [
             100,
