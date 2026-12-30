@@ -1,7 +1,7 @@
 # SensorCaps
 
 > [!WARNING]
-> **Withdrawn from the TimeNet registries. Avoid using these captions for training or
+> **WARNING(do-not-use): Avoid using these captions for training or
 > evaluation.** The connector remains available for local inspection and reproduction.
 > The generated captions can misidentify sensor channels and describe events the
 > recordings cannot establish. Correcting a channel name leaves the original caption unchanged.

@@ -1,7 +1,7 @@
 # OpenSQA
 
 > [!WARNING]
-> **Withdrawn from the TimeNet registries. Avoid using these questions and answers for
+> **WARNING(do-not-use): Avoid using these questions and answers for
 > training or evaluation.** The connector remains available for local inspection and
 > reproduction. The filters below leave factual errors and unsupported claims in the
 > generated answers.

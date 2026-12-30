@@ -4,8 +4,8 @@ dataset_id: bash-lab/sensorcaps
 dataset_version: 1.0.1
 name: SensorCaps
 description: >-
-  WARNING. Withdrawn from the TimeNet registries. Avoid training or evaluation
-  with these tasks. Generated captions use misleading statistics and incorrect PAMAP2 channel labels.
+  WARNING(do-not-use): Avoid training or evaluation with these tasks.
+  Generated captions use misleading statistics and incorrect PAMAP2 channel labels.
   35,960 SensorCaps v2 wearable IMU captioning examples from five activity datasets, with
   accelerometer and gyroscope readings and activity context, plus a magnetometer
   channel in PAMAP2. PAMAP2 signal names correct upstream channel-label errors.
