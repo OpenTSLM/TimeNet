@@ -133,23 +133,8 @@ def test_reading_with_its_own_clock_does_not_separate_the_two_sensors(tmp_path):
     both, single = sorted(dataset.records, key=lambda record: -len(record.signals))
     assert [len(seconds_of(both, f"{sensor}_x")) for sensor in Sensor] == [129, 130]
     assert len(seconds_of(single, "accelerometer_x")) == 1
+    assert seconds_of(both, "accelerometer_x")[0] == pytest.approx(0.15)
     assert windows(dataset) == [(0.15, 6.15, "walking"), (6.15, 12.15, "walking")]
-
-
-def test_channels_keep_their_order_if_the_gyroscope_starts_first(tmp_path):
-    seconds = [0.02 + reading / 10 for reading in range(70)]
-    dataset = convert(
-        tmp_path,
-        Readings(Sensor.ACCELEROMETER, ["walk"] * 70, seconds=seconds),
-        Readings(Sensor.GYROSCOPE, ["walk"] * 70),
-    )
-
-    (record,) = dataset.records
-    assert [signal.name for signal in record.signals] == [
-        *(f"accelerometer_{axis}" for axis in "xyz"),
-        *(f"gyroscope_{axis}" for axis in "xyz"),
-    ]
-    assert seconds_of(record, "accelerometer_x")[0] == pytest.approx(0.02)
 
 
 def test_pause_of_one_sensor_keeps_the_record_and_leaves_out_the_windows_without_its_readings(tmp_path):

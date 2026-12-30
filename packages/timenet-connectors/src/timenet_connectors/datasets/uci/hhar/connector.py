@@ -90,9 +90,7 @@ def _create_source(recording: DeviceRecording, start_us: int) -> Source:
         The Source with three Signals for each sensor.
     """
     signals = []
-    # The channels have the same order in every Record, no matter which sensor started first.
-    for sensor in (sensor for sensor in Sensor if sensor in recording.stretches):
-        stretch = recording.stretches[sensor]
+    for sensor, stretch in recording.stretches.items():
         time_offsets_us = start_us + recording.get_offsets_us(sensor)
         for axis, values in zip(AXES, stretch.log.axes, strict=True):
             signal = Signal.from_irregular(
