@@ -1,9 +1,11 @@
 # yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
 yaml_schema_version: 1
 dataset_id: bash-lab/opensqa
-dataset_version: 2.0.1
+dataset_version: 2.0.2
 name: OpenSQA
 description: >-
+  WARNING(do-not-use): Avoid training or evaluation with these tasks.
+  Generated answers can attribute readings to the wrong axis or invent events.
   OpenSQA training questions and generated answers for six-second wearable sensor windows
   from HHAR, MotionSense, Shoaib and UCI. The v1 and v2 questions share the
   SensorCaps records. Caption tasks remain in SensorCaps.
@@ -27,6 +29,7 @@ domains:
   - activity
   - motion
 tags:
+  - do-not-use
   - has-data-fixes
   - activity-recognition
   - generated-supervision
@@ -34,4 +37,4 @@ tags:
   - qa
   - huggingface
 parents:
-  sensorcaps: bash-lab/sensorcaps@1.0.0
+  sensorcaps: bash-lab/sensorcaps@1.0.1

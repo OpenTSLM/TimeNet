@@ -1,9 +1,11 @@
 # yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
 yaml_schema_version: 1
 dataset_id: bash-lab/sensorcaps
-dataset_version: 1.0.0
+dataset_version: 1.0.1
 name: SensorCaps
 description: >-
+  WARNING(do-not-use): Avoid training or evaluation with these tasks.
+  Generated captions use misleading statistics and incorrect PAMAP2 channel labels.
   35,960 SensorCaps v2 wearable IMU captioning examples from five activity datasets, with
   accelerometer and gyroscope readings and activity context, plus a magnetometer
   channel in PAMAP2. PAMAP2 signal names correct upstream channel-label errors.
@@ -24,6 +26,7 @@ domains:
   - activity
   - motion
 tags:
+  - do-not-use
   - captioning
   - imu
   - accelerometer

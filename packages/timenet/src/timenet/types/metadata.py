@@ -37,6 +37,9 @@ T = TypeVar("T")
 DATA_FIXES_TAG = "has-data-fixes"
 """The tag of datasets whose connectors change wrong source content."""
 
+DO_NOT_USE_TAG = "do-not-use"
+"""The tag of datasets that are unsuitable for training and evaluation because of known errors."""
+
 
 class DatasetMetadata(TimeFModel):
     """Dataset identity, release version, source information, and access requirements.
@@ -133,6 +136,11 @@ class DatasetMetadata(TimeFModel):
                     "declare each parent release under one alias only"
                 )
         return self
+
+    @property
+    def is_do_not_use(self) -> bool:
+        """Whether the card has the ``do-not-use`` tag."""
+        return DO_NOT_USE_TAG in self.tags
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "DatasetMetadata":

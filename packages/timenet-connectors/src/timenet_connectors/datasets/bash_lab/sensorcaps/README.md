@@ -1,5 +1,26 @@
 # SensorCaps
 
+> [!WARNING]
+> **WARNING(do-not-use): Avoid using these captions for training or
+> evaluation.** The connector remains available for local inspection and reproduction.
+> The generated captions can misidentify sensor channels and describe events the
+> recordings cannot establish. Correcting a channel name leaves the original caption unchanged.
+
+The [upstream generator][features] computes the minimum, maximum, median, variance and
+Fourier transform across the three axes of each reading. The generation instructions
+describe these as properties of individual axes over time. For example, the first
+MotionSense window has 120 gyroscope variance values, one per original time step.
+They cannot tell you the variance of X over the window.
+
+The generator also received the activity label. A plausible description of someone
+descending stairs can come from that label alone. The tasks include the label and the
+lengthy derived feature arrays in the model inputs. The related [OpenSQA](../opensqa/README.md)
+tasks have additional errors in the generated answers.
+
+[features]: https://github.com/BASHLab/LLaSA/blob/bf4d00df0395a61d01945455fb53e41b77933a40/llasa_v2_data_generation.py#L57-L68
+
+## Source and conversion
+
 SensorCaps contains 35,960 sensor-caption pairs drawn from HHAR, MotionSense, PAMAP2, Shoaib, and
 UCI activity recordings. Each example provides six sensor channels, activity context, derived
 features, and a GPT-4o-mini feature summary and narration.

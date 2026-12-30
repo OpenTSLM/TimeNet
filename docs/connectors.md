@@ -94,6 +94,32 @@ prompt, write a function that builds the Task, as
 
 ---
 
+## Flagging unreliable training data
+
+Add the exact tag `do-not-use` to a dataset card when known errors make its tasks
+unsuitable for training or evaluation. Explain the problem at the start of the description
+and in the connector README. For example, a dataset with incorrect generated answers
+can still be useful for inspecting the original release.
+
+```yaml
+tags:
+  - do-not-use
+```
+
+Increase the `dataset_version` when you add the tag. Versions are immutable, so a copy of the
+earlier version stays without the tag.
+
+TimeNet preserves the tag in the release manifest. Consumers can check
+`metadata.is_do_not_use` before selecting the release. The tag leaves local
+inspection and conversion available. It applies to the dataset being selected. Review
+derived datasets separately because they may reuse only the signals and replace the
+unreliable targets.
+
+Use `has-data-fixes` to document corrections independently. Corrected datasets can be
+suitable for training.
+
+---
+
 ## Fixing source data
 
 Some source datasets may contain errors in their data. A connector author might decide to keep such
