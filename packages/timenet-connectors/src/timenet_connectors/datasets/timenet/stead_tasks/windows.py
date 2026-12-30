@@ -1,6 +1,6 @@
 """Choose the windows that the tasks show, by the rules that README.md states.
 
-A hash picks each length and each start, so every build gives the same windows in any record order.
+A hash picks each length and each start, so every build from the same parent release gives the same windows.
 All times are in microseconds from the start of the recording.
 """
 

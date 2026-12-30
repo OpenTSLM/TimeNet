@@ -36,22 +36,30 @@ _COLUMNS = [name for name in TraceRow.model_fields if name != "earthquake"] + li
 # too late for a window with both waves.
 _ARRIVALS = {"NEAR": (700, 1200), "FAR": (650.25, 3000)}
 
-# Station and day, waves that arrive, start and end in seconds. If these change, every window of the release changes, so
+# Station and day, answer, start and end in seconds. If these change, every window of the release changes, so
 # the dataset needs a new version.
 _WINDOWS_OF_THE_FIRST_TWO_HOURS = [
     ("FAR 01", "", 12.05, 21.05),
     ("FAR 01", "P", 4.48, 13.48),
     ("FAR 01", "S", 22.0, 31.0),
+    ("FAR 01", "at 30.0 s", 26.41, 31.41),
+    ("FAR 01", "at 6.5025 s", 2.06, 9.06),
     ("FAR 02", "", 17.34, 29.34),
     ("FAR 02", "P", 2.08, 14.08),
     ("FAR 02", "S", 24.12, 36.12),
+    ("FAR 02", "at 30.0 s", 20.7, 30.7),
+    ("FAR 02", "at 6.5025 s", 3.7, 11.7),
     ("NEAR 01", "", 16.42, 25.42),
     ("NEAR 01", "P", 2.33, 11.33),
     ("NEAR 01", "P+S", 3.85, 12.85),
     ("NEAR 01", "S", 10.36, 19.36),
+    ("NEAR 01", "at 12.0 s", 6.74, 14.74),
+    ("NEAR 01", "at 7.0 s", 1.64, 8.64),
     ("NEAR 02", "P", 3.83, 10.83),
     ("NEAR 02", "P+S", 5.88, 12.88),
     ("NEAR 02", "S", 9.74, 16.74),
+    ("NEAR 02", "at 12.0 s", 10.14, 24.14),
+    ("NEAR 02", "at 7.0 s", 5.52, 20.52),
     ("QUIET 01", "", 6.23, 16.23),
     ("QUIET 01", "", 25.18, 34.18),
     ("QUIET 01", "", 41.67, 53.67),
@@ -152,6 +160,14 @@ def _answer(task: Task) -> tuple[object, ...]:
     return tuple(read_value(target) for target in task.targets or ())
 
 
+def _describe_answer(task: Task) -> str:
+    if isinstance(task, TemporalLocalizationTask):
+        return "+".join(
+            f"at {target.start_us / US_PER_S} s" for target in task.targets or () if isinstance(target, TimePoint)
+        )
+    return "+".join(map(str, _answer(task)))
+
+
 def _waves_in_window(window: TimeInterval, station: str) -> tuple[str, ...]:
     return tuple(
         wave
@@ -240,13 +256,13 @@ def test_every_build_picks_the_same_windows(dataset):
     windows = [
         (
             f"{_station(task.inputs[0])} {day}",
-            "+".join(map(str, _answer(task))),
+            _describe_answer(task),
             _window(task).start_us / US_PER_S,
             _window(task).end_us / US_PER_S,
         )
         for task in dataset.iter_tasks()
         for day in ("01", "02")
-        if isinstance(task, ClassificationTask) and f"_201501{day}" in str(task.inputs[0].metadata["trace_name"])
+        if not isinstance(task, ScalarPredictionTask) and f"_201501{day}" in str(task.inputs[0].metadata["trace_name"])
     ]
     assert sorted(windows) == _WINDOWS_OF_THE_FIRST_TWO_HOURS
 

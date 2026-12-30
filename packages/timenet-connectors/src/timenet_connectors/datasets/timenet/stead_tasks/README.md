@@ -36,10 +36,12 @@ A `ClassificationTask` with the labels `P` and `S`. A window can have both, one 
   than a second after P, for example, no window holds only one of them. All windows of a recording
   have the same length, so the length does not hint at the answer. The length is one of those that
   give the most answers.
-- **No arrival.** Half of these windows come from noise recordings and half from earthquakes: before
-  P, between P and S, or up to 5 s after S. So "no arrival" does not mean "no earthquake", and a
-  window can show strong motion without an arrival. Only half of the earthquake recordings, picked
-  by a hash, give such a window, or it would be the most common answer.
+- **No arrival.** Half of these windows come from noise recordings and half from earthquakes. So "no
+  arrival" does not mean "no earthquake", and a window can show strong motion without an arrival.
+  The earthquake windows lie up to 5 s after S (94 %), between P and S (5 %) or before P (1 %)
+  *(measured)*, because P arrives too early in most recordings for a window before it. Only half of
+  the earthquake recordings, picked by a hash, give such a window. Otherwise 36 % of all windows
+  would have no arrival, not 27 %.
 - **Noise.** Each noise recording gives three windows that do not overlap. Their lengths follow
   those of the earthquake windows.
 
@@ -82,6 +84,9 @@ All recordings of one clock hour are in one split, 80/10/10. The hour is that of
 an earthquake and that of the start of the recording for noise. So all recordings of one earthquake
 are in the same split, also when two catalogs gave it two ids. `StratifiedSplitter` draws the hours
 and gives each split the same share of noise.
+
+A few recordings of one station overlap across the end of an hour: 45 test and 59 validation
+recordings share some seconds with a recording of another split *(measured)*.
 
 **Test recordings are not independent of the training recordings.** The same stations are in every
 split, and earthquakes repeat at nearly the same place. In a sample, about 28 % of the test
