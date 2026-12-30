@@ -8,12 +8,12 @@ five source files.
 
 | Source file | Source rows | Training questions kept |
 | --- | ---: | ---: |
-| `align_256` | 105,035 | 80,941 |
-| `align_random` | 105,085 | 81,168 |
-| `sft` | 44,802 | 38,176 |
+| `align_256` | 105,035 | 80,917 |
+| `align_random` | 105,085 | 81,139 |
+| `sft` | 44,802 | 37,661 |
 | `ift` | 6,373 | 0 |
 | `dev` | 1,000 | 0 |
-| Total | 262,295 | 200,285 |
+| Total | 262,295 | 199,717 |
 
 ## Data fixes
 
@@ -38,13 +38,21 @@ The build logs the number of rows that each rule excludes.
 4. Among the remaining rows, we dropped 496 rows where identical questions on identical
    ordered signals have different answers, including paraphrases. We kept the first occurrence
    of each remaining question and dropped 283 exact repeats.
+5. We dropped 441 single-series answers that give the minimum as the maximum or vice versa.
+   The stated number must be within 0.005 of the opposite extreme and farther than 0.005
+   from the correct one. For example, `sft` line 5,462 interprets the maximum of 3.06 as a
+   sharp drop. The filter checks explicit phrases. It can miss indirect references or
+   answers about multiple series.
+6. We dropped 127 answers with a range ending beyond the longest series, including
+   `align_random` line 49,610, which describes a change between points 709 and 795 in a
+   759-sample series. An endpoint equal to the sample count can be an exclusive bound.
 
 A malformed sample, empty answer or mismatch between the prompt and the number or lengths of
 its series stops the build.
 
 ## Known remaining errors
 
-We compared 119 random questions of this edition with their samples. A central statement
+Before applying rules 5 and 6, we compared 119 random questions with their samples. A central statement
 about the signal was wrong in 5 of 68 alignment answers and in 7 of 51 `sft` answers. A minor
 flaw, such as a number that is assigned to the wrong quantity, was found in 15 and 12 more.
 
@@ -58,7 +66,7 @@ flaw, such as a number that is assigned to the wrong quantity, was found in 15 a
 
 ## How to read an example
 
-Questions share 25,424 recordings with 57,219 synthetic series. The horizontal axis counts
+Questions share 25,423 recordings with 57,218 synthetic series. The horizontal axis counts
 samples. There is no common sampling rate or physical unit. Each task records the source folder
 in `source_config` and the line in its `train.jsonl` file in `source_line`. Each recording stores
 a SHA-256 digest of the ordered channel lengths and float64 samples.
@@ -78,9 +86,9 @@ with TimeNet().open("chattsrepo/chatts-training-dataset@2.0.0") as reader:
 ```
 
 See the rendered [single series](tests/prompt_snapshots/basic/7/prompt.md),
-two series with the [basic renderer](tests/prompt_snapshots/basic/81481/prompt.md) and the
-[connector renderer](tests/prompt_snapshots/chat_ts/81481/prompt.md), and a
-[trend question](tests/prompt_snapshots/chat_ts/162124/prompt.md).
+two series with the [basic renderer](tests/prompt_snapshots/basic/81456/prompt.md) and the
+[connector renderer](tests/prompt_snapshots/chat_ts/81456/prompt.md), and a
+[trend question](tests/prompt_snapshots/chat_ts/162071/prompt.md).
 
 ## Source and license
 

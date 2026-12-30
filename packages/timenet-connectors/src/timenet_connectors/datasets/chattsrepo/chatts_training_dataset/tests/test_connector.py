@@ -47,6 +47,9 @@ def test_kept_questions_share_identical_recordings_and_excluded_rows_are_counted
             + _row("Is the trend stable?", "Yes", [[0, 1, 0]])
             + _row("Is the trend stable?", "No", [[0, 1, 0]])
             + _row("Which is the modified version?", "First", [[1], [2]])
+            + _row("Which value is lowest?", "The minimum value of 3.06 is a sharp drop.", [[-1.8556, 3.0599]])
+            + _row("Where is the peak?", "The maximum is -67.29.", [[109.7087, -67.2908]])
+            + _row("When did it shake?", "It occurred between point 2 and point 5.", [[0, 1, 0]])
             + _row("Is it flat?", "Yes, over the 6 days.", [[0, 0, 0]])
         ),
     )
@@ -57,6 +60,8 @@ def test_kept_questions_share_identical_recordings_and_excluded_rows_are_counted
             Exclusion.COMPARES_A_MODIFIED_VERSION: 1,
             Exclusion.HAS_COMPETING_ANSWERS: 2,
             Exclusion.REPEATS_AN_EARLIER_ROW: 1,
+            Exclusion.SWAPS_EXTREMA: 2,
+            Exclusion.EXCEEDS_SERIES_LENGTH: 1,
         }
     )
     version = ChatTSConnector().convert(files).write(path=tmp_path / "out")
@@ -87,3 +92,18 @@ def test_wrong_marker_length_is_fatal(tmp_path: Path):
     files = _release(tmp_path, align_256=row.replace("length 2", "length 4"))
     with pytest.raises(TimeNetConnectorError, match=r"align_256\.jsonl: line 1: .*lengths"):
         ChatTSConnector().convert(files)
+
+
+def test_answer_filters_keep_ambiguous_rounding_and_reject_all_conflicting_answers(tmp_path: Path):
+    series = [[-1.8556, 3.0599]]
+    files = _release(
+        tmp_path,
+        sft=(
+            _row("What is the peak?", "The maximum is -1.86.", series)
+            + _row("What is the peak?", "The maximum is 3.06.", series)
+            + _row("What is the low?", "The minimum value is 1.00.", [[0.999, 1.002]])
+        ),
+    )
+    selection = ChatTSSelection.from_partition_files(files)
+    assert [a.line for a in selection.answers.values()] == [3]
+    assert selection.excluded_rows[Exclusion.HAS_COMPETING_ANSWERS] == 2

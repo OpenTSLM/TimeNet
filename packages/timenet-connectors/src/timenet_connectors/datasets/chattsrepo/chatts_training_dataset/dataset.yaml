@@ -4,7 +4,7 @@ dataset_id: chattsrepo/chatts-training-dataset
 dataset_version: 2.0.0
 name: ChatTS training dataset
 description: >-
-  ChatTS questions about synthetic time series, for training only. The dataset has 200,285
+  ChatTS questions about synthetic time series, for training only. The dataset has 199,717
   of the original alignment and supervised fine-tuning questions. Identical recordings are
   shared. The original synthetic measurements and retained answers are preserved. Generated
   answers can still contain errors. Use ChatTSPromptRenderer to place signals inline.
@@ -16,6 +16,8 @@ data_fixes:
   - Drop 5,002 comparisons with a modified series, which can describe changes missing from the data.
   - Drop 496 questions that have different answers for the same signals.
   - Drop 283 exact repeats.
+  - Drop 441 single-series answers that give the minimum as the maximum or the maximum as the minimum.
+  - Drop 127 answers that give a point range extending past the longest series.
 license: MIT
 license_url: https://huggingface.co/datasets/ChatTSRepo/ChatTS-Training-Dataset/blob/1e2ae56ae0b858d8f7b45ab935ed4346f98df83d/LICENSE
 source_url: https://huggingface.co/datasets/ChatTSRepo/ChatTS-Training-Dataset

@@ -1,4 +1,4 @@
-"""ChatTS questions are curated by Aionic and linked to shared synthetic recordings."""
+"""Convert ChatTS training questions and synthetic time series into TimeNet answer tasks."""
 
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
@@ -36,6 +36,15 @@ _STATED_LENGTH = re.compile(rf"\blength\s+(?:of\s+|is\s+)?(\d+)\s*:\s*{re.escape
 _WHOLE_NUMBER = re.compile(r"(?<![\d.,-])\d+(?!\d|[.,]\d)")
 _INTERVAL_OF_REQUESTED_MEANS = re.compile(r"mean values? for every (\d+) points", re.IGNORECASE)
 _INTERVAL_OF_GIVEN_MEANS = re.compile(r"mean values? for each (\d+)-point interval", re.IGNORECASE)
+_EXTREMUM_TOLERANCE = 0.005
+_EXTREMUM = re.compile(
+    r"\b(maximum|minimum|max|min)(?: value)?(?: observed| recorded)?"
+    r"(?: (?:of|in) (?:(?!(?:minimum|maximum)\b)[a-z-]+ ){1,8}(?:is|was|reached) |"
+    r" (?:of|is|was|being|at) | \(|: |, which is )"
+    r"([-+]?\d+(?:\.\d+)?)(?!\d|[.,]\d|%|[eE][+-]?\d)",
+    re.IGNORECASE,
+)
+_POINT_RANGE = re.compile(r"\b(?:between point \d+ and|from point \d+ to) point (\d+)\b", re.IGNORECASE)
 _Series = Annotated[list[Annotated[FiniteFloat, Strict()]], Field(min_length=1)]
 
 
@@ -56,6 +65,10 @@ class Exclusion(Enum):
     excluded."""
     REPEATS_AN_EARLIER_ROW = "repeats_an_earlier_row"
     """The question, the ordered series and the answer are equal to those of an earlier row."""
+    SWAPS_EXTREMA = "swaps_extrema"
+    """A stated maximum matches only the minimum of the series, or vice versa."""
+    EXCEEDS_SERIES_LENGTH = "exceeds_series_length"
+    """A point range in the answer extends beyond every series in the question."""
 
 
 class _Row(DataRow):
@@ -120,6 +133,31 @@ class SourceAnswer:
     """The line in the file of the partition. The first line is line 1."""
     text: str
 
+    def find_signal_error(self, series: Sequence[pa.Array]) -> Exclusion | None:
+        """Check the answer against the recording after conflicting answers have been removed."""
+        if self._swaps_extrema(series):
+            return Exclusion.SWAPS_EXTREMA
+        longest = max(map(len, series))
+        if any(int(match[1]) > longest for match in _POINT_RANGE.finditer(self.text)):
+            return Exclusion.EXCEEDS_SERIES_LENGTH
+        return None
+
+    def _swaps_extrema(self, series: Sequence[pa.Array]) -> bool:
+        if len(series) != 1:
+            return False
+        matches = _EXTREMUM.findall(self.text)
+        if not matches:
+            return False
+        values = series[0].to_numpy()
+        low, high = values.min(), values.max()
+        # The generator reports extrema to two decimal places. An ambiguous match is kept.
+        for label, number in matches:
+            value = float(number)
+            expected, opposite = (low, high) if label.lower().startswith("min") else (high, low)
+            if abs(value - opposite) <= _EXTREMUM_TOLERANCE < abs(value - expected):
+                return True
+        return False
+
 
 class ChatTSSelection:
     """The source rows that become tasks, and the number of excluded rows for each reason."""
@@ -149,7 +187,7 @@ class ChatTSSelection:
             for line, row in enumerate(JsonlDataReader(path, _Row).iter_rows(), start=1):
                 row.raise_if_text_is_blank_or_markers_do_not_match_series(f"{path}: line {line}")
                 selection._keep_row_or_count_its_exclusion(row, partition, line)
-        selection._exclude_competing_answers_and_count_repeated_rows()
+        selection._filter_answers()
         return selection
 
     def _keep_row_or_count_its_exclusion(self, row: _Row, partition: str, line: int) -> None:
@@ -167,13 +205,17 @@ class ChatTSSelection:
         elif self.answers[question].text != row.output:
             self._questions_with_competing_answers.add(question)
 
-    def _exclude_competing_answers_and_count_repeated_rows(self) -> None:
+    def _filter_answers(self) -> None:
         for question, rows in self._rows_of_question.items():
             if question in self._questions_with_competing_answers:
                 del self.answers[question]
                 self.excluded_rows[Exclusion.HAS_COMPETING_ANSWERS] += rows
-            else:
-                self.excluded_rows[Exclusion.REPEATS_AN_EARLIER_ROW] += rows - 1
+                continue
+            self.excluded_rows[Exclusion.REPEATS_AN_EARLIER_ROW] += rows - 1
+            reason = self.answers[question].find_signal_error(self.recordings[question.recording])
+            if reason is not None:
+                del self.answers[question]
+                self.excluded_rows[reason] += 1
         used_recordings = {question.recording for question in self.answers}
         self.recordings = {key: series for key, series in self.recordings.items() if key in used_recordings}
 
