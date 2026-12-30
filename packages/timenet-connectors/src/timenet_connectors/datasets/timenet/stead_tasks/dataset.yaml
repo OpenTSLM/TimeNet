@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: timenet/stead-tasks
+dataset_version: 1.0.0
+name: STEAD Tasks
+description: >-
+  Tasks on short windows of the seismograms of smousavi05/stead, mainly to train models. The parent
+  release asks for the labels of STEAD on whole recordings of 60 s and has no split. This release cuts
+  windows, asks new questions about them, and adds a split.
+license: CC-BY-4.0
+domains:
+  - environment
+tags:
+  - seismology
+  - earthquake
+  - phase-picking
+source_url: https://github.com/smousavi05/STEAD
+citation: >-
+  Mousavi, S. M., Sheng, Y., Zhu, W., & Beroza, G. C. (2019). STanford EArthquake Dataset (STEAD):
+  A Global Data Set of Seismic Signals for AI. IEEE Access, 7, 179464-179476.
+  https://doi.org/10.1109/ACCESS.2019.2947848
+parents:
+  stead: smousavi05/stead@1.0.0

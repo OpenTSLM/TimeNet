@@ -1,0 +1,234 @@
+from collections.abc import Generator
+from contextlib import contextmanager
+import csv
+from pathlib import Path
+
+import h5py
+import numpy as np
+import pytest
+
+from timenet.dataset import Record, TimeFDataset
+from timenet.engine import open_parents, store_dataset
+from timenet.errors import TimeNetConnectorError
+from timenet.registry import LocalRegistry
+from timenet.types import (
+    US_PER_S,
+    ClassificationTask,
+    ScalarPredictionTask,
+    Split,
+    Task,
+    TemporalLocalizationTask,
+    TimeInterval,
+    TimePoint,
+    read_value,
+)
+from timenet_connectors.datasets.smousavi05.stead.connector import SteadConnector, SteadSource
+from timenet_connectors.datasets.smousavi05.stead.source_data import EarthquakeCells, TraceRow
+from timenet_connectors.datasets.timenet.stead_tasks.connector import SteadTasksConnector
+
+
+# A synthetic STEAD release: 12 hours, each with an earthquake at two stations and a noise recording, and one
+# noise recording of an accelerometer. Every value in it is invented.
+_N_HOURS = 12
+_COLUMNS = [name for name in TraceRow.model_fields if name != "earthquake"] + list(EarthquakeCells.model_fields)
+
+# Each has a P and an S arrival, in samples of 10 ms. The first can give every answer. In the second, S arrives
+# too late for a window with both waves.
+_ARRIVALS = {"NEAR": (700, 1200), "FAR": (650.25, 3000)}
+
+
+def _noise_row(hour: int, station: str = "QUIET", channel: str = "HH") -> dict[str, str]:
+    return {
+        "trace_name_original": f"{station}.XX_201501{hour + 1:02d}{hour:02d}_NO",
+        "trace_category": "noise",
+        "trace_start_time": f"2015-01-{hour + 1:02d} {hour:02d}:30:00",
+        "trace_channel": channel,
+        "station_code": station,
+        "station_latitude_deg": "10.5",
+        "station_longitude_deg": "-20.25",
+        "station_elevation_m": "150.0",
+        "split": "train",
+    }
+
+
+def _earthquake_row(hour: int, station: str, **cells: str) -> dict[str, str]:
+    p_sample, s_sample = _ARRIVALS[station]
+    return (
+        _noise_row(hour, station)
+        | {
+            "trace_name_original": f"{station}.XX_201501{hour + 1:02d}{hour:02d}_EV",
+            "trace_category": "earthquake_local",
+            # The earthquake begins just before the hour ends, and the recordings start in the next hour.
+            "trace_start_time": f"2015-01-{hour + 1:02d} {hour + 1:02d}:00:05",
+            "source_origin_time": f"2015-01-{hour + 1:02d} {hour:02d}:59:58.12",
+            "trace_p_arrival_sample": str(p_sample),
+            "trace_p_status": "manual",
+            "path_p_travel_sec": "17.08",
+            "trace_s_arrival_sample": str(s_sample),
+            "trace_s_status": "autopicker",
+            "source_id": str(hour),
+            "source_latitude_deg": "11.0",
+            "source_longitude_deg": "-20.0",
+            "source_magnitude": "3.6",
+            "source_distance_deg": "0.92",
+            "source_distance_km": "102.09",
+            "path_back_azimuth_deg": "159.3",
+            "trace_snr_db": "[56.8 55.4 47.4]",
+            "trace_coda_end_sample": "[[4000.]]",
+        }
+        | cells
+    )
+
+
+def _convert_parent(root: Path, rows: list[dict[str, str]]) -> TimeFDataset:
+    source = SteadSource(metadata_path=root / "metadata.csv", waveforms_path=root / "waveforms.hdf5")
+    with source.metadata_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, _COLUMNS, restval="")
+        writer.writeheader()
+        writer.writerows(row | {"trace_name": f"bucket0${index},:3,:6000"} for index, row in enumerate(rows))
+    with h5py.File(source.waveforms_path, "w") as file:
+        file["data/bucket0"] = np.random.default_rng(0).normal(size=(len(rows), 3, 6000)).astype(np.float32)
+    return SteadConnector().convert(source)
+
+
+@contextmanager
+def _composed(root: Path, rows: list[dict[str, str]]) -> Generator[TimeFDataset]:
+    """Store the parent in a registry, then compose the child from it, as the engine does."""
+    store_dataset(_convert_parent(root, rows), root / "registry")
+    connector = SteadTasksConnector()
+    with open_parents(connector.metadata(), LocalRegistry(root / "registry")) as context:
+        yield connector.compose(None, context)
+
+
+@pytest.fixture(scope="module")
+def dataset(tmp_path_factory: pytest.TempPathFactory) -> Generator[TimeFDataset]:
+    rows = [_noise_row(0, "SHAKER", "HN")]
+    for hour in range(_N_HOURS):
+        rows += [_earthquake_row(hour, "NEAR"), _earthquake_row(hour, "FAR"), _noise_row(hour)]
+    with _composed(tmp_path_factory.mktemp("stead"), rows) as child:
+        yield child
+
+
+def _station(record: Record) -> object:
+    return next(read_value(one.value) for one in record.annotations if one.key == "station_code")
+
+
+def _tasks_of_station(dataset: TimeFDataset, station: str, task_type: type[Task]) -> list[Task]:
+    return [
+        task for task in dataset.iter_tasks() if isinstance(task, task_type) and _station(task.inputs[0]) == station
+    ]
+
+
+def _window(task: Task) -> TimeInterval:
+    assert isinstance(task.scope, TimeInterval)
+    return task.scope
+
+
+def _answer(task: Task) -> tuple[object, ...]:
+    return tuple(read_value(target) for target in task.targets or ())
+
+
+def _waves_in_window(window: TimeInterval, station: str) -> tuple[str, ...]:
+    return tuple(
+        wave
+        for wave, sample in zip("PS", _ARRIVALS[station], strict=True)
+        if window.start_us <= sample * 10_000 < window.end_us
+    )
+
+
+def test_accelerometer_recordings_are_left_out(dataset):
+    assert {_station(record) for record in dataset.records} == {"NEAR", "FAR", "QUIET"}
+
+
+@pytest.mark.parametrize(
+    ("station", "answers"),
+    [("NEAR", {(), ("P",), ("S",), ("P", "S")}), ("FAR", {(), ("P",), ("S",)})],
+)
+def test_a_recording_gives_one_window_for_each_answer_it_can_give(dataset, station, answers):
+    tasks = _tasks_of_station(dataset, station, ClassificationTask)
+    assert {_answer(task) for task in tasks} == answers
+    for record in {task.inputs[0].id: task.inputs[0] for task in tasks}.values():
+        windows = {_answer(task): _window(task) for task in tasks if task.inputs[0] is record}
+        # Only half of the recordings, picked by a hash, give a window without an arrival.
+        assert windows.keys() | {()} == answers
+        assert len(windows) == sum(task.inputs[0] is record for task in tasks)
+        assert len({window.end_us - window.start_us for window in windows.values()}) == 1
+        for answer, window in windows.items():
+            assert _waves_in_window(window, station) == answer
+
+
+def test_no_window_is_near_an_arrival_or_in_the_fade_of_a_recording(dataset):
+    for task in dataset.iter_tasks():
+        if isinstance(task, ScalarPredictionTask):
+            continue
+        window = _window(task)
+        assert 5 * US_PER_S <= window.end_us - window.start_us <= 15 * US_PER_S
+        assert window.start_us >= 1.5 * US_PER_S
+        assert window.end_us <= 58.5 * US_PER_S
+    for station, samples in _ARRIVALS.items():
+        for task in _tasks_of_station(dataset, station, ClassificationTask):
+            edges = (_window(task).start_us, _window(task).end_us)
+            assert min(abs(edge - sample * 10_000) for edge in edges for sample in samples) >= US_PER_S / 2
+
+
+def test_a_noise_recording_gives_three_windows_without_an_arrival_that_do_not_overlap(dataset):
+    tasks = _tasks_of_station(dataset, "QUIET", ClassificationTask)
+    assert len(tasks) == 3 * _N_HOURS
+    assert {_answer(task) for task in tasks} == {()}
+    for first, second, third in zip(tasks[::3], tasks[1::3], tasks[2::3], strict=True):
+        assert first.inputs == second.inputs == third.inputs
+        assert _window(first).end_us <= _window(second).start_us
+        assert _window(second).end_us <= _window(third).start_us
+
+
+def test_each_arrival_is_asked_for_in_a_window_that_holds_it(dataset):
+    tasks = _tasks_of_station(dataset, "FAR", TemporalLocalizationTask)
+    assert len(tasks) == 2 * _N_HOURS
+    for task, (wave, at_us) in zip(tasks, [("P", 6_502_500), ("S", 30_000_000)] * _N_HOURS, strict=True):
+        assert task.prompt is not None
+        assert f"the {wave} wave" in task.prompt.read()
+        assert task.targets == (TimePoint.micros(at_us),)
+        assert _window(task).start_us < at_us < _window(task).end_us
+
+
+def test_the_distance_is_asked_for_on_the_whole_recording(dataset):
+    tasks = _tasks_of_station(dataset, "NEAR", ScalarPredictionTask)
+    assert len(tasks) == _N_HOURS
+    for task in tasks:
+        assert task.scope is None
+        assert [(one.key, one.value, one.unit) for one in task.target_annotations] == [("distance", 102.09, "km")]
+
+
+def test_recordings_of_one_hour_share_a_split_and_every_split_has_earthquakes_and_noise(dataset):
+    splits_by_day: dict[str, set[Split | None]] = {}
+    stations_by_split: dict[Split | None, set[object]] = {}
+    for task in dataset.iter_tasks():
+        record = task.inputs[0]
+        # The trace name holds the day, and each hour of the release is on its own day.
+        splits_by_day.setdefault(str(record.metadata["trace_name"]).split("_")[1], set()).add(task.split)
+        stations_by_split.setdefault(task.split, set()).add(_station(record))
+    assert {len(splits) for splits in splits_by_day.values()} == {1}
+    assert set(stations_by_split) == {Split.TRAIN, Split.VALIDATION, Split.TEST}
+    assert all(stations == {"NEAR", "FAR", "QUIET"} for stations in stations_by_split.values())
+
+
+def test_the_tasks_are_the_same_each_time_they_are_streamed(dataset):
+    def describe() -> list[tuple[object, ...]]:
+        return [(task.inputs[0].id, task.scope, _answer(task), task.split) for task in dataset.iter_tasks()]
+
+    assert describe() == describe()
+
+
+@pytest.mark.parametrize(
+    ("cells", "message"),
+    [
+        ({"trace_s_arrival_sample": "650.0"}, "does not arrive after the P wave"),
+        ({"source_origin_time": "unknown"}, "origin time"),
+    ],
+)
+def test_parent_labels_that_the_tasks_cannot_use_are_refused(tmp_path, cells, message):
+    with (
+        pytest.raises(TimeNetConnectorError, match=message),
+        _composed(tmp_path, [_earthquake_row(0, "NEAR", **cells)]),
+    ):
+        pass
