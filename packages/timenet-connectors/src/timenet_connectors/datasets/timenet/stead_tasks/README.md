@@ -55,7 +55,8 @@ A `ClassificationTask` with the labels `P` and `S`. A window can have both, one 
 
 A `TemporalLocalizationTask` for each arrival, in a window that holds it at a random position. The
 mode is `SPARSE`, because some recordings hold a second earthquake that STEAD does not mark. The
-time counts from the start of the recording, not of the window, and the prompt says so.
+time counts from the start of the recording, not of the window, and the prompt says so. 194 arrivals
+in the first 2 s of a recording have no task, because no window can hold them *(measured)*.
 
 ### How far away is the earthquake?
 

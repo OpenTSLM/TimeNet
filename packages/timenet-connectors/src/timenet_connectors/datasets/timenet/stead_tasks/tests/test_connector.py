@@ -36,6 +36,30 @@ _COLUMNS = [name for name in TraceRow.model_fields if name != "earthquake"] + li
 # too late for a window with both waves.
 _ARRIVALS = {"NEAR": (700, 1200), "FAR": (650.25, 3000)}
 
+# Station and day, waves that arrive, start and end in seconds. If these change, every window of the release changes, so
+# the dataset needs a new version.
+_WINDOWS_OF_THE_FIRST_TWO_HOURS = [
+    ("FAR 01", "", 12.05, 21.05),
+    ("FAR 01", "P", 4.48, 13.48),
+    ("FAR 01", "S", 22.0, 31.0),
+    ("FAR 02", "", 17.34, 29.34),
+    ("FAR 02", "P", 2.08, 14.08),
+    ("FAR 02", "S", 24.12, 36.12),
+    ("NEAR 01", "", 16.42, 25.42),
+    ("NEAR 01", "P", 2.33, 11.33),
+    ("NEAR 01", "P+S", 3.85, 12.85),
+    ("NEAR 01", "S", 10.36, 19.36),
+    ("NEAR 02", "P", 3.83, 10.83),
+    ("NEAR 02", "P+S", 5.88, 12.88),
+    ("NEAR 02", "S", 9.74, 16.74),
+    ("QUIET 01", "", 6.23, 16.23),
+    ("QUIET 01", "", 25.18, 34.18),
+    ("QUIET 01", "", 41.67, 53.67),
+    ("QUIET 02", "", 8.54, 14.54),
+    ("QUIET 02", "", 29.34, 39.34),
+    ("QUIET 02", "", 52.24, 58.24),
+]
+
 
 def _noise_row(hour: int, station: str = "QUIET", channel: str = "HH") -> dict[str, str]:
     return {
@@ -212,11 +236,28 @@ def test_recordings_of_one_hour_share_a_split_and_every_split_has_earthquakes_an
     assert all(stations == {"NEAR", "FAR", "QUIET"} for stations in stations_by_split.values())
 
 
-def test_the_tasks_are_the_same_each_time_they_are_streamed(dataset):
-    def describe() -> list[tuple[object, ...]]:
-        return [(task.inputs[0].id, task.scope, _answer(task), task.split) for task in dataset.iter_tasks()]
+def test_every_build_picks_the_same_windows(dataset):
+    windows = [
+        (
+            f"{_station(task.inputs[0])} {day}",
+            "+".join(map(str, _answer(task))),
+            _window(task).start_us / US_PER_S,
+            _window(task).end_us / US_PER_S,
+        )
+        for task in dataset.iter_tasks()
+        for day in ("01", "02")
+        if isinstance(task, ClassificationTask) and f"_201501{day}" in str(task.inputs[0].metadata["trace_name"])
+    ]
+    assert sorted(windows) == _WINDOWS_OF_THE_FIRST_TWO_HOURS
 
-    assert describe() == describe()
+
+def test_an_arrival_too_close_to_the_edge_of_a_recording_has_no_task(tmp_path):
+    # P arrives after 1 s. No window starts in the first 1.5 s, so none can hold it.
+    with _composed(
+        tmp_path, [_earthquake_row(hour, "FAR", trace_p_arrival_sample="100") for hour in range(10)]
+    ) as child:
+        tasks = _tasks_of_station(child, "FAR", TemporalLocalizationTask)
+    assert [task.targets for task in tasks] == [(TimePoint.micros(30_000_000),)] * 10
 
 
 @pytest.mark.parametrize(

@@ -245,7 +245,7 @@ def _iter_arrival_time_tasks(recording: _EarthquakeRecording, split: Split) -> I
         key = (recording.trace_name, wave.value, "arrival time")
         length_us = WINDOW_LENGTHS_US[pick_index(len(WINDOW_LENGTHS_US), *key, "length")]
         starts = find_starts_around_arrival(arrival_us, length_us)
-        # An arrival in the first or the last half second of a recording fits in no window.
+        # An arrival in the first or the last 2 s of a recording fits in no window.
         if not starts:
             continue
         yield TemporalLocalizationTask(
