@@ -29,6 +29,7 @@ domains:
   - activity
   - motion
 tags:
+  - do-not-use
   - has-data-fixes
   - activity-recognition
   - generated-supervision
