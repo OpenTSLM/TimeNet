@@ -1,5 +1,29 @@
 # OpenSQA
 
+> [!WARNING]
+> **Withdrawn from the TimeNet registries. Avoid using these questions and answers for
+> training or evaluation.** The connector remains available for local inspection and
+> reproduction. The filters below leave factual errors and unsupported claims in the
+> generated answers.
+
+For example, MotionSense v2, line 3,405, question 1 calls 10.707235 a peak on accelerometer Z.
+It is the first Y reading. Z peaks at 3.459919. HHAR v2, line 2,529, question 5 infers social
+interaction and attentiveness from small movements while sitting. Both examples come from
+the [original training files][training].
+
+In 211,629 of the 322,113 retained questions, the question includes the SensorCaps activity
+label as whole words. A model can often give a plausible answer from the question alone.
+
+A numerical check isolated 2,298 pairs that named one sensor family and one axis. Each
+answer gave one distinct number with at least four decimal places that matched a reading
+on exactly one channel within 0.0000501. In 600 pairs the number fell outside the named
+axis's range. This check flags suspect examples. The subset is too selective to estimate
+the overall error rate.
+
+[training]: https://huggingface.co/datasets/BASH-Lab/OpenSQA/tree/ed16a14854a531ba9e71a6786e92a8f427b06b95/data
+
+## Source and conversion
+
 `bash-lab/opensqa@2.0.1` contains 322,113 training questions and generated answers from the
 [OpenSQA release](https://huggingface.co/datasets/BASH-Lab/OpenSQA/tree/ed16a14854a531ba9e71a6786e92a8f427b06b95)
 used in [LLaSA](https://arxiv.org/abs/2406.14498). The source versions v1 and v2 ask different

@@ -4,6 +4,8 @@ dataset_id: bash-lab/opensqa
 dataset_version: 2.0.1
 name: OpenSQA
 description: >-
+  WARNING. Withdrawn from the TimeNet registries. Avoid training or evaluation
+  with these tasks. Generated answers can attribute readings to the wrong axis or invent events.
   OpenSQA training questions and generated answers for six-second wearable sensor windows
   from HHAR, MotionSense, Shoaib and UCI. The v1 and v2 questions share the
   SensorCaps records. Caption tasks remain in SensorCaps.
