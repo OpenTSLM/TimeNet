@@ -1,15 +1,20 @@
-"""The claims of a SLIP caption that the samples support are read and written as questions with answers."""
+"""Parse SLIP captions and check trend directions against the recorded samples."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
+from math import sqrt
 import re
 
+import numpy as np
+from scipy.stats import rankdata
 from typing_extensions import override
 
+from timenet.dataset import Signal
 from timenet.errors import TimeNetConnectorError
 
 
+_TREND_THRESHOLD = 1.96
 _STATISTICS = re.compile(
     r"The statistics summary of the time series: mean is (-?\d+(?:\.\d+)?), std is (\d+(?:\.\d+)?), "
     r"min is (-?\d+(?:\.\d+)?) at position (\d+), max is (-?\d+(?:\.\d+)?) at position (\d+)"
@@ -30,20 +35,20 @@ _FEATURE_SEPARATOR = re.compile(r", (?=the readings|The statistics summary|No st
 
 
 class Claim(ABC):
-    """One feature of a channel, as a question and its answer."""
+    """A signal feature that can be expressed as a question and answer."""
 
     @abstractmethod
     def question(self) -> str:
-        """The question does not contain any part of the answer."""
+        """Ask about the feature without revealing its value."""
 
     @abstractmethod
     def answer(self) -> str:
-        """The answer is a complete sentence."""
+        """Describe the feature using the values in the caption."""
 
 
 @dataclass(frozen=True, slots=True)
 class SummaryStatistics(Claim):
-    """The statistics of all samples of a channel, with the two decimals of the caption."""
+    """Channel statistics and extreme sample positions reported in the caption."""
 
     mean: str
     standard_deviation: str
@@ -72,11 +77,41 @@ class SummaryStatistics(Claim):
 
 @dataclass(frozen=True, slots=True)
 class LinearTrend(Claim):
-    """The sign of the slope of a line that is fitted to an interval. Both ends belong to the interval."""
+    """The direction of a fitted line over an inclusive sample interval."""
 
     is_upward: bool
-    first_position: str
-    last_position: str
+    first_position: int
+    last_position: int
+
+    def is_supported(self, samples: np.ndarray, location: str) -> bool:
+        """Check whether the samples support the caption's trend direction.
+
+        A single spike can reverse the fitted slope. Prefer the direction of
+        the sample ranks when it is clear. Otherwise require a clear linear trend.
+
+        Returns:
+            Whether to keep the direction reported in the caption.
+
+        Raises:
+            TimeNetConnectorError: If the interval is invalid or its fitted slope disagrees with the caption.
+        """
+        start, end = self.first_position, self.last_position
+        if start < 0 or end >= len(samples) or end <= start + 1:
+            raise TimeNetConnectorError(
+                f"{location}: invalid trend interval {start} to {end} for {len(samples)} samples"
+            )
+        values = samples[start : end + 1]
+        if not np.isfinite(values).all() or np.ptp(values) == 0:
+            raise TimeNetConnectorError(f"{location}: cannot fit a trend to samples {start} to {end}")
+        positions = np.arange(len(values))
+        pearson, spearman = np.corrcoef([positions, values, rankdata(values)])[0, 1:]
+        if pearson == 0 or (pearson > 0) != self.is_upward:
+            raise TimeNetConnectorError(f"{location}: caption disagrees with the fitted slope from {start} to {end}")
+        # Express the two-sided t threshold of 1.96 in correlation units.
+        cutoff = _TREND_THRESHOLD / sqrt(len(values) - 2 + _TREND_THRESHOLD**2)
+        if abs(spearman) > cutoff:
+            return bool((spearman > 0) == self.is_upward)
+        return bool(abs(pearson) > cutoff)
 
     @override
     def question(self) -> str:
@@ -99,31 +134,32 @@ def _reliable_claims(feature: str, location: str) -> list[Claim]:
     if match := _STATISTICS.fullmatch(feature):
         return [SummaryStatistics(*match.groups())]
     if match := _TREND.fullmatch(feature):
-        return [LinearTrend(match[1].lower() == "increase", match[2], match[3])]
+        return [LinearTrend(match[1].lower() == "increase", int(match[2]), int(match[3]))]
     if _UNRELIABLE.fullmatch(feature):
         return []
     raise TimeNetConnectorError(f"{location}: unknown feature in caption0: {feature!r}")
 
 
-def read_reliable_claims_by_channel(caption: str, signal_names: Sequence[str], location: str) -> dict[str, list[Claim]]:
-    """The claims are kept in the order of the caption. Noise, cycles and "no trend" are left out.
+def read_reliable_claims_by_channel(
+    caption: str, signals: Mapping[str, Signal], location: str
+) -> dict[str, list[Claim]]:
+    """Extract supported statistics and trends by channel in caption order.
 
     Args:
         caption: The first caption of a window.
-        signal_names: The names of all signals of the window. A caption of a window with several
-            signals names the signal of each claim.
+        signals: The window's signals keyed by channel name.
         location: The source row of the window, for error messages.
 
     Returns:
         The claims about each described channel. Empty if the caption has no reliable claim.
 
     Raises:
-        TimeNetConnectorError: If the caption has an unknown feature, or describes an unknown channel.
+        TimeNetConnectorError: If a feature, channel or trend interval is invalid.
     """
     # The first sentence describes the source. A decimal point does not end a sentence.
     normalized = " ".join(caption.replace("\ufffc", "").split())
     _, *sentences = re.split(r"\.(?!\d)", normalized)
-    channel = signal_names[0] if len(signal_names) == 1 else ""
+    channel = next(iter(signals)) if len(signals) == 1 else ""
     claims: dict[str, list[Claim]] = {}
     for part in sentences:
         sentence = part.strip().rstrip(",")
@@ -132,9 +168,19 @@ def read_reliable_claims_by_channel(caption: str, signal_names: Sequence[str], l
         if sentence.startswith("For "):
             heading, _, sentence = sentence.partition(", ")
             channel = heading.removeprefix("For ")
-        if channel not in signal_names:
+        if channel not in signals:
             raise TimeNetConnectorError(f"{location}: caption0 describes the unknown channel {channel!r}")
         for feature in _FEATURE_SEPARATOR.split(sentence):
-            for claim in _reliable_claims(feature, location):
-                claims.setdefault(channel, []).append(claim)
-    return claims
+            claims.setdefault(channel, []).extend(_reliable_claims(feature, location))
+
+    retained: dict[str, list[Claim]] = {}
+    for channel, items in claims.items():
+        supported = items
+        if any(isinstance(item, LinearTrend) for item in items):
+            samples = signals[channel].to_numpy()
+            supported = [
+                item for item in items if not isinstance(item, LinearTrend) or item.is_supported(samples, location)
+            ]
+        if supported:
+            retained[channel] = supported
+    return retained

@@ -1,4 +1,8 @@
-"""One task per SLIP window asks for the signal features that its original caption describes reliably."""
+"""Build signal questions and answers from the SLIP pretraining corpus.
+
+Each question asks about the channels and intervals described in the original caption.
+The child dataset references the parent's samples and leaves all four captions in the parent.
+"""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -12,13 +16,13 @@ from timenet.errors import TimeNetConnectorError
 from timenet.types import AnswerTask, Split, read_value
 from timenet.types.ids import EntityId
 from timenet.types.reference_keys import ParentAlias
-from timenet_connectors.datasets.leochen085.slip_captions.captions import Claim, read_reliable_claims_by_channel
+from timenet_connectors.datasets.timenet.slip_captions.captions import Claim, read_reliable_claims_by_channel
 
 
 _LOGGER = logging.getLogger(__name__)
 _BATCH_SIZE = 32_768
-_EXPECTED_TASKS = 460_549
-_EXPECTED_EXCLUSIONS = 52_730
+_EXPECTED_TASKS = 459_376
+_EXPECTED_EXCLUSIONS = 53_903
 _CAPTION_KEYS = frozenset({"caption0", "caption1", "caption2", "caption3"})
 
 
@@ -46,23 +50,29 @@ def _write_question_and_answer(names: Sequence[str], claims: Mapping[str, Sequen
 
 
 def _read_question_and_answer(record: Record) -> _QuestionAndAnswer | None:
-    """The result is ``None`` if the caption has no reliable claim. Such a window gets no task."""
-    caption = next(str(read_value(item.value)) for item in record.annotations if item.key == "caption0")
-    # The renderers show the signals in this order.
-    names = sorted(signal.name for signal in record.signals)
-    claims = read_reliable_claims_by_channel(caption, names, str(record.metadata["source_record_id"]))
-    return _write_question_and_answer(names, claims) if claims else None
+    """Create a question and answer for a window, or return ``None`` if no claims survive filtering."""
+    location = str(record.metadata["source_record_id"])
+    for item in record.annotations:
+        if item.key == "caption0":
+            caption = str(read_value(item.value))
+            break
+    else:
+        raise TimeNetConnectorError(f"{location}: missing caption0")
+    signals = {signal.name: signal for signal in record.signals}
+    claims = read_reliable_claims_by_channel(caption, signals, location)
+    # The renderers show the signals in alphabetical order.
+    return _write_question_and_answer(sorted(signals), claims) if claims else None
 
 
 class SlipCaptionsConnector(BaseConnector[None]):
-    """The signals of the SLIP corpus are reused without a copy of their samples or captions."""
+    """Derive training tasks about channel statistics and linear trends from SLIP captions."""
 
     def download(self, cache_dir: Path) -> None:
-        """All inputs are supplied by the pinned parent release."""
+        """Skip downloads because the parent supplies the signals and captions."""
 
     # ruff: ignore[unused-method-argument] (all inputs are supplied by the parent)
     def compose(self, source: None, context: BuildContext) -> TimeFDataset:
-        """Only windows with a reliable claim are imported. The number of the other windows is logged.
+        """Build one training task per SLIP window with at least one retained claim.
 
         Returns:
             Training tasks with the parent's signals.

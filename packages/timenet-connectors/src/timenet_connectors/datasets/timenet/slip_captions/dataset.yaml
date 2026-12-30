@@ -1,10 +1,10 @@
 # yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
 yaml_schema_version: 1
-dataset_id: leochen085/slip-captions
+dataset_id: timenet/slip-captions
 dataset_version: 1.0.0
 name: SLIP signal captions
 description: >-
-  TimeNet derives 460,549 training questions from the original SLIP captions.
+  TimeNet derives 459,376 training questions from the original SLIP captions.
   Each question names the channels, statistics and sample intervals that its
   answer covers. Answers describe the mean, standard deviation and extrema
   of a channel or the direction of a linear trend. The answers retain the
@@ -14,6 +14,8 @@ data_fixes:
   - Omit 435,391 noise labels because the generator classifies even clean signals as noisy.
   - Omit 434,600 cycle labels because the generator finds cycles even in random walks.
   - Omit 72,047 claims of no trend because the generator misses trends even in straight lines.
+  - Omit 5,769 trends where the sample ranks show a clear trend in the opposite direction.
+  - Omit 21,385 trends where neither the values nor their ranks show a clear direction.
 parents:
   corpus: leochen085/slip@2.0.0
 source_url: https://huggingface.co/datasets/LeoChen085/SlipDataset

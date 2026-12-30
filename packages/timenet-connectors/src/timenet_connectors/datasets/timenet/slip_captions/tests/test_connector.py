@@ -11,8 +11,8 @@ from timenet.registry import LocalRegistry
 from timenet.types import Annotation, AnswerTask, Split, TimeSeriesSpec, read_value
 from timenet.types.reference_keys import ParentAlias
 from timenet_connectors.datasets.leochen085.slip import SlipConnector
-from timenet_connectors.datasets.leochen085.slip_captions import connector
-from timenet_connectors.datasets.leochen085.slip_captions.captions import read_reliable_claims_by_channel
+from timenet_connectors.datasets.timenet.slip_captions import connector
+from timenet_connectors.datasets.timenet.slip_captions.captions import read_reliable_claims_by_channel
 
 
 SPEC = TimeSeriesSpec(spec_type="slip_series", name="SLIP sensor series", unit_value=None)
@@ -70,7 +70,7 @@ def test_the_question_names_each_feature_of_the_answer(tmp_path: Path, monkeypat
     with open_parents(child.metadata(), LocalRegistry(tmp_path)) as context:
         store_dataset(child.compose(None, context), tmp_path)
 
-    with TimeNet(sources=[tmp_path]).open("leochen085/slip-captions@1.0.0") as reader:
+    with TimeNet(sources=[tmp_path]).open("timenet/slip-captions@1.0.0") as reader:
         (task,) = reader.read_tasks()
         assert isinstance(task, AnswerTask) and task.split == Split.TRAIN
         inherited = reader.get(Record, 2, parent=ParentAlias("corpus"))
@@ -99,10 +99,27 @@ def test_the_question_names_each_feature_of_the_answer(tmp_path: Path, monkeypat
 @pytest.mark.parametrize(
     ("caption", "message"),
     [
+        ("Sensor data.The readings also has a trend of increase from 0 to 3.", "1: invalid trend interval"),
         ("Sensor data.The readings also has a trend of increase from 0 to nan.", "1: unknown feature"),
         ("Sensor data.For Frontal EEG, the readings has low noise.", "1: caption0 describes the unknown channel"),
     ],
 )
 def test_text_that_is_not_understood_is_not_silently_dropped(caption: str, message: str):
+    record = _window(1, "Web Traffic", caption, {"Web Traffic": [1, 2, 3]})
     with pytest.raises(TimeNetConnectorError, match=message):
-        read_reliable_claims_by_channel(caption, ["Web Traffic"], "train-00000-of-00001:1")
+        read_reliable_claims_by_channel(caption, {s.name: s for s in record.signals}, "train-00000-of-00001:1")
+
+
+def test_only_supported_trends_survive_in_a_mixed_caption():
+    # The spike reverses the fitted slope of the first interval. The second just alternates.
+    values: list[float] = [*range(15, 0, -1), 1000, *([0, 1] * 8), 3, 2, 1]
+    caption = (
+        "Daily counts. The readings also has a trend of increase from 0 to 15, "
+        "the readings also has a trend of increase from 16 to 31, "
+        "the readings also has a trend of decrease from 32 to 34."
+    )
+    record = _window(1, "Web Traffic", caption, {"Web Traffic": values})
+    claims = read_reliable_claims_by_channel(caption, {s.name: s for s in record.signals}, "train-00000-of-00001:1")
+    assert [claim.answer() for claim in claims["Web Traffic"]] == [
+        "The linear trend from sample 32 to sample 34 is downward."
+    ]
