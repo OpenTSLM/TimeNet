@@ -116,15 +116,27 @@ def test_recordings_with_a_problem_keep_their_record_but_get_no_task(tmp_path):
     assert without_task == {"dws_2/sub_9", "ups_3/sub_9", "sit_13/sub_1"}
 
 
-def test_window_with_a_hidden_gap_gets_no_task(tmp_path):
-    dataset = MotionSenseConnector().convert(write_source(tmp_path, 19, rows={"jog_9/sub_19": 3300}))
+def test_recording_with_a_hidden_gap_becomes_two_records(tmp_path):
+    root = write_source(tmp_path, 19, rows={"jog_9/sub_19": 3431})
+    path = root / "A_DeviceMotion_data" / "jog_9" / "sub_19.csv"
+    path.write_text(
+        path.read_text().replace("\n2830,1.528132,", "\n2830,1.25,").replace("\n2831,1.528132,", "\n2831,-2.5,")
+    )
+    dataset = MotionSenseConnector().convert(root)
 
-    scopes = [task.scope for task in tasks_of(dataset, "jog_9/sub_19")]
-    starts = [scope.start_us // 1_000_000 for scope in scopes if isinstance(scope, TimeSpan)]
-    assert starts == [*range(0, 54, 6), 60]
-    record = next(record for record in dataset.records if record.metadata["recording"] == "jog_9/sub_19")
-    [span] = [annotation.span for annotation in record.annotations if annotation.key == "missing_rows"]
-    assert span == TimeInterval.micros(56_600_000, 56_620_000)
+    before, after = (record for record in dataset.records if record.metadata["recording"] == "jog_9/sub_19")
+    assert (before.metadata["first_row"], after.metadata["first_row"]) == (0, 2831)
+    values = [{signal.name: signal.to_numpy() for signal in record.walk_signals()} for record in (before, after)]
+    assert [(len(part["attitude_roll"]), part["attitude_roll"][0]) for part in values] == [
+        (2831, 1.528132),
+        (600, -2.5),
+    ]
+    assert values[0]["attitude_roll"].tolist()[-1] == pytest.approx(1.25)
+    # The time between the two parts is unknown, so they do not share a clock. Windows start again after the gap.
+    assert before.start_time is not after.start_time
+    scopes = [(task.inputs[0].metadata["first_row"], task.scope) for task in tasks_of(dataset, "jog_9/sub_19")]
+    starts = [(first_row, scope.start_us // 1_000_000) for first_row, scope in scopes if isinstance(scope, TimeSpan)]
+    assert starts == [*((0, second) for second in range(0, 54, 6)), (2831, 0), (2831, 6)]
 
 
 @pytest.mark.parametrize(

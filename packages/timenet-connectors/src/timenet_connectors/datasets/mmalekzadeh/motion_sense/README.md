@@ -10,8 +10,8 @@ hold the activity and the number of the trial, for example `dws_1` for walking d
 
 ## Records
 
-Each of the 360 recordings becomes one Record. Together they last 7.8 hours. A Record has these
-parts:
+Each of the 360 recordings becomes one Record, except for one that has a gap and becomes two. Together
+they last 7.8 hours. A Record has these parts:
 
 - 12 Signals at 50 Hz. Apple's Core Motion framework computed them from the accelerometer and the
   gyroscope of the phone. Values are unchanged, and none is missing.
@@ -32,14 +32,15 @@ parts:
 - `device`, `placement` and `activity` annotations.
 - `subject_ids`, `sex`, `age`, `height` and `weight` annotations of the participant.
 
-The metadata holds the name of the source file, such as `dws_1/sub_1`. The source has no timestamps.
-The times of a Record count from its first row, and the time between two recordings is unknown.
+The metadata holds the name of the source file, such as `dws_1/sub_1`, and the number of its first row
+in that file. The source has no timestamps. The times of a Record count from its first row, and the
+time between two Records is unknown.
 
 ## Tasks
 
 The 4,483 classification tasks ask "Which activity is the person doing?" about windows of 6 seconds.
-Windows do not overlap and start at the beginning of a recording. The rest of a recording that does
-not fill a window gets no task.
+Windows do not overlap and start at the beginning of a Record. The rest of a Record that does not fill
+a window gets no task.
 
 ## Split
 
@@ -72,10 +73,10 @@ hand from the other 20 people.
   last at most 153, so the real recording of trial 13 is probably missing. Only `sit_5/sub_1` has
   tasks, so no window appears twice. The Record of `sit_13/sub_1` is kept, and a `recording_problem`
   annotation marks it.
-- **A window with a hidden gap gets no task (1 window).** The phone turns by 59 degrees between rows
-  2830 and 2831 of `jog_9/sub_19`, but its rotation rate allows only 1 degree. Rows are missing
-  there, and the source does not say how many. The window from 54 to 60 seconds contains this place.
-  The Record keeps all rows, and a `missing_rows` annotation marks the time between the two rows.
+- **A recording with a hidden gap is split into two Records.** The phone turns by 59 degrees between
+  rows 2830 and 2831 of `jog_9/sub_19`, but its rotation rate allows only 1 degree. Rows are missing
+  there, and the source does not say how many. The first Record ends with row 2830, and the second one
+  starts with row 2831. Together they have all rows of the file.
 
 ## Known problems in the source
 

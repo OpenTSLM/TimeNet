@@ -1,7 +1,7 @@
 """The MotionSense connector: motion of a phone in the front trouser pocket during six activities.
 
 Each of the 24 participants made 15 recordings, and each recording has one activity. Each recording becomes
-one Record, and tasks ask for the activity in windows of 6 seconds.
+one Record, or two if rows are missing inside it. Tasks ask for the activity in windows of 6 seconds.
 """
 
 from collections.abc import Iterator
@@ -68,7 +68,6 @@ _LABEL_PROBLEM = Annotation(
         "the other direction on the stairs."
     ),
 )
-_MISSING_ROWS = "Rows are missing between these two readings. The source does not mark the gap or tell its length."
 _COPIED_RECORDING = Annotation(
     "recording_problem",
     value="This recording is a copy of sit_5/sub_1. The real recording of this trial is probably missing in the source.",
@@ -81,8 +80,8 @@ RECORDINGS_WITHOUT_TASKS = {
 """Recordings with a problem in the source, and the annotation that describes it. The README gives the evidence."""
 
 FIRST_ROW_AFTER_GAP = {"jog_9/sub_19": 2831}
-"""Recordings in which rows are missing without a mark, and the first row after the gap. The README gives the
-evidence."""
+"""Recordings in which rows are missing without a mark, and the first row after the gap. The length of the gap is
+unknown. The README gives the evidence."""
 
 VALIDATION_PARTICIPANTS = frozenset({7, 14, 20})
 """One woman and two men, chosen by hand from the participants that the authors use for training."""
@@ -151,39 +150,50 @@ class RecordingFile:
         """The activity in the name of the trial."""
         return _ACTIVITY_BY_PREFIX[self.path.parent.name.split("_")[0]]
 
-    def read_channel(self, channel: Channel) -> pa.Array:
-        """Read all values of one channel.
+    def find_parts(self) -> list[range]:
+        """Find the rows without a gap. Recordings in :data:`FIRST_ROW_AFTER_GAP` have two such parts.
 
         Returns:
-            One value for each row of the file.
+            The rows of each part.
         """
-        return _read_table(self.path)[channel.column].combine_chunks()
+        n_rows = len(_read_table(self.path))
+        first_row_after_gap = FIRST_ROW_AFTER_GAP.get(self.name)
+        if first_row_after_gap is None:
+            return [range(n_rows)]
+        return [range(first_row_after_gap), range(first_row_after_gap, n_rows)]
 
-    def create_record(self) -> Record:
-        """Create the Record of the recording. The values are read when they are needed.
+    def read_channel(self, channel: Channel, rows: range) -> pa.Array:
+        """Read consecutive values of one channel.
+
+        Returns:
+            One value for each row.
+        """
+        return _read_table(self.path)[channel.column].slice(rows.start, len(rows)).combine_chunks()
+
+    def create_record(self, rows: range) -> Record:
+        """Create the Record of a part of the recording. The values are read when they are needed.
+
+        Args:
+            rows: The rows of the part.
 
         Returns:
             The Record, not yet added to a dataset.
         """
-        n_rows = len(_read_table(self.path))
         signals = [
             Signal.from_loader(
                 spec=channel.spec,
                 time_axis=SAMPLED_AT_50_HZ,
                 name=channel.name,
-                loader=partial(self.read_channel, channel),
-                n_values=n_rows,
+                loader=partial(self.read_channel, channel, rows),
+                n_values=len(rows),
                 annotations=[Annotation("description", value=channel.description)],
             )
             for channel in CHANNELS
         ]
         problems = [RECORDINGS_WITHOUT_TASKS[self.name]] if self.name in RECORDINGS_WITHOUT_TASKS else []
-        if row := FIRST_ROW_AFTER_GAP.get(self.name):
-            gap = TimeInterval.micros(SAMPLED_AT_50_HZ.time_offset_us(row - 1), SAMPLED_AT_50_HZ.time_offset_us(row))
-            problems.append(Annotation("missing_rows", value=_MISSING_ROWS, span=gap))
         return Record(
             sources=[Source("iPhone 6s", signals=signals)],
-            metadata={"recording": self.name},
+            metadata={"recording": self.name, "first_row": rows.start},
             annotations=[
                 Annotation("device", value="Apple iPhone 6s"),
                 Annotation("placement", value="front trouser pocket"),
@@ -194,9 +204,9 @@ class RecordingFile:
         )
 
     def create_tasks(self, record: Record) -> Iterator[ClassificationTask]:
-        """Create a task for each full window of 6 seconds, counted from the start of the recording.
+        """Create a task for each full window of 6 seconds, counted from the start of the Record.
 
-        Recordings in :data:`RECORDINGS_WITHOUT_TASKS` get no task, and neither do windows with missing rows inside.
+        Recordings in :data:`RECORDINGS_WITHOUT_TASKS` get no task.
 
         Yields:
             The tasks in time order.
@@ -208,10 +218,7 @@ class RecordingFile:
             *(annotation for annotation in record.annotations if annotation.key == "placement"),
             *(annotation for signal in signals for annotation in signal.annotations),
         ]
-        first_row_after_gap = FIRST_ROW_AFTER_GAP.get(self.name, 0)
         for window in range(signals[0].n_values // _WINDOW_ROWS):
-            if window * _WINDOW_ROWS < first_row_after_gap < (window + 1) * _WINDOW_ROWS:
-                continue
             yield ClassificationTask(
                 inputs=[record],
                 scope=TimeInterval.seconds(window * WINDOW_S, (window + 1) * WINDOW_S),
@@ -266,7 +273,7 @@ class MotionSenseConnector(BaseConnector[Path]):
         return await ensure_archive(f"{_DATA_URL}/{_RECORDINGS_ARCHIVE}", cache_dir, sha256=_RECORDINGS_SHA256)
 
     def convert(self, root: Path, /) -> TimeFDataset:
-        """Create one Record for each recording, and its tasks.
+        """Create the Records of each recording, and their tasks.
 
         Args:
             root: The directory from :meth:`download_async`.
@@ -288,8 +295,9 @@ class MotionSenseConnector(BaseConnector[Path]):
             for participant in participants:
                 path = root / _RECORDINGS_FOLDER / trial / f"sub_{participant.code}.csv"
                 recording = RecordingFile(path, participant)
-                record = dataset.add_record(recording.create_record())
-                dataset.add_tasks(list(recording.create_tasks(record)))
+                for rows in recording.find_parts():
+                    record = dataset.add_record(recording.create_record(rows))
+                    dataset.add_tasks(list(recording.create_tasks(record)))
         return dataset
 
 
