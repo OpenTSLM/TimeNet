@@ -3,8 +3,8 @@ from pydantic import ValidationError
 import pytest
 
 from timenet.errors import TimeFValidationError
-from timenet.prompts import OptionSettings, TextPart, VerbosePromptRenderer, render
-from timenet.types import Annotation, AnswerTask, Label, LabelSet
+from timenet.prompts import BasicPromptRenderer, OptionSettings, SignalPart, TextPart, VerbosePromptRenderer, render
+from timenet.types import Annotation, AnswerTask, Label, LabelSet, TSGenerationTask
 
 
 def _text(parts) -> str:
@@ -140,3 +140,13 @@ def test_the_answer_instruction_names_two_labels_of_more_in_label_set_order(capt
     assert instructions <= {f"Answer with one label ({first}, {second}, ...)." for first, second in pairs}
     assert len(instructions) > 1
     assert _instruction(capture.task, 3) == _instruction(capture.task, 3)
+
+
+@pytest.mark.parametrize("renderer", [BasicPromptRenderer(), VerbosePromptRenderer()])
+def test_generated_signals_are_only_in_the_reply(capture: Capture, renderer):
+    task = capture.add(TSGenerationTask(prompt="Generate a wrist recording.", targets=(capture.record,)))
+    prompt = render(task, renderer)
+
+    assert not any(isinstance(part, SignalPart) for part in prompt.input)
+    signals = [part.signal for part in prompt.target if isinstance(part, SignalPart)]
+    assert [signal.to_arrow() for signal in signals] == [signal.to_arrow() for signal in capture.record.signals]

@@ -1,4 +1,4 @@
-"""The basic prompt renderer for classification and answer tasks."""
+"""Basic prompts with task questions and signal data."""
 
 from collections.abc import Iterable
 import dataclasses
@@ -9,7 +9,9 @@ from typing_extensions import override
 
 from timenet.prompts.formatting import (
     as_separate_lines,
+    describe_candidate,
     render_annotation_line,
+    scalar_question,
     shuffle_label_set,
     target_prompt,
     validate_label_set,
@@ -19,8 +21,10 @@ from timenet.prompts.views import (
     AnnotationView,
     ClassificationInputView,
     RecordView,
+    ScalarPredictionInputView,
     TaskInputView,
     TaskTargetView,
+    TSCorrespondenceInputView,
 )
 from timenet.types._model import TimeFModel
 
@@ -51,25 +55,61 @@ class BasicPromptRenderer(TimeFModel, PromptRenderer):
             task = dataclasses.replace(task, label_set=shuffle_label_set(task.label_set, ctx.rng("options")))
         prompt = PromptBuilder()
         for record in task.input_records:
-            prompt += signals_prompt(record)
-            prompt += annotations_prompt(record.annotations)
-            prompt += annotations_prompt(source_annotations(record))
+            prompt += record_prompt(record)
         prompt += annotations_prompt(task.dataset_annotations)
+        if isinstance(task, TSCorrespondenceInputView):
+            for number, candidate in enumerate(task.candidates, start=1):
+                prompt += candidate_prompt(number, candidate)
         prompt += question_prompt(task, show_options=self.show_options)
         return prompt
 
     @override
     def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
-        """Build the expected reply: the rationale and an empty line, then one label or answer per line."""
+        """Targets are rendered in task order."""
         return target_prompt(task)
 
 
-def signals_prompt(record: RecordView) -> PromptBuilder:
-    """Add each Signal of the Record, with its annotations as its caption."""
+def record_prompt(record: RecordView) -> PromptBuilder:
+    """Signals are shown before annotations on records and sources."""
+    prompt = signals_prompt(record)
+    prompt += annotations_prompt(record.annotations)
+    prompt += annotations_prompt(source_annotations(record))
+    return prompt
+
+
+def candidate_prompt(number: int, candidate: RecordView) -> PromptBuilder:
+    """Each Signal of a candidate has the candidate's number and its channel in its caption.
+
+    Annotations on the Record and its Sources follow the Signals, below a line with the candidate's number.
+
+    Returns:
+        A builder with the Signals and annotations of the candidate.
+    """
+    prompt = signals_prompt(candidate, candidate_number=number)
+    annotations = [*candidate.annotations, *source_annotations(candidate)]
+    if annotations:
+        prompt.add_text(f"{describe_candidate(number)}:")
+        prompt += annotations_prompt(annotations)
+    return prompt
+
+
+def signals_prompt(record: RecordView, *, candidate_number: int | None = None) -> PromptBuilder:
+    """Add each Signal of the Record, with its annotations as its caption.
+
+    Args:
+        record: The Record.
+        candidate_number: The number of the Record in the list of candidates. The caption then starts with a line
+            such as ``Candidate 2, channel x``.
+
+    Returns:
+        A builder with the Signals.
+    """
     prompt = PromptBuilder()
     for signal in record.signals:
-        caption = as_separate_lines(map(render_annotation_line, signal.annotations))
-        prompt.add_signal(signal, caption=caption or None)
+        lines = [render_annotation_line(annotation) for annotation in signal.annotations]
+        if candidate_number is not None:
+            lines.insert(0, describe_candidate(candidate_number, signal.name))
+        prompt.add_signal(signal, caption=as_separate_lines(lines) or None)
     return prompt
 
 
@@ -84,12 +124,16 @@ def source_annotations(record: RecordView) -> list[AnnotationView]:
 
 
 def question_prompt(task: TaskInputView, *, show_options: bool = True) -> PromptBuilder:
-    """Ask the task's own prompt as it is, then list the options of a classification task, one per line.
+    """Task questions are rendered with classification options on separate lines.
+
+    If no prompt is set, classification questions are supplied by default.
+    Scalar questions are built from the quantity and unit where available.
 
     Returns:
-        The question. A classification task without a prompt asks which label matches, and an answer task without
-        one asks nothing beyond its input.
+        The question and any classification options.
     """
+    if isinstance(task, ScalarPredictionInputView) and task.prompt is None:
+        return scalar_question(task)
     if not isinstance(task, ClassificationInputView):
         return PromptBuilder() if task.prompt is None else PromptBuilder().add_text(task.prompt)
     question = task.prompt or "Which label matches the input?"

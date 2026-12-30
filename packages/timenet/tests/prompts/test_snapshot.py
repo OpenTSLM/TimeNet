@@ -87,7 +87,7 @@ def test_fence_is_longer_than_the_backticks_in_the_text(capture: Capture, tmp_pa
 
         @override
         def render_target_prompt(self, task: TaskTargetView, ctx: RenderContext) -> PromptBuilder:
-            return PromptBuilder().add_text(*task.targets)
+            return PromptBuilder().add_text(*task.text_targets_or_raise())
 
     write_prompt_snapshot(capture.task, Backticks(), tmp_path)
 
