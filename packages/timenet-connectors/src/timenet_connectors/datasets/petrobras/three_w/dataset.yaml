@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: petrobras/three-w
+dataset_version: 1.0.0
+name: 3W
+description: >-
+  Recordings of offshore oil wells with rare undesirable events, published by Petrobras (3W 2.0.0): 1,119
+  instances from 40 real wells and 1,089 simulations, with up to 27 pressures, temperatures, flow rates and valve
+  positions at one value per second. Experts labelled when each instance shows normal operation and when it shows
+  one of nine events. The tasks ask for the event and for the time in which it develops. The split was made for
+  TimeNet: real instances are split by well, and simulations are only for training. The test split has real
+  instances of every event. The validation split has none of Abrupt Increase of BSW, Severe Slugging and Quick
+  Restriction in PCK, because these events were recorded in only two or three wells. Some sensor readings are
+  physically impossible, such as -999 °C, and are kept as they are.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://doi.org/10.6084/m9.figshare.29205836.v1
+citation: >-
+  Vaz Vargas, R.E., de Melo Junior, A.J., de Campos Lima, C.B. et al. 3W Dataset 2.0.0: a realistic
+  and public dataset with rare undesirable real events in oil wells. Sci Data 13, 949 (2026).
+  https://doi.org/10.1038/s41597-026-07225-z
+domains:
+  - industrial
+tags:
+  - oil-and-gas
+  - fault-detection
+  - anomaly-detection
+  - multivariate
+  - has-data-fixes
+data_fixes:
+  - Leave out the 20 hand-drawn instances, because their pressures are not in pascals.
+  - Create no task for 43 instances that are filed under Hydrate in Service Line but have no label of that event.
