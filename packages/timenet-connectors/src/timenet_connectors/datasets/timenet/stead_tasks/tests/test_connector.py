@@ -28,9 +28,10 @@ from timenet_connectors.datasets.smousavi05.stead.source_data import EarthquakeC
 from timenet_connectors.datasets.timenet.stead_tasks.connector import SteadTasksConnector
 
 
-# A synthetic STEAD release: 12 hours of one day, each with an earthquake at two stations and a noise recording, and one
-# noise recording of an accelerometer. Every value in it is invented.
-_N_HOURS = 12
+# A synthetic STEAD release: 20 hours of one day, each with an earthquake at two stations. Every second hour also has a
+# noise recording, so that the split has to balance the noise. One more noise recording is from an accelerometer. Every
+# value in it is invented.
+_N_HOURS = 20
 _COLUMNS = [name for name in TraceRow.model_fields if name != "earthquake"] + list(EarthquakeCells.model_fields)
 
 # Each has a P and an S arrival, in samples of 10 ms. The first can give every answer. In the second, S arrives
@@ -63,11 +64,8 @@ _WINDOWS_OF_THE_FIRST_TWO_HOURS = [
     ("NEAR 01", "at 12.0 s", 4.61, 18.61),
     ("NEAR 01", "at 7.0 s", 1.51, 15.51),
     ("QUIET 00", "", 10.37, 18.37),
-    ("QUIET 00", "", 26.61, 35.61),
-    ("QUIET 00", "", 39.11, 49.11),
-    ("QUIET 01", "", 4.92, 18.92),
-    ("QUIET 01", "", 33.16, 38.16),
-    ("QUIET 01", "", 41.57, 51.57),
+    ("QUIET 00", "", 24.71, 34.71),
+    ("QUIET 00", "", 40.74, 52.74),
 ]
 
 
@@ -138,7 +136,9 @@ def _composed(root: Path, rows: list[dict[str, str]]) -> Generator[TimeFDataset]
 def dataset(tmp_path_factory: pytest.TempPathFactory) -> Generator[TimeFDataset]:
     rows = [_noise_row(0, "SHAKER", "HN")]
     for hour in range(_N_HOURS):
-        rows += [_earthquake_row(hour, "NEAR"), _earthquake_row(hour, "FAR"), _noise_row(hour)]
+        rows += [_earthquake_row(hour, "NEAR"), _earthquake_row(hour, "FAR")]
+        if hour % 2 == 0:
+            rows.append(_noise_row(hour))
     with _composed(tmp_path_factory.mktemp("stead"), rows) as child:
         yield child
 
@@ -220,7 +220,7 @@ def test_no_window_is_near_an_arrival_or_in_the_fade_of_a_recording(dataset):
 
 def test_a_noise_recording_gives_three_windows_without_an_arrival_that_do_not_overlap(dataset):
     tasks = _tasks_of_station(dataset, "QUIET", ClassificationTask)
-    assert len(tasks) == 3 * _N_HOURS
+    assert len(tasks) == 3 * _N_HOURS // 2
     assert {_answer(task) for task in tasks} == {()}
     for first, second, third in zip(tasks[::3], tasks[1::3], tasks[2::3], strict=True):
         assert first.inputs == second.inputs == third.inputs
@@ -260,8 +260,10 @@ def test_recordings_of_one_hour_share_a_split_and_every_split_has_earthquakes_an
     assert {len(splits) for splits in splits_by_hour.values()} == {1}
     # If these hours change, the split of the release changes too, so the dataset needs a new version.
     assert {hour: splits for hour, splits in splits_by_hour.items() if splits != {Split.TRAIN}} == {
-        "2015010104": {Split.TEST},
-        "2015010107": {Split.VALIDATION},
+        "2015010105": {Split.TEST},
+        "2015010114": {Split.VALIDATION},
+        "2015010116": {Split.TEST},
+        "2015010119": {Split.VALIDATION},
     }
     assert all(stations == {"NEAR", "FAR", "QUIET"} for stations in stations_by_split.values())
 
