@@ -303,7 +303,35 @@ def _create_signals(sensor: Sensor, readings: pa.Table) -> Iterator[Signal]:
         )
 
 
-_ACCELEROMETER_FILE = re.compile(r"acc_exp(\d{2})_user(\d{2})\.txt")
+_EXPERIMENT_NAME = re.compile(r"exp(\d{2})_user(\d{2})")
+
+
+def _find_users(raw_data: Path) -> dict[int, int]:
+    """Find the experiments in the names of the sensor files, such as ``acc_exp01_user01.txt``.
+
+    Returns:
+        The person of each experiment, by the number of the experiment.
+
+    Raises:
+        TimeNetConnectorError: If a name has another form, an experiment lacks one of its two files, or two
+            people have the same experiment number.
+    """
+    acceleration, rotation = (
+        {path.stem.removeprefix(f"{sensor.file_prefix}_") for path in raw_data.glob(f"{sensor.file_prefix}_*.txt")}
+        for sensor in (ACCELEROMETER, GYROSCOPE)
+    )
+    if unpaired := sorted(acceleration ^ rotation):
+        raise TimeNetConnectorError(f"{raw_data}: only one of the two sensor files exists for {', '.join(unpaired)}")
+    users: dict[int, int] = {}
+    for name in sorted(acceleration):
+        match = _EXPERIMENT_NAME.fullmatch(name)
+        if match is None or int(match[2]) not in USERS:
+            raise TimeNetConnectorError(f"{name}: expected expXX_userYY with a user from 1 to 30")
+        number, user = int(match[1]), int(match[2])
+        if number in users:
+            raise TimeNetConnectorError(f"{name}: experiment {number} also has files of user {users[number]}")
+        users[number] = user
+    return users
 
 
 def read_experiments(raw_data: Path) -> list[Experiment]:
@@ -316,12 +344,7 @@ def read_experiments(raw_data: Path) -> list[Experiment]:
         TimeNetConnectorError: If the label table and the sensor files name different experiments, or a
             person is not one of the 30 volunteers.
     """
-    users: dict[int, int] = {}
-    for path in sorted(raw_data.glob("acc_*.txt")):
-        match = _ACCELEROMETER_FILE.fullmatch(path.name)
-        if match is None or int(match[2]) not in USERS:
-            raise TimeNetConnectorError(f"{path.name}: expected acc_expXX_userYY.txt with a user from 1 to 30")
-        users[int(match[1])] = int(match[2])
+    users = _find_users(raw_data)
     stretches: dict[int, list[LabelledStretch]] = {number: [] for number in users}
     for line, text in enumerate((raw_data / LABELS_FILE).read_text(encoding="ascii").splitlines(), start=1):
         stretch = LabelledStretch.from_line(line, text)

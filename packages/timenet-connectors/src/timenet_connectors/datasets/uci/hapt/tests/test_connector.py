@@ -110,6 +110,28 @@ def test_person_decides_the_split(tmp_path):
 
 
 @pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        (
+            "gyro_exp02_user02.txt",
+            "gyro_exp02_user03.txt",
+            "only one of the two sensor files exists for exp02_user02, exp02",
+        ),
+        ("exp02_user02", "exp01_user02", "exp01_user02: experiment 1 also has files of user 1"),
+    ],
+    ids=["file-without-partner", "same-experiment-number"],
+)
+def test_experiments_need_their_own_number_and_both_sensor_files(tmp_path, old, new, message):
+    for name in ("exp01_user01", "exp02_user02"):
+        write_experiment(tmp_path, name, [(STANDING, 1, 300)])
+    for path in tmp_path.glob("*.txt"):
+        path.rename(tmp_path / path.name.replace(old, new))
+
+    with pytest.raises(TimeNetConnectorError, match=message):
+        convert(tmp_path)
+
+
+@pytest.mark.parametrize(
     ("labels", "acceleration", "message"),
     [
         ("1 1 13 1 300", None, r"labels.txt:1: unknown activity 13"),
