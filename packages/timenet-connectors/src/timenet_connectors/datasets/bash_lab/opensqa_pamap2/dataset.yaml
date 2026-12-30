@@ -14,7 +14,10 @@ description: >-
   for the four other corpora.
 data_fixes:
   - Drop 33 rows whose questions and answers are incomplete or cannot be separated.
-  - Drop 1,125 questions that refer to a narration, caption or summary that is not in the dataset.
+  - Drop 1,773 pairs whose questions or answers refer to text omitted from the prompt.
+  - >-
+    Drop 17,707 pairs that mention frequency analysis, variance, minimum, maximum or
+    median. The generator computed these across axes at each reading.
 license: OTHER
 license_url: https://firstdonoharm.dev/version/3/0/cl-eco-extr-ffd-law-media-mil-my-soc-sv-tal-usta.html
 citation: >-

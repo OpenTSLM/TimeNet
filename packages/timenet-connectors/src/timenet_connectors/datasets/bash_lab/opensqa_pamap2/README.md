@@ -19,7 +19,7 @@ physical channel names. The question and answer text keeps the original assumpti
 | Gyroscope Y | Gyroscope Z |
 | Gyroscope Z | Magnetometer X |
 
-In [this rendered example](tests/prompt_snapshots/verbose/16/prompt.md), the question
+In [this rendered example](tests/prompt_snapshots/verbose/11/prompt.md), the question
 attributes values near −14.7 to gyroscope Z. The magnetometer X plot shows those values.
 
 Of 9,672 windows, 3,231 correspond to original recordings with missing readings. The published
@@ -53,6 +53,7 @@ Line numbers start at one.
 | Fix | Affected | Reason | Example |
 | --- | ---: | --- | --- |
 | Rows with inseparable questions are dropped | 33 of 9,672 rows | The boundaries are ambiguous. In the example, the fifth answer is a list with several lines. | Line 29 |
-| Questions about withheld context are dropped | 1,125 questions | The generator saw text that the model does not receive. The example asks about “the temporal narration provided”. | Line 11, question 5 |
+| Pairs that cite withheld context are dropped | 1,773 pairs | The generator saw text that the model does not receive. The example asks about “the temporal narration provided”. | Line 11, question 5 |
+| Pairs that mention features computed across axes are dropped | 17,707 pairs | The v2 generator calculated these across X, Y and Z at each time step. | Line 1, question 4 |
 
-The remaining 47,070 training tasks reference 9,638 of the 9,672 records.
+The remaining 28,715 training tasks reference 9,572 of the 9,672 records.
