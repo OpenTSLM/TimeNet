@@ -106,11 +106,14 @@ tags:
   - do-not-use
 ```
 
+Increase the `dataset_version` when you add the tag. Versions are immutable, so a copy of the
+earlier version stays without the tag.
+
 TimeNet preserves the tag in the release manifest. Consumers can check
-`"do-not-use" in metadata.tags` before selecting the release. The tag leaves local
+`metadata.is_do_not_use` before selecting the release. The tag leaves local
 inspection and conversion available. It applies to the dataset being selected. Review
 derived datasets separately because they may reuse only the signals and replace the
-unreliable targets. Updating a connector card does not change previously built manifests.
+unreliable targets.
 
 Use `has-data-fixes` to document corrections independently. Corrected datasets can be
 suitable for training.

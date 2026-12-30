@@ -53,6 +53,12 @@ def test_from_yaml_reads_data_fixes(tmp_path):
     assert DatasetMetadata.from_yaml(_write(tmp_path, card)).data_fixes == ("Drop 2 blank rows.",)
 
 
+@pytest.mark.parametrize(("tag", "flagged"), [("do-not-use", True), ("synthetic", False)])
+def test_the_do_not_use_tag_of_a_card_flags_the_dataset(tmp_path, tag, flagged):
+    card = _VALID_CARD.replace("synthetic]", f"{tag}]")
+    assert DatasetMetadata.from_yaml(_write(tmp_path, card)).is_do_not_use is flagged
+
+
 @pytest.mark.parametrize(
     ("card", "missing"),
     [
