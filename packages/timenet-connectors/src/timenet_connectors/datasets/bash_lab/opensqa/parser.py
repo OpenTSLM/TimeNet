@@ -14,9 +14,17 @@ _NUMBER = re.compile(r"^(\d+)\.\s+")
 _HEADING = re.compile(r"(?:\d+\.|(?:Question|Answer|Q|A)\s*\d*:)", re.IGNORECASE)
 _END = re.compile(r"""[.!?]["'”\u2019)]*$""")
 _CONTEXT = re.compile(
-    r"\b(?:narrations?|summar(?:y|ies)|captions?|provided (?:features|context|description)|"
-    r"given (?:features|context|description)|features (?:described|provided|mentioned)|"
-    r"(?:mentioned|described|highlighted|stated) in the (?:features|description))\b",
+    r"\b(?:narrat(?:ions?|ives?|ed|ing|es?)|summar(?:y|ies)|captions?|"
+    r"(?:provided|given) (?:features|context|description)|"
+    r"(?:user['\u2019]s|event|activity|subject['\u2019]s|participant['\u2019]s) descriptions?|"
+    r"features (?:described|provided|mentioned)|"
+    r"(?:mentioned|described|highlighted|stated|indicated|noted|reported|outlined) in the (?:features|description))\b",
+    re.IGNORECASE,
+)
+# The v2 generator computed these features across the three axes of each reading.
+_V2_FEATURE = re.compile(
+    r"\b(?:ffts?|fourier|spectr(?:al|um|a)|frequency[- ]domain|frequency components?|"
+    r"variances?|medians?|minim(?:a|ums?)|maxim(?:a|ums?)|min|max|extrema)\b",
     re.IGNORECASE,
 )
 
@@ -31,8 +39,16 @@ class Pair:
 
     @property
     def refers_to_context(self) -> bool:
-        """Whether the withheld text is named in the question."""
-        return bool(_CONTEXT.search(self.question))
+        """Whether the question or answer mentions text omitted from the prompt."""
+        return self._mentions(_CONTEXT)
+
+    @property
+    def refers_to_miscomputed_feature(self) -> bool:
+        """Whether the pair mentions a feature computed on the wrong axis in v2."""
+        return self._mentions(_V2_FEATURE)
+
+    def _mentions(self, pattern: re.Pattern[str]) -> bool:
+        return bool(pattern.search(self.question) or pattern.search(self.answer))
 
 
 def _lines(text: str) -> list[str]:

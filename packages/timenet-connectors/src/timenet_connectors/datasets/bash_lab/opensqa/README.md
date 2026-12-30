@@ -1,6 +1,6 @@
 # OpenSQA
 
-`bash-lab/opensqa@2.0.1` contains 379,322 training questions and generated answers from the
+`bash-lab/opensqa@2.0.1` contains 322,113 training questions and generated answers from the
 [OpenSQA release](https://huggingface.co/datasets/BASH-Lab/OpenSQA/tree/ed16a14854a531ba9e71a6786e92a8f427b06b95)
 used in [LLaSA](https://arxiv.org/abs/2406.14498). The source versions v1 and v2 ask different
 questions about the same recordings. Both use the records from
@@ -18,16 +18,18 @@ Each answer task has one record with six signals, a question in `task.prompt` an
 answer in `task.targets[0]`. Record annotations, including the activity and sensor location, are
 excluded from the task inputs. The question itself can name the activity. The generator saw
 additional text and derived features. Some answers may depend on that context or contain factual
-errors. These are training examples with generated supervision. No evaluation split is supplied.
+errors. These are training examples with generated supervision. Only the training files are used.
+The upstream release also has two `test_*_wild` files and four `tune_*` files.
+They are outside this connector's training split.
 
 | Corpus | Records | v1 questions | v2 questions |
 | --- | ---: | ---: | ---: |
-| HHAR | 9,166 | 87,635 | 44,680 |
-| MotionSense | 4,534 | 43,591 | 22,000 |
-| Shoaib | 10,500 | 100,054 | 51,112 |
-| UCI | 2,088 | 20,100 | 10,150 |
+| HHAR | 9,166 | 86,697 | 25,674 |
+| MotionSense | 4,534 | 43,105 | 12,621 |
+| Shoaib | 10,500 | 98,747 | 29,744 |
+| UCI | 2,088 | 19,907 | 5,618 |
 
-All 26,288 inherited records are referenced by retained questions.
+The retained questions reference 26,286 of the 26,288 inherited records.
 To trace a task, use `corpus` and `source_version` in its metadata to find the file in
 [release.json](release.json). The source line is `source_row + 1`. The one-based `qa_index`
 counts pairs in the original response, including earlier pairs that were excluded.
@@ -54,7 +56,8 @@ An example gives the name of the file in [release.json](release.json) and the on
 | PAMAP2 is left out | 9,672 rows | Every row of `pamap2_v2` |
 | Rows with incomplete or inseparable questions are dropped | 206 of 52,576 rows | `motion_v1`, line 358 |
 | The unfinished last question is dropped | 984 rows | `hhar_v1`, line 65 |
-| Questions about withheld context are dropped | 7,582 questions | `motion_v1`, line 9, question 3 |
+| Pairs that cite withheld context are dropped | 12,487 pairs | `motion_v1`, line 9, question 3 |
+| Pairs that mention v2 features computed across axes are dropped | 52,304 pairs | `shoaib_v2`, line 226, question 4 |
 | Questions with a hint in place of an answer are dropped | 7 questions | `shoaib_v1`, line 8525, question 8 |
 
 - **PAMAP2:** the questions name the wrong sensor channels, as the introduction describes.
@@ -65,7 +68,16 @@ An example gives the name of the file in [release.json](release.json) and the on
   questions of the row are kept. The rows are listed under `truncated` in `release.json`.
 - **Withheld context:** the generator saw a narration, a caption and derived features that the model
   does not receive. The question in the example asks about “the narration's mention of heavier steps”.
-  The [text filter](parser.py) uses explicit phrases and cannot identify every implicit reference.
+  The [text filter](parser.py) checks questions and answers for explicit references. It can miss
+  indirect references.
+- **Features computed across axes:** the [v2 generator][features] computes the Fourier transform,
+  variance, minimum, maximum and median across X, Y and Z at each time step. The generated text
+  treats these as features of individual axes over time. In the Shoaib example, the claimed DC
+  component is the sum of the three axes of the first reading. Both questions and answers are
+  screened for these features. This can exclude correct answers too. The v1 generator did not
+  supply these values.
+
+[features]: https://github.com/BASHLab/LLaSA/blob/bf4d00df0395a61d01945455fb53e41b77933a40/llasa_v2_data_generation.py#L57-L68
 
 ## Signals and timing
 
@@ -78,5 +90,5 @@ Physical units are unspecified across corpora.
 
 Each snapshot shows the complete prompt, six plots and the generated answer.
 
-- [HHAR with numbered question and answer headings](tests/prompt_snapshots/verbose/2282/prompt.md)
-- [HHAR with a final instruction that has no question mark](tests/prompt_snapshots/verbose/6159/prompt.md)
+- [HHAR with numbered question and answer headings](tests/prompt_snapshots/verbose/2265/prompt.md)
+- [HHAR with a final instruction that has no question mark](tests/prompt_snapshots/verbose/6105/prompt.md)

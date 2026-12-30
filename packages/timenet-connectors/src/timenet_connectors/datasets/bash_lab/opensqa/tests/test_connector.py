@@ -35,11 +35,18 @@ def test_questions_share_parent_values_without_caption_or_answer_leakage(tmp_pat
         "hhar_v1": _write(
             tmp_path / "v1.jsonl",
             "**Question 1:** What does the narration say?\n**Answer 1:** Seated.\n"
-            "**Question 2:** How does the phone rotate?\n**Answer 2:** It turns slowly.\n"
+            "**Question 2:** How does the variance reflect phone rotation?\n**Answer 2:** It turns slowly.\n"
             "3. How does walking differ from running?\n- **Hint**: Consider stride length.\n"
-            "4. Explain the acceleration.\nAnswer: The change is",
+            "4. What do the readings imply?\nAnswer: They confirm the seated position described in the narration.\n"
+            "5. What does the narrative suggest?\nAnswer: Low movement.\n"
+            "6. Explain the acceleration.\nAnswer: The change is",
         ),
-        "hhar_v2": _write(tmp_path / "v2.jsonl", "1. **Q:** What happens along x?\n**A:** Acceleration increases."),
+        "hhar_v2": _write(
+            tmp_path / "v2.jsonl",
+            "1. What does the gyroscope FFT show?\nAnswer: A DC component.\n"
+            "2. How does the phone rotate?\nAnswer: Its variance indicates little movement.\n"
+            "3. **Q:** What happens along x?\n**A:** Acceleration increases.",
+        ),
     }
     parts = {
         name: connector._Part(
@@ -69,7 +76,8 @@ def test_questions_share_parent_values_without_caption_or_answer_leakage(tmp_pat
         assert first.split == second.split == Split.TRAIN
         assert first.input_annotations == second.input_annotations == ()
         assert first.metadata["qa_index"] == 2
-        assert read_value(first.prompt) == "How does the phone rotate?"
+        assert second.metadata["qa_index"] == 3
+        assert read_value(first.prompt) == "How does the variance reflect phone rotation?"
         assert read_values(first.targets) == ("It turns slowly.",)
         assert read_value(second.prompt) == "What happens along x?"
         assert read_values(second.targets) == ("Acceleration increases.",)

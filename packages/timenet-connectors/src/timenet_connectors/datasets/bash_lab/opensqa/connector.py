@@ -128,6 +128,8 @@ def _tasks(files: Mapping[str, Path], windows: Mapping[_WindowKey, Record]) -> I
             for pair in pairs:
                 if pair.refers_to_context or pair.answer.startswith("Hint:"):
                     continue
+                if version == "v2" and pair.refers_to_miscomputed_feature:
+                    continue
                 yield AnswerTask(
                     inputs=(record,),
                     prompt=pair.question,
