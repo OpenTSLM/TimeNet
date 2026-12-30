@@ -5,6 +5,18 @@
 It contains **513,279 records and 1,031,595 signals** from 36 sources. It has no tasks.
 Version 1.0.0 mixed the pretraining data with the evaluation collections.
 
+## Where did the caption tasks go?
+
+Version 1.0.0 used each distinct caption for a window as an answer. That produced 2,151,848
+training tasks. The signals alone do not tell the model which channels or features the caption
+generator chose at random. Some paraphrases also change the meaning. For example, a rise between
+samples 0 and 159 becomes a rise from 0 to 159 page views.
+
+Version 2.0.0 keeps all four captions on each retained record as annotations. For training, use
+`leochen085/slip-captions@1.0.0`. It reuses these signals and asks explicit questions about
+statistics and linear trends. It has 460,549 tasks, one per window with at least one such claim.
+The other 52,730 windows remain in this corpus.
+
 ## Selection
 
 | From the pinned release | Windows |

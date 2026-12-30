@@ -6,8 +6,11 @@ name: SLIP pretraining corpus
 description: >-
   Sensor windows of the SLIP pretraining data, without tasks. The dataset has 513,279
   windows from 36 sources and all four original captions per window. The eleven
-  evaluation collections are not included. The captions are kept with their errors,
-  which the README describes. Contributing datasets retain their own terms.
+  evaluation collections are not included. Version 1.0.0 used the captions as answers,
+  but they describe a random selection of features and some claims are wrong. This
+  version keeps them as annotations. For 460,549 questions about statistics and
+  trends on these signals, use leochen085/slip-captions@1.0.0. Contributing datasets
+  retain their own terms.
 data_fixes:
   - Drop 105,085 ChatTS windows, whose captions answer questions that the release does not contain.
   - Drop 96 dalia windows with a channel that has no samples.
