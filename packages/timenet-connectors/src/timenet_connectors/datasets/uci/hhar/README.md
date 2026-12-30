@@ -9,7 +9,7 @@ activities. `Still exp.zip` has recordings of devices that lie still, and no act
 
 ## Records
 
-Each continuous recording of one device becomes one Record (7,026 Records) with these parts:
+Each continuous recording of one device becomes one Record (6,998 Records) with these parts:
 
 - `accelerometer_x`, `accelerometer_y` and `accelerometer_z` in m/s², including gravity, and
   `gyroscope_x`, `gyroscope_y` and `gyroscope_z` in rad/s. Values are unchanged. The two sensors
@@ -30,7 +30,7 @@ every reading can be found in the CSV files.
 
 | Device | Readings per second (accelerometer / gyroscope) | Windows with a task |
 | --- | ---: | ---: |
-| LG Nexus 4 (2) | 198 / 198 | 3,769 |
+| LG Nexus 4 (2) | 198 / 198 | 3,830 |
 | Samsung Galaxy S3 (2) | 98 / 200 | 3,789 |
 | Samsung Galaxy S3 mini (2) | 99 / 98 | 1,890 |
 | Samsung Galaxy S+ (2) | 64 / none | 5,214 |
@@ -53,17 +53,21 @@ devices share.
   than 50 ms and stays different. The delay shows pauses in which the clock of the device stood
   still. Most gaps are either shorter than one second, or pauses of 4 to 6 seconds. The clocks of
   the Nexus phones were often set back by a fraction of a second, which also starts a new Record.
-  As a result, 4,638 Records are shorter than 6 seconds.
+  As a result, 4,621 Records are shorter than 6 seconds.
 - **Position in the session.** The Records of a participant share one time origin. The position of
   a Record comes from the arrival time of the reading with the shortest delay. The movement in the
-  readings of different phones agrees to within 0.9 seconds.
+  readings of different phones agrees to within 0.9 seconds. The order of the readings inside a
+  Record is always right. Between two Records it is only as exact as this position: 161 times, a sensor
+  starts a Record before its last reading in the previous one, by 5 milliseconds in the median and by
+  at most 571. One example is `Index` 225597 of the accelerometer of user e and device
+  `nexus4_2`, which starts 384 milliseconds before `Index` 225596.
 
 ## Tasks
 
 Each task asks which of the six activities the person is doing in a window of 6 seconds of one
 device. The windows do not overlap. They start at the beginning of each labelled stretch, and the
 rest of a stretch has no task. Every sensor of the device must have readings in the whole window,
-without a gap of more than one second. This leaves out 126 windows. Of the 16,497 windows, 1,263
+without a gap of more than one second. This leaves out 4 windows. Of the 16,558 windows, 1,299
 have a gap of more than 0.1 seconds.
 
 The tasks are not independent. The eight phones of a participant were in the same pouch and
@@ -78,12 +82,12 @@ training. The two test participants were recorded on different days.
 
 | Activity | Train | Validation | Test |
 | --- | ---: | ---: | ---: |
-| Biking | 1,743 | 253 | 574 |
+| Biking | 1,745 | 253 | 579 |
 | Sitting | 2,052 | 360 | 736 |
 | Standing | 1,789 | 348 | 656 |
-| Walking | 2,101 | 413 | 798 |
-| Walking downstairs | 1,430 | 210 | 492 |
-| Walking upstairs | 1,633 | 312 | 597 |
+| Walking | 2,137 | 413 | 798 |
+| Walking downstairs | 1,435 | 210 | 492 |
+| Walking upstairs | 1,646 | 312 | 597 |
 
 Do not combine this split with that of `opentslm/har-cot`. HAR-CoT has windows of the same
 recordings without participants, so its training windows can come from the test participants of
@@ -115,8 +119,9 @@ The connector keeps these values as they are.
 - **The order of the activities is similar in all sessions.** People first stood and sat, then
   walked and took the stairs, and biked last. The position of a window in the session therefore
   predicts the activity: a classifier that sees only the start time is right for 86% of the test
-  tasks. Prompts that show the start time give this away. The number of readings and the gaps in a
-  window predict little (33%, and 21% for the most common activity).
+  tasks. `VerbosePromptRenderer` writes the start time into the prompt, so use
+  `BasicPromptRenderer`, which leaves it out, to evaluate a model. The number of readings and the
+  gaps in a window predict little (33%, and 21% for the most common activity).
 - **Clipped values.** The accelerometers of the S3 mini, the S+ and the watches stop at about 2 g.
   For example, `y` is 19.296005 in 6,248 readings of user e and device `lgwatch_1`. The gyroscope
   of the Gear stops at 8.7266 rad/s, which is 500 degrees per second.
@@ -135,4 +140,7 @@ The connector keeps these values as they are.
   most sessions, and `s3mini_2` has long pauses. They have 110 and 66 tasks.
 - **Labels of the two sensors.** Up to 0.8% of the gyroscope readings of a device have another
   label than the accelerometer at the same time, near the changes of activity. The labels of the
-  accelerometer count.
+  accelerometer count, also at the edges of a Record: 18,700 labelled readings of the gyroscope come
+  before the first or after the last reading of the accelerometer, and no `activity` interval covers
+  them. Half of these edges are shorter than 4 milliseconds, 99% are shorter than 0.16 seconds, and
+  the longest one has 2.8 seconds. The `gt` column of the source has all labels.

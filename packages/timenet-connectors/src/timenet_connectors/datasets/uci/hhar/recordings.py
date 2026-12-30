@@ -57,6 +57,11 @@ class Stretch:
         """The creation time of the last reading."""
         return int(self.creation_ns[-1])
 
+    def runs_with(self, other: "Stretch") -> bool:
+        """Tell whether the readings of another sensor overlap with these, on a clock with the same delay."""
+        overlap = self.start_ns <= other.end_ns and other.start_ns <= self.end_ns
+        return overlap and abs(self.delay_ns - other.delay_ns) <= _MAX_DELAY_CHANGE_NS
+
     def split(self, creation_ns: int) -> "tuple[Stretch | None, Stretch | None]":
         """Split the readings at a creation time.
 
@@ -133,6 +138,12 @@ class DeviceRecording:
             if activity is not None:
                 yield ActivityRun(activity, start_us=int(offsets_us[start]), end_us=int(offsets_us[stop - 1]) + 1)
 
+    def can_join(self, other: "DeviceRecording") -> bool:
+        """Tell whether another recording has the readings of the other sensor at the same time."""
+        if self.stretches.keys() & other.stretches.keys():
+            return False
+        return all(own.runs_with(added) for own in self.stretches.values() for added in other.stretches.values())
+
     def extend(self, stretch: Stretch) -> "list[DeviceRecording]":
         """Add the next stretch of a sensor, if the clock of this recording kept running until then.
 
@@ -185,7 +196,30 @@ def find_recordings(logs: list[SensorLog]) -> list[DeviceRecording]:
             recordings[-1:] = recordings[-1].extend(stretch)
         else:
             recordings.append(DeviceRecording({stretch.log.sensor: stretch}))
-    return recordings
+    return _join_sensors(recordings)
+
+
+def _join_sensors(recordings: list[DeviceRecording]) -> list[DeviceRecording]:
+    """Join the two sensors of a recording if a short recording came between them.
+
+    On the Nexus phones, a single reading can have a clock of its own. It becomes a recording, and the readings of
+    the other sensor that follow it then find that one as the last recording, and not the one they belong to.
+
+    Args:
+        recordings: The recordings in time order.
+
+    Returns:
+        The recordings in time order, with the same readings.
+    """
+    joined: list[DeviceRecording] = []
+    for recording in recordings:
+        for position, earlier in enumerate(joined):
+            if earlier.can_join(recording):
+                joined[position] = DeviceRecording({**earlier.stretches, **recording.stretches})
+                break
+        else:
+            joined.append(recording)
+    return joined
 
 
 def _split_at_breaks(log: SensorLog) -> Iterator[Stretch]:

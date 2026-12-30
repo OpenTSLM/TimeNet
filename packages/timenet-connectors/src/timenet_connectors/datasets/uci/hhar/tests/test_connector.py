@@ -119,6 +119,23 @@ def test_pause_in_which_the_clock_of_the_device_stood_still_starts_a_new_record(
     assert windows(dataset) == [(0, 6, "walking"), (12, 18, "walking")]
 
 
+def test_reading_with_its_own_clock_does_not_separate_the_two_sensors(tmp_path):
+    # The gyroscope starts first. Then the first reading of the accelerometer has a creation time that is 0.1 seconds
+    # too early, so it becomes a Record of its own.
+    accelerometer = Readings(
+        Sensor.ACCELEROMETER,
+        ["walk"] * 130,
+        seconds=[0.05 + reading / 10 for reading in range(130)],
+        stopped_seconds=lambda second: 0.1 if second < 0.1 else 0,
+    )
+    dataset = convert(tmp_path, accelerometer, Readings(Sensor.GYROSCOPE, ["walk"] * 130))
+
+    both, single = sorted(dataset.records, key=lambda record: -len(record.signals))
+    assert [len(seconds_of(both, f"{sensor}_x")) for sensor in Sensor] == [129, 130]
+    assert len(seconds_of(single, "accelerometer_x")) == 1
+    assert windows(dataset) == [(0.15, 6.15, "walking"), (6.15, 12.15, "walking")]
+
+
 def test_channels_keep_their_order_if_the_gyroscope_starts_first(tmp_path):
     seconds = [0.02 + reading / 10 for reading in range(70)]
     dataset = convert(
