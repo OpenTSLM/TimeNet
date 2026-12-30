@@ -12,25 +12,25 @@ Record 1:
   Source: Seismic station
 ```
 
-<!-- signal: E, 3.07-12.07 s, 900 values -->
+<!-- signal: E, 3.31-12.31 s, 900 values -->
 ![E](signal-1-E.svg)
 
 ```text
-    Channel E: Ground motion, unit count, 100 Hz, 3.07-12.07 s.
+    Channel E: Ground motion, unit count, 100 Hz, 3.31-12.31 s.
 ```
 
-<!-- signal: N, 3.07-12.07 s, 900 values -->
+<!-- signal: N, 3.31-12.31 s, 900 values -->
 ![N](signal-2-N.svg)
 
 ```text
-    Channel N: Ground motion, unit count, 100 Hz, 3.07-12.07 s.
+    Channel N: Ground motion, unit count, 100 Hz, 3.31-12.31 s.
 ```
 
-<!-- signal: Z, 3.07-12.07 s, 900 values -->
+<!-- signal: Z, 3.31-12.31 s, 900 values -->
 ![Z](signal-3-Z.svg)
 
 ```text
-    Channel Z: Ground motion, unit count, 100 Hz, 3.07-12.07 s.
+    Channel Z: Ground motion, unit count, 100 Hz, 3.31-12.31 s.
 ```
 
 ```text

@@ -19,6 +19,9 @@ _FADE_US = 3 * US_PER_S // 2
 """How much of the start and the end of a recording no window shows. Most earthquake recordings fade in from 0
 there, and a window that starts early mostly holds only the P arrival, so the fade would give the answer away."""
 
+_NOISE_FADE_US = 3 * US_PER_S
+"""The same for noise recordings, whose fade is longer. It would show that no wave arrives."""
+
 WINDOW_LENGTHS_US = tuple(seconds * US_PER_S for seconds in range(5, 16))
 """The possible window lengths: 5 to 15 whole seconds."""
 
@@ -106,8 +109,8 @@ def pick_length_with_most_answers(p_us: int, s_us: int, *key: object) -> int:
 
 def find_noise_starts(position: int, length_us: int) -> range:
     """Find the starts of a noise window in its part of the recording, by its position from 0."""
-    part_us = (_RECORDING_US - 2 * _FADE_US) // NOISE_WINDOWS_PER_RECORDING
-    part_start_us = _FADE_US + position * part_us
+    part_us = (_RECORDING_US - 2 * _NOISE_FADE_US) // NOISE_WINDOWS_PER_RECORDING
+    part_start_us = _NOISE_FADE_US + position * part_us
     return _starts_between(part_start_us, part_start_us + part_us - length_us, length_us)
 
 

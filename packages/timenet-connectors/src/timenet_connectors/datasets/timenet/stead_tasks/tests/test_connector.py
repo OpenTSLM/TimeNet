@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import Generator
 from contextlib import contextmanager
 import csv
@@ -62,12 +63,12 @@ _WINDOWS_OF_THE_FIRST_TWO_HOURS = [
     ("NEAR 01", "S", 9.22, 16.22),
     ("NEAR 01", "at 12.0 s", 4.61, 18.61),
     ("NEAR 01", "at 7.0 s", 1.51, 15.51),
-    ("QUIET 00", "", 9.04, 17.04),
-    ("QUIET 00", "", 25.18, 34.18),
-    ("QUIET 00", "", 45.19, 55.19),
-    ("QUIET 01", "", 2.73, 16.73),
-    ("QUIET 01", "", 21.83, 26.83),
-    ("QUIET 01", "", 47.2, 57.2),
+    ("QUIET 00", "", 10.37, 18.37),
+    ("QUIET 00", "", 26.61, 35.61),
+    ("QUIET 00", "", 39.11, 49.11),
+    ("QUIET 01", "", 4.92, 18.92),
+    ("QUIET 01", "", 33.16, 38.16),
+    ("QUIET 01", "", 41.57, 51.57),
 ]
 
 
@@ -209,6 +210,9 @@ def test_no_window_is_near_an_arrival_or_in_the_fade_of_a_recording(dataset):
         assert 5 * US_PER_S <= window.end_us - window.start_us <= 15 * US_PER_S
         assert window.start_us >= 1.5 * US_PER_S
         assert window.end_us <= 58.5 * US_PER_S
+    for task in _tasks_of_station(dataset, "QUIET", ClassificationTask):
+        assert _window(task).start_us >= 3 * US_PER_S
+        assert _window(task).end_us <= 57 * US_PER_S
     for station, samples in _ARRIVALS.items():
         for task in _tasks_of_station(dataset, station, ClassificationTask):
             edges = (_window(task).start_us, _window(task).end_us)
@@ -255,7 +259,8 @@ def test_recordings_of_one_hour_share_a_split_and_every_split_has_earthquakes_an
         splits_by_hour.setdefault(str(record.metadata["trace_name"]).split("_")[1], set()).add(task.split)
         stations_by_split.setdefault(task.split, set()).add(_station(record))
     assert {len(splits) for splits in splits_by_hour.values()} == {1}
-    assert set(stations_by_split) == {Split.TRAIN, Split.VALIDATION, Split.TEST}
+    hours_by_split = Counter(split for splits in splits_by_hour.values() for split in splits)
+    assert hours_by_split == {Split.TRAIN: 10, Split.VALIDATION: 1, Split.TEST: 1}
     assert all(stations == {"NEAR", "FAR", "QUIET"} for stations in stations_by_split.values())
 
 

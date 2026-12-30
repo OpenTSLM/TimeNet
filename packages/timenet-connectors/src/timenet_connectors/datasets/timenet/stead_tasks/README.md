@@ -71,10 +71,11 @@ km.
 - **Arrivals.** The arrival that a question asks for is at least 0.5 s from both edges, so that the
   window shows it clearly. In "Which waves arrive?" this holds for P and S. In "When does P
   arrive?", S can be closer to an edge, and the other way round.
-- **The first and last 1.5 s of a recording are in no window.** Most earthquake recordings fade in
-  from exactly 0, and the fade is over after about 1.25 s. A window that starts early mostly holds
-  only P, so the fade would give the answer away. The distance task shows the whole recording, with
-  the fades.
+- **No window shows the first and last 1.5 s of an earthquake recording, or 3 s of a noise
+  recording.** Many recordings fade in from exactly 0 and out again. In earthquake recordings the
+  fade is over after about 1.25 s, in noise recordings after 2.5 to 3 s. A window that starts early
+  mostly holds only P, and a long fade shows noise, so the fade would give the answer away. The
+  distance task shows the whole recording, with the fades.
 - **Reproducible.** Each length and each start comes from a BLAKE2 hash of the `trace_name`. Every
   build gives the same windows.
 - **No accelerometers.** The 59,461 recordings with the channel code `HN` are left out. All of them
@@ -121,7 +122,7 @@ only have learned to copy PhaseNet.
 
 - **The position of a window hints at the answer.** Times count from the start of the recording, and
   P arrives early in most recordings. A guess from only the start and the length of the window,
-  without the signal, names the right waves in 74 % of the test windows. The most common answer is
+  without the signal, names the right waves in 75 % of the test windows. The most common answer is
   right in 27 % *(measured)*. A prompt that shows where the window lies in the recording gives this
   hint. The same guess places P within 1.0 s and S within 1.6 s in half of the test windows. We plan
   to count times from the start of the window in a later version.
