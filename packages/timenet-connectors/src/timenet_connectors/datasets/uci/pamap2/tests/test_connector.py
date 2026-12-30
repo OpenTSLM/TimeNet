@@ -15,7 +15,6 @@ from timenet_connectors.datasets.uci.pamap2.source_files import SourceFile
 REAL_SAMPLE = Path(__file__).parent / "fixtures" / "Protocol" / "subject101.dat"
 """Rows 52,961 to 53,660 of ``Protocol/subject101.dat`` in the release. The person gets up from a chair in this
 time, so that all three motion units turn."""
-MOTION_UNITS = ("hand", "chest", "ankle")
 
 
 def write_file(  # ruff: ignore[too-many-arguments]
@@ -69,26 +68,24 @@ def angle_between(first: np.ndarray, second: np.ndarray) -> float:
 
 
 @pytest.fixture(scope="module")
-def real_records() -> dict[str, Record]:
-    records = convert(SourceFile.from_path(REAL_SAMPLE)).records
-    return dict(zip(MOTION_UNITS, records, strict=False))
+def chest() -> Record:
+    return convert(SourceFile.from_path(REAL_SAMPLE)).records[1]
 
 
-@pytest.mark.parametrize("unit", MOTION_UNITS)
-def test_both_accelerometers_measure_the_same_acceleration_on_each_axis(real_records, unit):
-    wide, narrow = (read_sensor(real_records[unit], sensor) for sensor in ("accelerometer_16g", "accelerometer_6g"))
+def test_both_accelerometers_measure_the_same_acceleration_on_each_axis(chest):
+    wide, narrow = (read_sensor(chest, sensor) for sensor in ("accelerometer_16g", "accelerometer_6g"))
 
     np.testing.assert_allclose(np.median(narrow - wide, axis=0), 0, atol=0.7)
     assert np.median(np.linalg.norm(wide, axis=1)) == pytest.approx(9.81, abs=0.4)
 
 
-@pytest.mark.parametrize("unit", MOTION_UNITS)
 @pytest.mark.parametrize("sensor", ["accelerometer_16g", "accelerometer_6g", "magnetometer"])
-def test_gyroscope_explains_how_gravity_and_the_magnetic_field_turn(real_records, unit, sensor):
+def test_gyroscope_explains_how_gravity_and_the_magnetic_field_turn(chest, sensor):
     # Gravity and the magnetic field are fixed in the room, so in the axes of the unit they turn against its rotation.
     # A column that is shifted by one, or two axes that are swapped, make the prediction miss by more than 20 degrees.
-    seen = read_sensor(real_records[unit], sensor)[100:600]
-    rotation_rates = read_sensor(real_records[unit], "gyroscope")[110:590]
+    # The other units have the same order of columns.
+    seen = read_sensor(chest, sensor)[100:600]
+    rotation_rates = read_sensor(chest, "gyroscope")[110:590]
     start, end = seen[:20].mean(axis=0), seen[-20:].mean(axis=0)
     predicted = start.copy()
     for rotation_rate in rotation_rates:
@@ -96,6 +93,21 @@ def test_gyroscope_explains_how_gravity_and_the_magnetic_field_turn(real_records
 
     assert angle_between(start, end) > 25
     assert angle_between(predicted, end) < 13
+
+
+def test_each_unit_reads_its_own_columns_of_the_source(tmp_path):
+    file = write_file(tmp_path, "Protocol/subject102.dat", [1])
+    # readme.pdf counts from 1 and gives the hand the columns 4 to 20, the chest 21 to 37 and the ankle 38 to 54.
+    first_columns = {"wrist": 3, "chest": 20, "ankle": 37}
+    sensors = ("accelerometer_16g", "accelerometer_6g", "gyroscope", "magnetometer")
+    names = ["temperature", *(f"{sensor}_{axis}" for sensor in sensors for axis in "xyz")]
+
+    for record in convert(file).records[:3]:
+        [placement] = [str(read_value(note.value)) for note in record.annotations if note.key == "placement"]
+        [first] = [column for word, column in first_columns.items() if word in placement]
+        assert {signal.name: signal.to_arrow().to_pylist() for signal in record.walk_signals()} == {
+            name: [float(first + position)] for position, name in enumerate(names)
+        }
 
 
 def test_values_keep_the_digits_the_gaps_and_the_times_of_the_source(tmp_path):
@@ -155,8 +167,9 @@ def test_participant_decides_the_split_of_both_sessions(tmp_path):
         (("5.65 1 ", "5.65 8 "), "row 2: unknown activity ID 8"),
         (("5.65 1 NaN ", "5.65 1 "), "Expected 54 columns, got 53"),
         ((" 30.0001 ", " 30.OO01 "), "invalid value '30.OO01'"),
+        ((" 30.0001 ", " inf "), "a reading of chest_magnetometer_x is infinite"),
     ],
-    ids=["skipped-row", "no-time-stamp", "unknown-activity", "short-row", "not-a-number"],
+    ids=["skipped-row", "no-time-stamp", "unknown-activity", "short-row", "not-a-number", "infinite"],
 )
 def test_source_that_breaks_an_assumption_is_rejected(tmp_path, change, message):
     file = write_file(tmp_path, "Protocol/subject102.dat", [1, 1, 1])

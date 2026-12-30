@@ -9,9 +9,9 @@ description: >-
   recorded two accelerometers, a gyroscope, a magnetometer and its temperature at 100 Hz. The release holds 10.7
   hours, of which 7.6 hours have an activity label. The tasks show 6 seconds of one motion unit and ask for the
   activity. The split was made for TimeNet and keeps each person in one split. Watching TV and car driving are only
-  in the training split, because only one person did them. Everyone did the twelve activities of the protocol in
-  nearly the same order, so the time since the start of a recording gives much of the answer away. Lost readings are
-  kept as nulls.
+  in the training split, because only one person did them. The study asked everyone to do the same twelve activities
+  in the same order, but the recordings of four people lack some of them. The time since the start of a recording
+  therefore gives much of the answer away. Lost readings are kept as nulls.
 license: CC-BY-4.0
 license_url: https://creativecommons.org/licenses/by/4.0/
 source_url: https://doi.org/10.24432/C5NW2H

@@ -14,12 +14,14 @@ import zipfile
 
 from timenet.connectors import BaseConnector
 from timenet.dataset import Record, RegularAxis, Signal, Source, TimeFDataset
+from timenet.errors import TimeNetConnectorError
 from timenet.types import Annotation, ClassificationTask, TimeInterval, TimeOrigin
 from timenet_connectors.datasets.uci.pamap2.activities import ACTIVITY, ActivityStretch
 from timenet_connectors.datasets.uci.pamap2.source_files import (
     HEART_RATE,
     MOTION_CHANNELS,
     MOTION_UNITS,
+    RELEASED_FILES,
     ROW_US,
     SAMPLE_RATE_HZ,
     UNIT_CHANNELS,
@@ -194,6 +196,9 @@ class Pamap2Connector(BaseConnector[list[SourceFile]]):
 
         Returns:
             Every recording of the release, sorted by path.
+
+        Raises:
+            TimeNetConnectorError: If the extracted folder does not hold exactly the files of the release.
         """
         root = await ensure_archive(ARCHIVE_URL, cache_dir, filename="pamap2.zip", sha256=ARCHIVE_SHA256)
         release = root / RELEASE_FOLDER
@@ -203,7 +208,10 @@ class Pamap2Connector(BaseConnector[list[SourceFile]]):
                 with zipfile.ZipFile(root / f"{RELEASE_FOLDER}.zip") as archive:
                     archive.extractall(directory)
                 (Path(directory) / RELEASE_FOLDER).rename(release)
-        return [SourceFile.from_path(path) for path in sorted(release.glob("*/*.dat"))]
+        files = [SourceFile.from_path(path) for path in sorted(release.glob("*/*.dat"))]
+        if differences := {file.name for file in files} ^ set(RELEASED_FILES):
+            raise TimeNetConnectorError(f"{release}: missing or unexpected files {sorted(differences)}")
+        return files
 
     def convert(self, files: list[SourceFile]) -> TimeFDataset:
         """Create the Records of each file, and a task for each window and motion unit.

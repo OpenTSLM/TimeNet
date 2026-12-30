@@ -133,6 +133,13 @@ class Session(StrEnum):
     """Activities of daily life that some participants did in addition."""
 
 
+RELEASED_FILES = (
+    *(f"{Session.OPTIONAL}/subject{number}.dat" for number in (101, 105, 106, 108, 109)),
+    *(f"{Session.PROTOCOL}/subject{number}.dat" for number in range(101, 110)),
+)
+"""All recordings of the release, sorted by path."""
+
+
 @dataclass(frozen=True)
 class HeartRateReadings:
     """The readings of the heart rate monitor, which measured about nine times per second."""
@@ -195,10 +202,14 @@ class SourceFile:
             The recording.
 
         Raises:
-            TimeNetConnectorError: If the file cannot be parsed, the rows are not 10 ms apart, or an activity is unknown.
-        """  # ruff: ignore[docstring-extraneous-exception] - raised by the read helpers
+            TimeNetConnectorError: If the file cannot be parsed, the rows are not 10 ms apart, a motion reading is
+                infinite, or an activity is unknown.
+        """
         table = self.read_columns([_TIMESTAMP, _ACTIVITY, _HEART_RATE, *SIGNAL_COLUMNS])
         first_row_us = self._read_start(table[_TIMESTAMP])
+        for column in SIGNAL_COLUMNS:
+            if np.isinf(table[column].to_numpy()).any():
+                raise TimeNetConnectorError(f"{self.name}: a reading of {column} is infinite")
         heart_rate = table[_HEART_RATE].combine_chunks()
         rows_with_heart_rate = np.flatnonzero(heart_rate.is_valid().to_numpy(zero_copy_only=False))
         return Recording(

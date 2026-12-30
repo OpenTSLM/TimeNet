@@ -105,8 +105,10 @@ people of the test split here.
 
 ## What gives the answer away
 
-- **The time of a window.** Everyone did the protocol in nearly the same order, so the time since
-  the start of the recording gives much of the answer. A classifier that sees only the start time of
+- **The time of a window.** The protocol had a fixed order of twelve activities. Five people did all
+  of them. The recordings of 104 and 107 have eleven, that of 103 has eight, and that of 109 has only
+  rope jumping. The order was nearly the same for all, so the time since the start of the recording gives
+  much of the answer. A classifier that sees only the start time of
   the window is right in 80% of the protocol windows of test participant 106. Do not show this time
   to a model. `VerbosePromptRenderer` writes it, and `BasicPromptRenderer` does not.
 - **Missing readings.** The wireless link lost more readings in some activities. 79% of the walking
