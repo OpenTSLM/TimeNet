@@ -43,6 +43,12 @@ An example gives the file and the zero-based row in it.
 The windows and captions below are kept as published. Check a claim of a caption before you use it as
 a training target.
 
+- **Paraphrase labels:** 378,194 paraphrases across 126,288 windows start with `Paraphrase 1:`,
+  `Paraphrase 2:` or `Paraphrase 3:`. For example, all three labels appear in
+  `train-00000-of-00017:16068`. These prefixes can teach a model to repeat the labels.
+- **Positions described as values:** some paraphrases turn sample positions into measurements.
+  In Web Traffic window `train-00006-of-00017:5777`, `caption0` describes an increase between
+  samples 0 and 159. The first paraphrase calls this “an initial rise from 0 to 159 views”.
 - **Repeated windows:** 4,584 windows repeat an earlier window sample for sample, for example 1,904 in
   ERA5 Pressure, 1,024 in ERA5 Surface, 984 of the 2,964 in mendeley and 351 in ppg_ecg. If you split
   this corpus, keep equal windows in the same split.
