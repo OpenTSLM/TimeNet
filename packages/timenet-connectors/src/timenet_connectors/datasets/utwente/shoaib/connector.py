@@ -39,13 +39,14 @@ ACTIVITY_BY_LABEL = {
     "sitting": "sitting",
     "biking": "biking",
     "upstairs": "walking upstairs",
-    "upsatirs": "walking upstairs",
     "downstairs": "walking downstairs",
 }
-"""The activity of each label in the files. The file of participant 8 spells ``upstairs`` as ``upsatirs``."""
+"""The activity of each label, in the order in which every file has them."""
+_MISSPELLED_LABEL = (8, "upsatirs")
+"""The file of participant 8 spells ``upstairs`` this way."""
 
 ACTIVITY = LabelSet(
-    list(dict.fromkeys(ACTIVITY_BY_LABEL.values())),
+    list(ACTIVITY_BY_LABEL.values()),
     annotations=[
         Annotation("name", value="activity"),
         Annotation("description", value="The activity of a person who wears a phone."),
@@ -128,25 +129,27 @@ class ParticipantFile:
         stretches = []
         for start, stop in zip(starts, [*starts[1:], len(labels)], strict=True):
             label = labels[start]
+            if (self.participant, label) == _MISSPELLED_LABEL:
+                label = "upstairs"
             if label not in ACTIVITY_BY_LABEL:
                 raise TimeNetConnectorError(f"{self.path}, line {start + FIRST_DATA_LINE}: unknown label {label!r}")
             stretches.append(Stretch(ACTIVITY_BY_LABEL[label], start, stop - start))
         return stretches
 
     def check_layout(self) -> None:
-        """Check that the file has every activity once, with all its rows.
+        """Check that the file has every activity once, in the usual order and with all its rows.
 
-        The joints between recordings are known by their line, so a missing row would move them.
+        The joints between recordings are known by their line, so a missing row or another order would move them.
 
         Raises:
-            TimeNetConnectorError: If an activity is missing, comes twice, or has another number of rows.
+            TimeNetConnectorError: If the activities, their order or their number of rows differ from the release.
         """
-        stretches = self.find_stretches()
-        found = sorted((stretch.activity, stretch.n_rows) for stretch in stretches)
-        if found != sorted((activity, ROWS_PER_ACTIVITY) for activity in set(ACTIVITY_BY_LABEL.values())):
+        found = [(stretch.activity, stretch.n_rows) for stretch in self.find_stretches()]
+        if found != [(activity, ROWS_PER_ACTIVITY) for activity in ACTIVITY_BY_LABEL.values()]:
             rows = ", ".join(f"{n_rows} rows of {activity}" for activity, n_rows in found)
+            order = ", ".join(ACTIVITY_BY_LABEL.values())
             raise TimeNetConnectorError(
-                f"{self.path}: expected {ROWS_PER_ACTIVITY} rows of each activity, found {rows}"
+                f"{self.path}: expected {ROWS_PER_ACTIVITY} rows of each activity in the order {order}, found {rows}"
             )
 
     def find_recordings(self) -> Iterator[Stretch]:

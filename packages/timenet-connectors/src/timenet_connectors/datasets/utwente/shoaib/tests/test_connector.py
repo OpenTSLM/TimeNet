@@ -92,8 +92,9 @@ def test_joined_recordings_become_separate_records(tmp_path, monkeypatch):
     assert windows == [(3, 0, 6_000_000), (353, 0, 6_000_000), (353, 6_000_000, 12_000_000)]
 
 
-def test_participant_decides_the_split_and_the_misspelled_label_is_known(tmp_path):
-    files = [write_file(tmp_path, participant, [("upsatirs", 300)]) for participant in (6, 7, 8, 9, 10)]
+def test_participant_decides_the_split_and_the_misspelled_label_of_participant_8_is_known(tmp_path):
+    label_by_participant = {6: "upstairs", 7: "upstairs", 8: "upsatirs", 9: "upstairs", 10: "upstairs"}
+    files = [write_file(tmp_path, participant, [(label, 300)]) for participant, label in label_by_participant.items()]
     dataset = convert(*files)
 
     splits = {str(value_of(task.inputs[0], "subject_ids")): task.split for task in dataset.tasks}
@@ -101,13 +102,16 @@ def test_participant_decides_the_split_and_the_misspelled_label_is_known(tmp_pat
     assert {read_value(target) for task in dataset.tasks for target in task.targets or ()} == {"walking upstairs"}
 
 
-def test_layout_check_finds_a_missing_row(tmp_path, monkeypatch):
+def test_layout_check_finds_a_missing_row_and_another_order(tmp_path, monkeypatch):
     monkeypatch.setattr(connector, "ROWS_PER_ACTIVITY", 3)
     labels = ["walking", "standing", "jogging", "sitting", "biking", "upstairs", "downstairs"]
     write_file(tmp_path, 1, [(label, 3) for label in labels]).check_layout()
 
     file = write_file(tmp_path, 2, [(label, 2 if label == "sitting" else 3) for label in labels])
     with pytest.raises(TimeNetConnectorError, match=r"found .*2 rows of sitting"):
+        file.check_layout()
+    file = write_file(tmp_path, 3, [(label, 3) for label in ("standing", "walking", *labels[2:])])
+    with pytest.raises(TimeNetConnectorError, match=r"found 3 rows of standing, 3 rows of walking"):
         file.check_layout()
 
 
