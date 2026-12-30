@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: uci/pamap2
+dataset_version: 1.0.0
+name: PAMAP2 Physical Activity Monitoring
+description: >-
+  Nine people did 18 everyday, household and sport activities, such as lying, ironing, cycling and rope jumping,
+  with a motion unit over the wrist, on the chest and on the ankle, and with a heart rate monitor. Each motion unit
+  recorded two accelerometers, a gyroscope, a magnetometer and its temperature at 100 Hz. The release holds 10.7
+  hours, of which 7.6 hours have an activity label. The tasks show 6 seconds of one motion unit and ask for the
+  activity. The split was made for TimeNet and keeps each person in one split. Watching TV and car driving are only
+  in the training split, because only one person did them. Everyone did the twelve activities of the protocol in
+  nearly the same order, so the time since the start of a recording gives much of the answer away. Lost readings are
+  kept as nulls.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://doi.org/10.24432/C5NW2H
+# The SHA-256 of the archive, which connector.py pins as ARCHIVE_SHA256.
+source_revision: sha256:76b3580bd5a804121f507717cb498c66a312ef5c774f4a78ac470e6558add352
+citation: >-
+  Reiss, A. PAMAP2 Physical Activity Monitoring [Dataset]. UCI Machine Learning Repository (2012).
+  https://doi.org/10.24432/C5NW2H. Original publication: Reiss, A. & Stricker, D. Introducing a New Benchmarked
+  Dataset for Activity Monitoring. 16th International Symposium on Wearable Computers, 108-109 (2012).
+  https://doi.org/10.1109/ISWC.2012.13
+domains:
+  - activity
+  - motion
+tags:
+  - activity-recognition
+  - wearable
+  - accelerometer
+  - gyroscope
+  - magnetometer
+  - heart-rate
