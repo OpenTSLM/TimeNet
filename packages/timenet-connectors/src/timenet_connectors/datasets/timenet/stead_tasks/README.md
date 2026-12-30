@@ -136,6 +136,7 @@ only have learned to copy PhaseNet.
   2018, and every split has some hours of both days *(measured)*.
 - **Quiet windows.** At a far or noisy station an arrival can be too weak to see, and the label
   still says that it arrives.
-- **Wrong labels.** 479 recordings hold a second earthquake that STEAD does not mark, so a window
-  without an arrival can show one. 190 distances differ by more than 10 km and 5 % from the value
-  that the coordinates give. This dataset uses the labels as the parent states them.
+- **Wrong labels.** At least 479 earthquake recordings hold a second earthquake that STEAD does not
+  mark, and some noise recordings hold one too. So a window without an arrival can show one. 190
+  distances differ by more than 10 km and 5 % from the value that the coordinates give. This dataset
+  uses the labels as the parent states them.
