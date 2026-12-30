@@ -4,7 +4,6 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import partial
 import hashlib
-import logging
 from pathlib import Path
 from typing import Annotated, Literal, NamedTuple
 
@@ -21,9 +20,6 @@ from timenet.types.reference_keys import ParentAlias
 from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
 from timenet_connectors.datasets.bash_lab.opensqa.parser import parse_pairs
 from timenet_connectors.sources.readers import DataRow, JsonlDataReader
-
-
-_LOGGER = logging.getLogger(__name__)
 
 
 class _Part(BaseModel, frozen=True, extra="forbid"):
@@ -170,10 +166,6 @@ class OpenSqaConnector(
         Raises:
             TimeNetConnectorError: If the files or parent windows differ from the pinned release.
         """
-        _LOGGER.warning(
-            "OpenSQA was withdrawn from the TimeNet registries. Avoid training or evaluation with these tasks. "
-            "Generated answers can attribute readings to the wrong axis or invent events."
-        )
         if files.keys() != self.SOURCE_FILES.keys():
             raise TimeNetConnectorError(f"Unexpected OpenSQA partitions: {sorted(files)}")
         # Stable task IDs are assigned in manifest order, regardless of download order.

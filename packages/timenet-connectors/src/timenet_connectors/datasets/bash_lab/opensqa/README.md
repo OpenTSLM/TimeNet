@@ -24,11 +24,11 @@ the overall error rate.
 
 ## Source and conversion
 
-`bash-lab/opensqa@2.0.1` contains 322,113 training questions and generated answers from the
+`bash-lab/opensqa@2.0.2` contains 322,113 training questions and generated answers from the
 [OpenSQA release](https://huggingface.co/datasets/BASH-Lab/OpenSQA/tree/ed16a14854a531ba9e71a6786e92a8f427b06b95)
 used in [LLaSA](https://arxiv.org/abs/2406.14498). The source versions v1 and v2 ask different
 questions about the same recordings. Both use the records from
-[`bash-lab/sensorcaps@1.0.0`](../sensorcaps/README.md). Caption tasks remain in SensorCaps.
+[`bash-lab/sensorcaps@1.0.1`](../sensorcaps/README.md). Caption tasks remain in SensorCaps.
 
 **PAMAP2 is excluded.** The source questions and answers assume two complete sets of XYZ
 readings. For example, the third column called gyroscope Z is magnetometer X in the

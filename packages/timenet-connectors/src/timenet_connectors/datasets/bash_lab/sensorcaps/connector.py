@@ -7,7 +7,6 @@ are materialized during conversion; task text is streamed from the source files 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from functools import partial
-import logging
 from pathlib import Path
 from typing import Annotated, ClassVar
 
@@ -19,9 +18,6 @@ from timenet.errors import TimeFValidationError
 from timenet.types import Annotation, AnswerTask, Split, TimeSeriesSpec
 from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
 from timenet_connectors.sources.readers import DataRow, JsonlDataReader
-
-
-_LOGGER = logging.getLogger(__name__)
 
 
 DECLARED_SAMPLING_RATE_HZ = 10
@@ -290,10 +286,6 @@ class SensorCapsConnector(
         Raises:
             TimeFValidationError: If source rows violate the SensorCaps mapping.
         """
-        _LOGGER.warning(
-            "SensorCaps was withdrawn from the TimeNet registries. Avoid training or evaluation with these tasks. "
-            "Generated captions use misleading statistics and incorrect PAMAP2 channel labels."
-        )
         dataset = TimeFDataset(
             metadata=self.metadata(),
             annotations=[
