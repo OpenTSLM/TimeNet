@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: uci/hapt
+dataset_version: 1.0.0
+name: HAPT
+description: >-
+  Smartphone-Based Recognition of Human Activities and Postural Transitions: 6.2 hours of accelerometer and
+  gyroscope recordings at 50 Hz from a Samsung Galaxy S II on the waist of 30 people aged 19 to 48. People walked,
+  walked upstairs and downstairs, sat, stood and lay, and the changes between the three postures are labelled too.
+  The dataset has the 61 continuous recordings of the release, not its precomputed features. The tasks ask for the
+  activity in windows of 6 seconds. The test split has the nine people of the official test split, and the
+  validation split has three people of the official training split. UCI HAR has windows from the same recordings.
+  The sources disagree about the license: the UCI page states CC BY 4.0, but the README inside the archive says
+  "Any commercial use is prohibited".
+license: CC-BY-4.0
+license_url: https://archive.ics.uci.edu/dataset/341/smartphone+based+recognition+of+human+activities+and+postural+transitions
+source_url: https://doi.org/10.24432/C54G7M
+citation: >-
+  Reyes-Ortiz, J., Anguita, D., Oneto, L., & Parra, X. (2015). Smartphone-Based Recognition of Human Activities and
+  Postural Transitions [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C54G7M. Original
+  publication: Reyes-Ortiz, J.-L., Oneto, L., Samà, A., Parra, X., & Anguita, D. (2016). Transition-Aware Human
+  Activity Recognition Using Smartphones. Neurocomputing, 171, 754-767. https://doi.org/10.1016/j.neucom.2015.07.085
+domains:
+  - activity
+  - motion
+tags:
+  - accelerometer
+  - gyroscope
+  - wearable
+  - smartphone
+  - activity-recognition
