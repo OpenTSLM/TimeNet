@@ -57,6 +57,9 @@ WINDOW_SECONDS = 6
 _WINDOW_ROWS = WINDOW_SECONDS * RATE_HZ
 SAMPLED_AT_50_HZ = RegularAxis.from_rate_hz(RATE_HZ)
 
+ROWS_PER_ACTIVITY = 9_000
+"""Each participant did each activity for 3 minutes."""
+
 PROMPT = "Which activity is the person doing?"
 
 FIRST_DATA_LINE = 3
@@ -130,6 +133,22 @@ class ParticipantFile:
             stretches.append(Stretch(ACTIVITY_BY_LABEL[label], start, stop - start))
         return stretches
 
+    def check_layout(self) -> None:
+        """Check that the file has every activity once, with all its rows.
+
+        The joints between recordings are known by their line, so a missing row would move them.
+
+        Raises:
+            TimeNetConnectorError: If an activity is missing, comes twice, or has another number of rows.
+        """
+        stretches = self.find_stretches()
+        found = sorted((stretch.activity, stretch.n_rows) for stretch in stretches)
+        if found != sorted((activity, ROWS_PER_ACTIVITY) for activity in set(ACTIVITY_BY_LABEL.values())):
+            rows = ", ".join(f"{n_rows} rows of {activity}" for activity, n_rows in found)
+            raise TimeNetConnectorError(
+                f"{self.path}: expected {ROWS_PER_ACTIVITY} rows of each activity, found {rows}"
+            )
+
     def find_recordings(self) -> Iterator[Stretch]:
         """Split each stretch at the joints between separate recordings.
 
@@ -161,7 +180,8 @@ def _read_table(path: Path) -> pa.Table:
         One column for each channel of each phone, and the label column.
 
     Raises:
-        TimeNetConnectorError: If the columns differ from the release, or a cell is empty or not a number.
+        TimeNetConnectorError: If the columns differ from the release, a line is empty, or a reading is missing or
+            not a finite number.
     """
     with path.open(encoding="ascii") as lines:
         for number, expected in enumerate(_HEADER_LINES, start=1):
@@ -171,14 +191,15 @@ def _read_table(path: Path) -> pa.Table:
         table = pa_csv.read_csv(
             path,
             read_options=pa_csv.ReadOptions(skip_rows=len(_HEADER_LINES), column_names=_COLUMN_NAMES),
+            parse_options=pa_csv.ParseOptions(ignore_empty_lines=False),
             convert_options=pa_csv.ConvertOptions(column_types=_COLUMN_TYPES, include_columns=list(_COLUMN_TYPES)),
         )
     except pa.ArrowInvalid as error:
         raise TimeNetConnectorError(f"{path}: {error}") from error
     for name, column in zip(table.column_names, table.columns, strict=True):
-        if column.null_count:
-            row = int(np.flatnonzero(column.is_null().to_numpy())[0])
-            raise TimeNetConnectorError(f"{path}, line {row + FIRST_DATA_LINE}: no value in column {name}")
+        if name != _LABEL_COLUMN and len(rows := np.flatnonzero(~np.isfinite(column.to_numpy()))):
+            line = int(rows[0]) + FIRST_DATA_LINE
+            raise TimeNetConnectorError(f"{path}, line {line}: no finite number in column {name}")
     return table
 
 
@@ -277,11 +298,16 @@ class ShoaibConnector(BaseConnector[list[ParticipantFile]]):
 
         Returns:
             One file for each participant.
-        """
+
+        Raises:
+            TimeNetConnectorError: If a file cannot be extracted or lacks rows.
+        """  # ruff: ignore[docstring-extraneous-exception] - raised by the helpers
         archive_path = cache_dir / "shoaib.rar"
         await download_files([Artifact(ARCHIVE_URL, archive_path, sha256=ARCHIVE_SHA256)])
         files = [ParticipantFile(cache_dir / "DataSet", participant) for participant in PARTICIPANTS]
         _extract_files(archive_path, files)
+        for file in files:
+            file.check_layout()
         return files
 
     def convert(self, files: list[ParticipantFile]) -> TimeFDataset:

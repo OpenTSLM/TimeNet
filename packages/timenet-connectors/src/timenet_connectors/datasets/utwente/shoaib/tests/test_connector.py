@@ -7,6 +7,7 @@ from timenet.dataset import Record, TimeFDataset
 from timenet.errors import TimeNetConnectorError
 from timenet.types import Split, TimeInterval
 from timenet.types.text import read_value
+from timenet_connectors.datasets.utwente.shoaib import connector
 from timenet_connectors.datasets.utwente.shoaib.connector import ParticipantFile, ShoaibConnector
 from timenet_connectors.datasets.utwente.shoaib.joints import JOINT_LINES
 
@@ -100,16 +101,28 @@ def test_participant_decides_the_split_and_the_misspelled_label_is_known(tmp_pat
     assert {read_value(target) for task in dataset.tasks for target in task.targets or ()} == {"walking upstairs"}
 
 
+def test_layout_check_finds_a_missing_row(tmp_path, monkeypatch):
+    monkeypatch.setattr(connector, "ROWS_PER_ACTIVITY", 3)
+    labels = ["walking", "standing", "jogging", "sitting", "biking", "upstairs", "downstairs"]
+    write_file(tmp_path, 1, [(label, 3) for label in labels]).check_layout()
+
+    file = write_file(tmp_path, 2, [(label, 2 if label == "sitting" else 3) for label in labels])
+    with pytest.raises(TimeNetConnectorError, match=r"found .*2 rows of sitting"):
+        file.check_layout()
+
+
 @pytest.mark.parametrize(
     ("edit", "message"),
     [
         (lambda text: text.replace("Ax,Ay", "Ay,Ax", 1), "line 2: unexpected header"),
         (lambda text: text.replace(",Wrist,", ",Belt,"), "line 1: unexpected header"),
         (lambda text: text.replace(",sitting", ",lying", 1), "line 5: unknown label 'lying'"),
-        (lambda text: text.replace(",1.205,", ",,"), "line 4: no value in column Wrist/Lz"),
+        (lambda text: text.replace(",1.205,", ",,"), "line 4: no finite number in column Wrist/Lz"),
+        (lambda text: text.replace(",1.205,", ",inf,"), "line 4: no finite number in column Wrist/Lz"),
+        (lambda text: text.replace("walking\r\n", "walking\r\n\r\n", 1), "line 4: no finite number"),
         (lambda text: text.replace(",1.205,", ",n/a?,"), "Participant_1.csv: .*n/a?"),
     ],
-    ids=["swapped-axes", "swapped-phones", "unknown-label", "empty-cell", "not-a-number"],
+    ids=["swapped-axes", "swapped-phones", "unknown-label", "empty-cell", "infinite", "empty-line", "not-a-number"],
 )
 def test_file_that_differs_from_the_release_is_rejected(tmp_path, edit, message):
     file = write_file(tmp_path, 1, [("walking", 2), ("sitting", 2)], edit)

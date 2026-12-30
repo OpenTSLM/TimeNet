@@ -31,3 +31,6 @@ tags:
   - magnetometer
   - smartphone
   - activity-recognition
+  - has-data-fixes
+data_fixes:
+  - Correct the label "upsatirs" of participant 8 to "walking upstairs" (9,000 rows).

@@ -84,6 +84,12 @@ lists the joints, and `find_joints.py` shows how they were found. Most joints ar
 Records of these activities are short: at most 64 seconds, against 180 seconds for most others. The position of
 a window in its Record therefore says something about the activity.
 
+## Data fixes
+
+- **A misspelled label is corrected (9,000 rows).** The label of walking upstairs is `upsatirs` in
+  `Participant_8.csv`, from line 45003 to line 54002, and `upstairs` in the other files. Both become
+  `walking upstairs`. The original label is in the source file.
+
 ## Known problems in the source
 
 The connector keeps the readings as they are.
@@ -126,7 +132,5 @@ The connector keeps the readings as they are.
   than 100 µT in 53% of the sitting rows, and a mean of 398 µT for participant 2, probably because of the chair.
   This can give the activity away without any movement. The magnetometer is also about 0.1 seconds behind the
   gyroscope of the same phone.
-- The label of walking upstairs is `upsatirs` in `Participant_8.csv` and `upstairs` in the other files. Both
-  become `walking upstairs`.
 - The phones in the pockets, on the wrist and on the arm were worn with the top of the screen
   down. The x axis of the belt phone points up, but down for participant 8.
