@@ -68,7 +68,9 @@ km.
 ## Choices for all windows
 
 - **Length.** 5 to 15 whole seconds.
-- **Arrivals.** At least 0.5 s from both edges, so that the window shows each arrival clearly.
+- **Arrivals.** The arrival that a question asks for is at least 0.5 s from both edges, so that the
+  window shows it clearly. In "Which waves arrive?" this holds for P and S. In "When does P
+  arrive?", S can be closer to an edge, and the other way round.
 - **The first and last 1.5 s of a recording are in no window.** Most earthquake recordings fade in
   from exactly 0, and the fade is over after about 1.25 s. A window that starts early mostly holds
   only P, so the fade would give the answer away. The distance task shows the whole recording, with

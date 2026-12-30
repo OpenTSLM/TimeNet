@@ -27,7 +27,7 @@ from timenet_connectors.datasets.smousavi05.stead.source_data import EarthquakeC
 from timenet_connectors.datasets.timenet.stead_tasks.connector import SteadTasksConnector
 
 
-# A synthetic STEAD release: 12 hours, each with an earthquake at two stations and a noise recording, and one
+# A synthetic STEAD release: 12 hours of one day, each with an earthquake at two stations and a noise recording, and one
 # noise recording of an accelerometer. Every value in it is invented.
 _N_HOURS = 12
 _COLUMNS = [name for name in TraceRow.model_fields if name != "earthquake"] + list(EarthquakeCells.model_fields)
@@ -36,44 +36,45 @@ _COLUMNS = [name for name in TraceRow.model_fields if name != "earthquake"] + li
 # too late for a window with both waves.
 _ARRIVALS = {"NEAR": (700, 1200), "FAR": (650.25, 3000)}
 
-# Station and day, answer, start and end in seconds. If these change, every window of the release changes, so
+# Station and hour, answer, start and end in seconds. If these change, every window of the release changes, so
 # the dataset needs a new version.
 _WINDOWS_OF_THE_FIRST_TWO_HOURS = [
-    ("FAR 01", "", 12.05, 21.05),
-    ("FAR 01", "P", 4.48, 13.48),
-    ("FAR 01", "S", 22.0, 31.0),
-    ("FAR 01", "at 30.0 s", 26.41, 31.41),
-    ("FAR 01", "at 6.5025 s", 2.06, 9.06),
-    ("FAR 02", "", 17.34, 29.34),
-    ("FAR 02", "P", 2.08, 14.08),
-    ("FAR 02", "S", 24.12, 36.12),
-    ("FAR 02", "at 30.0 s", 20.7, 30.7),
-    ("FAR 02", "at 6.5025 s", 3.7, 11.7),
-    ("NEAR 01", "", 16.42, 25.42),
-    ("NEAR 01", "P", 2.33, 11.33),
-    ("NEAR 01", "P+S", 3.85, 12.85),
-    ("NEAR 01", "S", 10.36, 19.36),
-    ("NEAR 01", "at 12.0 s", 6.74, 14.74),
-    ("NEAR 01", "at 7.0 s", 1.64, 8.64),
-    ("NEAR 02", "P", 3.83, 10.83),
-    ("NEAR 02", "P+S", 5.88, 12.88),
-    ("NEAR 02", "S", 9.74, 16.74),
-    ("NEAR 02", "at 12.0 s", 10.14, 24.14),
-    ("NEAR 02", "at 7.0 s", 5.52, 20.52),
-    ("QUIET 01", "", 6.23, 16.23),
-    ("QUIET 01", "", 25.18, 34.18),
-    ("QUIET 01", "", 41.67, 53.67),
-    ("QUIET 02", "", 8.54, 14.54),
-    ("QUIET 02", "", 29.34, 39.34),
-    ("QUIET 02", "", 52.24, 58.24),
+    ("FAR 00", "", 12.05, 21.05),
+    ("FAR 00", "P", 4.48, 13.48),
+    ("FAR 00", "S", 22.0, 31.0),
+    ("FAR 00", "at 30.0 s", 26.41, 31.41),
+    ("FAR 00", "at 6.5025 s", 2.06, 9.06),
+    ("FAR 01", "", 10.47, 20.47),
+    ("FAR 01", "P", 4.31, 14.31),
+    ("FAR 01", "S", 20.72, 30.72),
+    ("FAR 01", "at 30.0 s", 28.63, 36.63),
+    ("FAR 01", "at 6.5025 s", 3.92, 11.92),
+    ("NEAR 00", "", 16.42, 25.42),
+    ("NEAR 00", "P", 2.33, 11.33),
+    ("NEAR 00", "P+S", 3.85, 12.85),
+    ("NEAR 00", "S", 10.36, 19.36),
+    ("NEAR 00", "at 12.0 s", 6.74, 14.74),
+    ("NEAR 00", "at 7.0 s", 1.64, 8.64),
+    ("NEAR 01", "", 14.42, 21.42),
+    ("NEAR 01", "P", 3.65, 10.65),
+    ("NEAR 01", "P+S", 6.1, 13.1),
+    ("NEAR 01", "S", 9.22, 16.22),
+    ("NEAR 01", "at 12.0 s", 4.61, 18.61),
+    ("NEAR 01", "at 7.0 s", 1.51, 15.51),
+    ("QUIET 00", "", 9.04, 17.04),
+    ("QUIET 00", "", 25.18, 34.18),
+    ("QUIET 00", "", 45.19, 55.19),
+    ("QUIET 01", "", 2.73, 16.73),
+    ("QUIET 01", "", 21.83, 26.83),
+    ("QUIET 01", "", 47.2, 57.2),
 ]
 
 
 def _noise_row(hour: int, station: str = "QUIET", channel: str = "HH") -> dict[str, str]:
     return {
-        "trace_name_original": f"{station}.XX_201501{hour + 1:02d}{hour:02d}_NO",
+        "trace_name_original": f"{station}.XX_20150101{hour:02d}_NO",
         "trace_category": "noise",
-        "trace_start_time": f"2015-01-{hour + 1:02d} {hour:02d}:30:00",
+        "trace_start_time": f"2015-01-01 {hour:02d}:30:00",
         "trace_channel": channel,
         "station_code": station,
         "station_latitude_deg": "10.5",
@@ -88,11 +89,11 @@ def _earthquake_row(hour: int, station: str, **cells: str) -> dict[str, str]:
     return (
         _noise_row(hour, station)
         | {
-            "trace_name_original": f"{station}.XX_201501{hour + 1:02d}{hour:02d}_EV",
+            "trace_name_original": f"{station}.XX_20150101{hour:02d}_EV",
             "trace_category": "earthquake_local",
             # The earthquake begins just before the hour ends, and the recordings start in the next hour.
-            "trace_start_time": f"2015-01-{hour + 1:02d} {hour + 1:02d}:00:05",
-            "source_origin_time": f"2015-01-{hour + 1:02d} {hour:02d}:59:58.12",
+            "trace_start_time": f"2015-01-01 {hour + 1:02d}:00:05",
+            "source_origin_time": f"2015-01-01 {hour:02d}:59:58.12",
             "trace_p_arrival_sample": str(p_sample),
             "trace_p_status": "manual",
             "path_p_travel_sec": "17.08",
@@ -240,14 +241,14 @@ def test_the_distance_is_asked_for_on_the_whole_recording(dataset):
 
 
 def test_recordings_of_one_hour_share_a_split_and_every_split_has_earthquakes_and_noise(dataset):
-    splits_by_day: dict[str, set[Split | None]] = {}
+    splits_by_hour: dict[str, set[Split | None]] = {}
     stations_by_split: dict[Split | None, set[object]] = {}
     for task in dataset.iter_tasks():
         record = task.inputs[0]
-        # The trace name holds the day, and each hour of the release is on its own day.
-        splits_by_day.setdefault(str(record.metadata["trace_name"]).split("_")[1], set()).add(task.split)
+        # The trace name holds the hour in which the earthquake or the noise recording began.
+        splits_by_hour.setdefault(str(record.metadata["trace_name"]).split("_")[1], set()).add(task.split)
         stations_by_split.setdefault(task.split, set()).add(_station(record))
-    assert {len(splits) for splits in splits_by_day.values()} == {1}
+    assert {len(splits) for splits in splits_by_hour.values()} == {1}
     assert set(stations_by_split) == {Split.TRAIN, Split.VALIDATION, Split.TEST}
     assert all(stations == {"NEAR", "FAR", "QUIET"} for stations in stations_by_split.values())
 
@@ -255,14 +256,15 @@ def test_recordings_of_one_hour_share_a_split_and_every_split_has_earthquakes_an
 def test_every_build_picks_the_same_windows(dataset):
     windows = [
         (
-            f"{_station(task.inputs[0])} {day}",
+            f"{_station(task.inputs[0])} {hour}",
             _describe_answer(task),
             _window(task).start_us / US_PER_S,
             _window(task).end_us / US_PER_S,
         )
         for task in dataset.iter_tasks()
-        for day in ("01", "02")
-        if not isinstance(task, ScalarPredictionTask) and f"_201501{day}" in str(task.inputs[0].metadata["trace_name"])
+        for hour in ("00", "01")
+        if not isinstance(task, ScalarPredictionTask)
+        and f"_20150101{hour}_" in str(task.inputs[0].metadata["trace_name"])
     ]
     assert sorted(windows) == _WINDOWS_OF_THE_FIRST_TWO_HOURS
 
