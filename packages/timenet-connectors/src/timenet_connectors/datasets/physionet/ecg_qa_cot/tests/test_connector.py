@@ -19,6 +19,7 @@ from timenet.registry import LocalRegistry, open_local_version
 from timenet.types import AnswerTask, ObjectKind, Split, read_value
 from timenet.types.reference_keys import ParentAlias
 from timenet_connectors.datasets.physionet.ecg_qa_cot.connector import EcgQaCotConnector, EcgQaCotSource
+from timenet_connectors.datasets.physionet.ecg_qa_cot.patient_sex import correct_patient_sex
 from timenet_connectors.datasets.physionet.ptb_xl.connector import PtbXlConnector, PtbXlSource
 
 
@@ -430,3 +431,62 @@ def test_compose_round_trips_through_the_writer(tmp_path, records_dir):
         "clinical_context",
     }
     assert {task.metadata["template_id"] for task in restored.iter_tasks()} == {0, 1}
+
+
+@pytest.mark.parametrize(
+    ("sex", "rationale", "expected"),
+    [
+        (
+            "female",
+            "The ECG of this 81-year-old male patient shows a pacemaker. The rate is normal for his age.",
+            "The ECG of this 81-year-old female patient shows a pacemaker. The rate is normal for her age.",
+        ),
+        (
+            "male",
+            "A 70-year-old female with a pacemaker. It is plausible that she takes digoxin, and her age may "
+            "predispose her to blocks.",
+            "A 70-year-old male with a pacemaker. It is plausible that he takes digoxin, and his age may "
+            "predispose him to blocks.",
+        ),
+        # The bundle of His is a part of the heart.
+        (
+            "female",
+            "A male patient. The impulse follows the His-Purkinje system below the bundle of His.",
+            "A female patient. The impulse follows the His-Purkinje system below the bundle of His.",
+        ),
+    ],
+)
+def test_the_patient_gets_the_sex_from_ptbxl(sex, rationale, expected):
+    assert correct_patient_sex(rationale, sex) == expected
+
+
+def test_a_fact_about_both_sexes_stays():
+    rationale = "The Cornell criteria are met above 28 mm in men or 20 mm in women. Answer: yes."
+    assert correct_patient_sex(rationale, "female") == rationale
+
+
+@pytest.mark.parametrize(
+    "rationale",
+    [
+        "In a 66-year-old male, the normal QTc range is up to 450 milliseconds.",
+        "The QT interval is normal if it is within 350-450 ms for males.",
+        "Given the patient's age and gender, the normal QTc is up to 450 ms.",
+        "This 56-year-old male patient has a pacemaker. The QTc limit is 450 ms for men and 460 ms for women.",
+    ],
+)
+def test_reasoning_with_the_wrong_sex_is_removed(rationale):
+    assert correct_patient_sex(rationale, "female") is None
+
+
+def test_tasks_carry_the_corrected_rationales(tmp_path, records_dir, monkeypatch):
+    described = "This 56-year-old female patient has a regular rhythm. Answer: no"
+    limited = "For a 56-year-old female, the QTc limit is 460 ms. Answer: sinus rhythm"
+    rows = [_ROWS[0] | {"rationale": described}, _ROWS[1] | {"rationale": limited}, _ROWS[2]]
+    monkeypatch.setattr(f"{__name__}._ROWS", rows)
+    with _composed(tmp_path, records_dir) as dataset:
+        tasks = list(dataset.iter_tasks())
+    # Recording 1 is male in PTB-XL.
+    assert read_value(tasks[0].rationale) == "This 56-year-old male patient has a regular rhythm. Answer: no"
+    assert tasks[1].rationale is None
+    answers = [[read_value(target) for target in task.targets or ()] for task in tasks]
+    assert answers == [[row["answer"]] for row in rows]

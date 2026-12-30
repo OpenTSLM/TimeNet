@@ -10,13 +10,14 @@
 # z-normalize) at load time.
 yaml_schema_version: 1
 dataset_id: physionet/ecg-qa-cot
-dataset_version: 1.2.2
+dataset_version: 1.2.3
 name: ECG-QA CoT
 description: >-
   12-lead PTB-XL ECGs paired with clinical questions, short answers, and chain-of-thought
   rationales for reasoning fine-tuning. Each question carries a clinical context built from
   PTB-XL: the patient's age and sex, the recording device, and the signal-quality issues, extra
-  beats, and pacemaker that PTB-XL records for the recording.
+  beats, and pacemaker that PTB-XL records for the recording. The questions and answers are those of
+  the source. Some rationales are corrected or removed, see `data_fixes`.
 license: CC-BY-4.0
 domains:
   - cardiology
@@ -26,6 +27,14 @@ tags:
   - qa
   - cot
   - physionet
+  - has-data-fixes
+data_fixes:
+  - >-
+    Correct the patient's sex in 128,608 rationales. The source names the opposite of the sex
+    that PTB-XL records.
+  - >-
+    Remove 5,342 rationales whose reasoning depends on the wrong sex, for example on the QT
+    limit for men in a recording of a woman. The questions and answers stay.
 source_url: https://github.com/StanfordBDHG/OpenTSLM
 citation: >-
   Oh, J., Lee, G., Bae, S., Kwon, J., & Choi, E. (2023). ECG-QA: A Comprehensive Question Answering

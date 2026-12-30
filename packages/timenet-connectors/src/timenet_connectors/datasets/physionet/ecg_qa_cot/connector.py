@@ -19,6 +19,9 @@ registry or builds it from its connector first.
 The clinical context comes from the annotations of the imported PTB-XL records. It states the patient's
 age and sex, the recording device, and the signal-quality issues, extra beats, and pacemaker that PTB-XL
 records for the recording.
+
+The rationales of the release name the wrong sex for the patient. The connector corrects them with the
+sex from PTB-XL, and removes the rationales whose reasoning depends on the wrong sex.
 """
 
 import ast
@@ -41,6 +44,7 @@ from timenet.types import (
     read_value,
 )
 from timenet.types.reference_keys import ParentAlias
+from timenet_connectors.datasets.physionet.ecg_qa_cot.patient_sex import correct_patient_sex
 from timenet_connectors.download import Artifact, download_files, ensure_archive, find_dir_containing
 from timenet_connectors.sources.readers import CsvDataReader, DataRow
 
@@ -356,6 +360,7 @@ class EcgQaCotConnector(BaseConnector[EcgQaCotSource]):
         imported = dataset.import_from(ptbxl, records=[parent_ids[ecg_id] for ecg_id in sorted(split_of_ecg)])
         records: dict[int, Record] = {}
         contexts: dict[int, str] = {}
+        sexes: dict[int, str] = {}
         for ecg_id, split in sorted(split_of_ecg.items()):
             record = imported.records[parent_ids[ecg_id]]
             recording = _ptbxl_recording(ecg_id, record)
@@ -369,11 +374,12 @@ class EcgQaCotConnector(BaseConnector[EcgQaCotSource]):
             record.add_annotations([Annotation("split", value=split.value)])
             records[ecg_id] = record
             contexts[ecg_id] = _clinical_context(recording)
+            sexes[ecg_id] = recording.sex
 
         task_annotations = self._annotate_task_metadata(dataset, question_types, template_ids, contexts, answers)
         dataset.set_task_stream(
             [AnswerTask],
-            lambda: self._iter_tasks(source, records, task_annotations),
+            lambda: self._iter_tasks(source, records, sexes, task_annotations),
         )
         return dataset
 
@@ -422,6 +428,7 @@ class EcgQaCotConnector(BaseConnector[EcgQaCotSource]):
     def _iter_tasks(
         source: EcgQaCotSource,
         records: Mapping[int, Record],
+        sexes: Mapping[int, str],
         annotations: _TaskAnnotations,
     ) -> Iterator[AnswerTask]:
         """Yield one :class:`AnswerTask` per CoT row, referencing its recording and metadata annotations.
@@ -429,6 +436,7 @@ class EcgQaCotConnector(BaseConnector[EcgQaCotSource]):
         Args:
             source: The download handle naming the CoT CSVs.
             records: Input Records keyed by PTB-XL ECG ID.
+            sexes: Each patient's sex in PTB-XL, keyed by PTB-XL ECG ID.
             annotations: The dataset annotations the tasks reference.
 
         Yields:
@@ -444,7 +452,7 @@ class EcgQaCotConnector(BaseConnector[EcgQaCotSource]):
                     inputs=(records[row.ecg_id],),
                     prompt=row.question,
                     targets=row.answer,
-                    rationale=row.rationale,
+                    rationale=correct_patient_sex(row.rationale, sexes[row.ecg_id]),
                     input_annotations=input_annotations,
                     split=split,
                     metadata={"template_id": row.template_id},
