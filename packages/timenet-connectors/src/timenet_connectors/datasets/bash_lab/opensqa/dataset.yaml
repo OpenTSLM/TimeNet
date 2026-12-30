@@ -1,12 +1,15 @@
 # yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
 yaml_schema_version: 1
 dataset_id: bash-lab/opensqa
-dataset_version: 2.0.1
+dataset_version: 2.0.2
 name: OpenSQA
 description: >-
+  WARNING. Generated answers can cite the wrong sensor axis and infer events the
+  recordings cannot establish. Many questions give away the activity. Avoid using
+  these tasks for training or evaluation without independent verification.
   OpenSQA training questions and generated answers for six-second wearable sensor windows
   from HHAR, MotionSense, Shoaib and UCI. The v1 and v2 questions share the
-  SensorCaps records. Caption tasks remain in SensorCaps.
+  SensorCaps records. SensorCaps preserves the original captions as annotations.
 data_fixes:
   - >-
     Leave out the 9,672 PAMAP2 rows. Their questions assume two XYZ triplets, but the
@@ -34,4 +37,4 @@ tags:
   - qa
   - huggingface
 parents:
-  sensorcaps: bash-lab/sensorcaps@1.0.0
+  sensorcaps: bash-lab/sensorcaps@2.0.0

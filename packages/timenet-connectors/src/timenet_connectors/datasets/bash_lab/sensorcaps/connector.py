@@ -1,21 +1,18 @@
-"""Convert pinned SensorCaps chat rows into IMU Signals and streamed caption tasks.
+"""Preserve SensorCaps windows and their source text independently of training tasks."""
 
-The connector reads the original pinned JSONL files with the shared source reader. Signal values
-are materialized during conversion; task text is streamed from the source files when needed.
-"""
-
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
-from typing import Annotated, ClassVar
+import re
+from typing import Annotated, ClassVar, Literal
 
 import pyarrow as pa
-from pydantic import ConfigDict, Field, FiniteFloat, JsonValue, Strict, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, Strict, TypeAdapter, ValidationError
 
 from timenet.dataset import Record, Signal, Source, TimeFDataset
-from timenet.errors import TimeFValidationError
-from timenet.types import Annotation, AnswerTask, Split, TimeSeriesSpec
+from timenet.errors import TimeNetConnectorError
+from timenet.types import Annotation, LazyText, TimeSeriesSpec
 from timenet_connectors.bases.huggingface import BaseHuggingFaceConnector
 from timenet_connectors.sources.readers import DataRow, JsonlDataReader
 
@@ -64,194 +61,85 @@ _PAMAP2_CHANNELS = (
         2,
     ),
 )
-_ROLES = ("system", "user", "assistant")
+_FEATURE_KEYS = {
+    f"{sensor} {feature}": f"{sensor.lower()}_{feature.lower().replace(' ', '_')}"
+    for sensor in ("Gyroscope", "Accelerometer")
+    for feature in ("moving average", "FFT", "minimum", "maximum", "median", "variance")
+}
+_HEADING = re.compile(r"^([^:\n]+):", re.MULTILINE)
+
 _XYZValues = Annotated[list[Annotated[FiniteFloat, Strict()]], Field(min_length=3, max_length=3)]
 _SENSOR_VALUES = TypeAdapter(Annotated[list[_XYZValues], Field(min_length=1)])
 
 
+class _Message(BaseModel):
+    role: Literal["system", "user", "assistant"]
+    content: Annotated[str, Field(pattern=r"\S")]
+
+
 class _SourceRow(DataRow):
-    """Published JSONL messages before SensorCaps-specific parsing."""
+    """The three messages of a SensorCaps example."""
 
     model_config = ConfigDict(extra="ignore")
-
-    messages: JsonValue
-
-
-@dataclass(frozen=True)
-class _RowRef:
-    part: str
-    path: Path
-    index: int
-
-    @property
-    def key(self) -> tuple[str, int]:
-        return self.part, self.index
-
-    @property
-    def context(self) -> str:
-        return f"{self.path} ({self.part}, row {self.index})"
+    messages: tuple[_Message, _Message, _Message]
 
 
-@dataclass(frozen=True)
-class _ParsedRow:
-    system: str
-    caption: str
+@dataclass(frozen=True, slots=True)
+class _UserMessage:
     summary: str
     location: str | None
-    features: str
-    values: tuple[list[list[float]], list[list[float]]]
+    accelerometer: list[list[float]]
+    gyroscope: list[list[float]]
+    features: Mapping[str, str]
 
 
-def _sensor_values(text: str, name: str) -> list[list[float]]:
-    """Decode and validate one time-major numeric xyz array.
-
-    Returns:
-        Validated numeric triples in source order.
-
-    Raises:
-        TimeFValidationError: If the decoded values are empty, ragged, or nonnumeric.
-    """
-    try:
-        # Finite published values do not imply complete raw measurements: PAMAP2's
-        # missing readings appear to have been zero-filled before upstream resampling.
-        return _SENSOR_VALUES.validate_json(text)
-    except ValidationError as exc:
-        raise TimeFValidationError(f"{name}: {exc}") from exc
-
-
-def _user_sections(user: str) -> tuple[dict[str, str], str]:
-    """Separate structured fields from verbatim multiline feature text.
-
-    Returns:
-        Named source fields and the remaining original feature text.
-
-    Raises:
-        TimeFValidationError: If a structured field is repeated.
-    """
-    sections: dict[str, str] = {}
-    feature_lines: list[str] = []
-    for line in user.splitlines(keepends=True):
-        heading, separator, value = line.partition(":")
-        if separator and heading in {"Summary", "Accelerometer", "Gyroscope", "Location"}:
-            if heading in sections:
-                raise TimeFValidationError(f"repeated {heading} section")
-            sections[heading] = value.strip()
-        else:
-            # NumPy statistics can span lines and contain complex numbers or ellipses.
-            # Preserve their original text, including headings and whitespace.
-            feature_lines.append(line)
-    return sections, "".join(feature_lines)
-
-
-def _message_contents(row: JsonValue) -> tuple[str, str, str]:
-    """Validate and extract the ordered system, user, and assistant messages.
-
-    Returns:
-        The three nonempty message contents in source order.
-
-    Raises:
-        TimeFValidationError: If messages are missing, empty, or out of order.
-    """
-    messages = row.get("messages") if isinstance(row, dict) else None
-    if not isinstance(messages, list) or len(messages) != len(_ROLES):
-        raise TimeFValidationError("expected system, user, and assistant messages")
-    contents: list[str] = []
-    for message, role in zip(messages, _ROLES, strict=True):
-        content = message.get("content") if isinstance(message, dict) else None
-        if (
-            not isinstance(message, dict)
-            or message.get("role") != role
-            or not isinstance(content, str)
-            or not content.strip()
-        ):
-            raise TimeFValidationError(f"expected a nonempty {role} message")
-        contents.append(content)
-    return contents[0], contents[1], contents[2]
-
-
-def _section_values(sections: dict[str, str]) -> tuple[list[list[float]], list[list[float]]]:
-    """Validate structured fields and decode the paired sensor arrays.
-
-    Returns:
-        Accelerometer and gyroscope readings in source order.
-
-    Raises:
-        TimeFValidationError: If fields are missing or invalid for the pinned release.
-    """
-    if not sections.get("Summary"):
-        raise TimeFValidationError("missing or empty Summary section")
-    for heading in ("Accelerometer", "Gyroscope"):
-        if heading not in sections:
-            raise TimeFValidationError(f"missing {heading} section")
-    accelerometer = _sensor_values(sections["Accelerometer"], "Accelerometer")
-    gyroscope = _sensor_values(sections["Gyroscope"], "Gyroscope")
-    if len(accelerometer) != len(gyroscope):
-        raise TimeFValidationError("Accelerometer and Gyroscope lengths differ")
-    if len(accelerometer) != _EXPORTED_SAMPLES:
-        raise TimeFValidationError(f"expected {_EXPORTED_SAMPLES} readings per sensor in the pinned v2 release")
-    if "Location" in sections and not sections["Location"]:
-        raise TimeFValidationError("empty Location section")
-    return accelerometer, gyroscope
-
-
-def _parse_row(row: _SourceRow, context: str) -> _ParsedRow:
-    """Parse a source row, adding file and row context to decoding failures.
-
-    Returns:
-        Captioning instructions, targets, descriptive fields, and validated sensor arrays.
-
-    Raises:
-        TimeFValidationError: If the JSON, messages, or sensor sections are malformed.
-    """
-    try:
-        system, user, caption = _message_contents(row.model_dump())
-        sections, features = _user_sections(user)
-        values = _section_values(sections)
-        return _ParsedRow(
-            system,
-            caption,
-            sections["Summary"],
-            sections.get("Location"),
-            features,
-            values,
+def _sections(text: str) -> dict[str, str]:
+    # The FFT and moving averages wrap across many lines. They can contain complex
+    # numbers and NumPy ellipses, so retain the text between consecutive headings.
+    pieces = _HEADING.split(text)
+    if pieces[0].strip():
+        raise TimeNetConnectorError("unexpected text before the first section")
+    fields: dict[str, str] = {}
+    for heading, value in zip(pieces[1::2], pieces[2::2], strict=True):
+        if heading in fields:
+            raise TimeNetConnectorError(f"repeated {heading} section")
+        if not value.strip():
+            raise TimeNetConnectorError(f"empty {heading} section")
+        fields[heading] = value.strip()
+    expected = {"Summary", "Accelerometer", "Gyroscope", *_FEATURE_KEYS}
+    if fields.keys() - {"Location"} != expected:
+        raise TimeNetConnectorError(
+            f"unexpected or missing sections: {sorted(expected ^ (fields.keys() - {'Location'}))}"
         )
-    except (ValueError, UnicodeError, OverflowError, RecursionError) as exc:
-        # Source text is untrusted; retain the narrow decoding failure and identify its exact row.
-        raise TimeFValidationError(f"{context}: {exc}") from exc
+    return fields
 
 
-def _iter_rows(part: str, path: Path) -> Iterator[tuple[_RowRef, _ParsedRow]]:
-    """Read a JSONL file one row at a time.
+def _parse_user(text: str) -> _UserMessage:
+    fields = _sections(text)
+    acc = _SENSOR_VALUES.validate_json(fields["Accelerometer"])
+    gyro = _SENSOR_VALUES.validate_json(fields["Gyroscope"])
+    if len(acc) != len(gyro):
+        raise TimeNetConnectorError("Accelerometer and Gyroscope lengths differ")
+    if len(acc) != _EXPORTED_SAMPLES:
+        raise TimeNetConnectorError(f"expected {_EXPORTED_SAMPLES} readings per sensor in the pinned v2 release")
+    return _UserMessage(
+        summary=fields["Summary"],
+        location=fields.get("Location"),
+        accelerometer=acc,
+        gyroscope=gyro,
+        features={key: fields[heading] for heading, key in _FEATURE_KEYS.items()},
+    )
 
-    Yields:
-        Each row reference and its decoded contents.
-    """
-    for index, row in enumerate(JsonlDataReader(path, _SourceRow).iter_rows()):
-        ref = _RowRef(part, path, index)
-        yield ref, _parse_row(row, ref.context)
 
-
-def _iter_tasks(files: Mapping[str, Path], records: Mapping[tuple[str, int], Record]) -> Iterator[AnswerTask]:
-    """Re-read original system prompts and caption targets without retaining the corpus.
-
-    Yields:
-        A caption task with its instruction prompt and registered input Record.
-    """
-    for part, path in files.items():
-        for ref, row in _iter_rows(part, path):
-            record = records[ref.key]
-            context = [
-                annotation
-                for annotation in record.annotations
-                if annotation.key in {"activity_summary", "sensor_location"}
-            ]
-            yield AnswerTask(
-                inputs=(record,),
-                targets=row.caption,
-                prompt=f"{row.system}\n\n{row.features}" if row.features.strip() else row.system,
-                input_annotations=context,
-                split=Split.TRAIN,
-            )
+def _read_features(path: Path, offset: int) -> Mapping[str, str]:
+    try:
+        with path.open("rb") as stream:
+            stream.seek(offset)
+            row = _SourceRow.model_validate_json(stream.readline())
+        fields = _sections(row.messages[1].content)
+        return {key: fields[heading] for heading, key in _FEATURE_KEYS.items()}
+    except (OSError, ValidationError, TimeNetConnectorError) as exc:
+        raise TimeNetConnectorError(f"{path} at byte {offset}: {exc}") from exc
 
 
 # Pinned inventory of the original captioning files.
@@ -270,21 +158,21 @@ class SensorCapsConnector(
     source_revision="4242e07feaacb0ee3aff86182a62914fa7abacef",
     source_files={partition: f"data/{partition}-00000-of-00001.jsonl" for partition in _SOURCE_ROWS},
 ):
-    """Build SensorCaps with in-memory signals and streamed captions."""
+    """Build the SensorCaps corpus with the original captions as record annotations."""
 
     SOURCE_ROWS: ClassVar[Mapping[str, int]] = _SOURCE_ROWS
 
     def convert(self, files: Mapping[str, Path]) -> TimeFDataset:
-        """Index local rows into six-channel Records and a re-iterable caption stream.
+        """Convert each published row into one six-channel record.
 
         Args:
             files: The JSONL file of each partition.
 
         Returns:
-            A dataset with materialized signals and streamed caption tasks.
+            Sensor windows with text loaded from the pinned files during writing.
 
         Raises:
-            TimeFValidationError: If source rows violate the SensorCaps mapping.
+            TimeNetConnectorError: If source rows violate the SensorCaps mapping.
         """
         dataset = TimeFDataset(
             metadata=self.metadata(),
@@ -298,52 +186,59 @@ class SensorCapsConnector(
                 ),
             ],
         )
-        records: dict[tuple[str, int], Record] = {}
+        # Keep only the last row while packing its 12 features. Each conversion
+        # gets its own cache so a later build cannot reuse an earlier file.
+        read_features = lru_cache(maxsize=1)(_read_features)
+
+        def feature(path: Path, offset: int, key: str) -> str:
+            return read_features(path, offset)[key]
+
         for part, path in files.items():
             count = 0
-            for ref, row in _iter_rows(part, path):
-                record = self._make_record(ref, row)
-                dataset.add_record(record)
-                records[ref.key] = record
+            reader = JsonlDataReader(path, _SourceRow)
+            for index, item in enumerate(reader.iter_rows_with_offsets()):
+                system, user, caption = item.row.messages
+                try:
+                    if (system.role, user.role, caption.role) != ("system", "user", "assistant"):
+                        raise TimeNetConnectorError("expected system, user and assistant messages in order")
+                    parsed = _parse_user(user.content)
+                except (TimeNetConnectorError, ValidationError) as exc:
+                    raise TimeNetConnectorError(f"{path} ({part}, row {index}): {exc}") from exc
+                annotations = [
+                    Annotation("source_dataset", value=part.removesuffix("_v2")),
+                    Annotation("source_partition", value=part),
+                    Annotation("source_file", value=self.SOURCE_FILES[part]),
+                    Annotation("source_row", value=index),
+                    Annotation("activity_summary", value=parsed.summary),
+                    Annotation("source_instruction", value=system.content),
+                    Annotation("source_caption", value=caption.content),
+                ]
+                if parsed.location is not None:
+                    annotations.append(Annotation("sensor_location", value=parsed.location))
+                for key, text in parsed.features.items():
+                    value = LazyText(partial(feature, path, item.offset, key), length=len(text))
+                    annotations.append(Annotation(key, value=value))
+                dataset.add_record(Record(sources=[_imu(part, parsed)], annotations=annotations))
                 count += 1
-            # Every pinned count is nonzero, so this also rejects an empty partition.
             expected = self.SOURCE_ROWS[part]
             if count != expected:
-                raise TimeFValidationError(f"{path} ({part}): expected {expected} rows, found {count}")
-        dataset.set_task_stream([AnswerTask], partial(_iter_tasks, files, records))
+                raise TimeNetConnectorError(f"{path} ({part}): expected {expected} rows, found {count}")
         return dataset
 
-    def _make_record(self, ref: _RowRef, row: _ParsedRow) -> Record:
-        """Build one six-channel IMU Record with its source provenance.
 
-        Returns:
-            A Record with materialized sensor values and annotations from the original row.
-        """
-        channels = _PAMAP2_CHANNELS if ref.part == "pamap2_v2" else _CHANNELS
-        # Retain published values, including upstream zero-filled PAMAP2 gaps.
-        signals = [
-            Signal.from_irregular(
-                pa.array((sample[dimension] for sample in row.values[sensor]), type=pa.float32()),
-                name=name,
-                spec=spec,
-                time_offsets_us=_TIME_OFFSETS_US.to_numpy(),
-            )
-            for spec, name, sensor, dimension in channels
-        ]
-        source = ref.part.rsplit("_", 1)[0]
-        metadata: dict[str, str | int] = {
-            "source_dataset": source,
-            "source_partition": ref.part,
-            "source_file": self.SOURCE_FILES[ref.part],
-            "source_row": ref.index,
-            "activity_summary": row.summary,
-        }
-        if row.location is not None:
-            metadata["sensor_location"] = row.location
-        return Record(
-            sources=[Source("IMU", signals=signals)],
-            annotations=[Annotation(key, value=value) for key, value in metadata.items()],
+def _imu(part: str, user: _UserMessage) -> Source:
+    channels = _PAMAP2_CHANNELS if part == "pamap2_v2" else _CHANNELS
+    arrays = (user.accelerometer, user.gyroscope)
+    signals = [
+        Signal.from_irregular(
+            pa.array((sample[dimension] for sample in arrays[sensor]), type=pa.float32()),
+            name=name,
+            spec=spec,
+            time_offsets_us=_TIME_OFFSETS_US.to_numpy(),
         )
+        for spec, name, sensor, dimension in channels
+    ]
+    return Source("IMU", signals=signals)
 
 
 CONNECTOR = SensorCapsConnector

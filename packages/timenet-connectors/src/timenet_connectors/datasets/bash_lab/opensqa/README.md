@@ -1,10 +1,26 @@
 # OpenSQA
 
-`bash-lab/opensqa@2.0.1` contains 322,113 training questions and generated answers from the
+> [!WARNING]
+> The generated answers contain factual errors even after the filters below. Avoid these
+> tasks for training or evaluation without independent verification. This connector is
+> retained for local inspection and reproduction.
+
+For example, MotionSense v2, line 3,405, question 1 calls 10.707235 a peak on accelerometer Z.
+It is the first Y reading. Z peaks at 3.459919. HHAR v2, line 2,529, question 5 infers social
+interaction and attentiveness from small movements while sitting.
+
+In 211,629 of the 322,113 retained questions, the question includes the SensorCaps activity
+label as whole words. A model can often give a plausible answer from the question alone.
+In a narrower check, 2,298 pairs named a single sensor family and axis and gave one distinct
+answer value with at least four decimal places that matched a unique channel within 0.0000501.
+In 600 of those pairs the value fell outside the named axis's range. This check flags suspect
+examples. It cannot establish an error rate for the whole dataset.
+
+`bash-lab/opensqa@2.0.2` contains 322,113 training questions and generated answers from the
 [OpenSQA release](https://huggingface.co/datasets/BASH-Lab/OpenSQA/tree/ed16a14854a531ba9e71a6786e92a8f427b06b95)
 used in [LLaSA](https://arxiv.org/abs/2406.14498). The source versions v1 and v2 ask different
 questions about the same recordings. Both use the records from
-[`bash-lab/sensorcaps@1.0.0`](../sensorcaps/README.md). Caption tasks remain in SensorCaps.
+[`bash-lab/sensorcaps@2.0.0`](../sensorcaps/README.md). The parent stores the captions as annotations.
 
 **PAMAP2 is excluded.** The source questions and answers assume two complete sets of XYZ
 readings. For example, the third column called gyroscope Z is magnetometer X in the

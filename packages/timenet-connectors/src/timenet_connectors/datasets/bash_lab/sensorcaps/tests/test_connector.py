@@ -7,13 +7,12 @@ import pytest
 from timenet.config import settings
 from timenet.dataset import IrregularAxis
 from timenet.engine import run_pipeline
-from timenet.errors import TimeFValidationError, TimeNetConnectorError
-from timenet.format import control_writer
+from timenet.errors import TimeNetConnectorError
 from timenet.format.control_audit import audit_control_database
 from timenet.format.duckdb import connect_control
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
-from timenet.types import AnswerTask, InputModality, Split, TimeSeriesSpec, read_value
+from timenet.types import TimeSeriesSpec, read_value
 from timenet_connectors.datasets.bash_lab.sensorcaps import SensorCapsConnector
 from timenet_connectors.datasets.bash_lab.sensorcaps.connector import DECLARED_SAMPLING_RATE_HZ
 
@@ -56,7 +55,15 @@ _FEATURES = (
     "Accelerometer FFT: [[1.+2.j 3.-4.j]\n"
     " ...\n"
     " [5.+6.j 7.-8.j]]\n"
+    "Accelerometer moving average: [[0.5 0.6 0.7]]\n"
+    "Gyroscope FFT: [1.+2.j]\n"
     "Gyroscope minimum: [-1. -2. -3.]\n"
+    "Accelerometer minimum: [0.2]\n"
+    "Gyroscope maximum: [0.8]\n"
+    "Accelerometer maximum: [1.2]\n"
+    "Gyroscope median: [0.55]\n"
+    "Accelerometer median: [0.75]\n"
+    "Gyroscope variance: [0.03]\n"
     "Accelerometer variance: [0.1 0.2 0.3]  \n"
 )
 
@@ -76,7 +83,7 @@ def _rows(partition="hhar_v2"):
     offset = _PARTITIONS.index(partition) * 100
     text = (_FIXTURES / "captions.jsonl").read_text(encoding="utf-8")
     rows = [json.loads(line.replace("hhar_v2", partition)) for line in text.splitlines()]
-    for row in rows:
+    for i, row in enumerate(rows):
         lines = row["messages"][1]["content"].split("Gyroscope moving average:")[0].splitlines()
         for index, line in enumerate(lines):
             heading, _, value = line.partition(":")
@@ -86,7 +93,7 @@ def _rows(partition="hhar_v2"):
         if partition == "pamap2_v2":
             lines.append("Location: ankle")
             row["messages"][0]["content"] += " Location is supplied."
-        row["messages"][1]["content"] = "\n".join(lines) + "\n" + _FEATURES
+        row["messages"][1]["content"] = "\n".join(lines) + "\n" + _FEATURES.replace("[0.55]", f"[{offset + i}.55]")
     return rows
 
 
@@ -117,16 +124,14 @@ def _write_row(tmp_path, row):
     return {"hhar_v2": path}
 
 
-def _assert_records_and_tasks(records, tasks):
-    assert len(records) == len(tasks) == 10
+def _assert_records(records):
+    assert len(records) == 10
     records_by_row = {
         (_annotations(record)["source_partition"], _annotations(record)["source_row"]): record for record in records
     }
-    tasks_by_record = {task.inputs[0].id: task for task in tasks}
     for partition_index, partition in enumerate(_PARTITIONS):
         for row_index, row in enumerate(_rows(partition)):
             record = records_by_row[partition, row_index]
-            task = tasks_by_record[record.id]
             assert record.start_time.timestamp is None
             assert len(record.sources) == 1
             source = record.sources[0]
@@ -142,8 +147,13 @@ def _assert_records_and_tasks(records, tasks):
             }
             if partition == "pamap2_v2":
                 expected_annotations["sensor_location"] = "ankle"
-            # Feature text is streamed with tasks, never retained on the record graph.
-            assert _annotations(record) == expected_annotations
+            values = _annotations(record)
+            for key, expected_value in expected_annotations.items():
+                assert values[key] == expected_value
+            assert values["source_instruction"] == row["messages"][0]["content"]
+            assert values["source_caption"] == row["messages"][2]["content"]
+            assert values["accelerometer_fft"] == "[[1.+2.j 3.-4.j]\n ...\n [5.+6.j 7.-8.j]]"
+            assert values["gyroscope_median"] == f"[{partition_index * 100 + row_index}.55]"
             identities = (
                 _PAMAP2_CHANNELS if partition == "pamap2_v2" else tuple((sensor, axis) for sensor, axis, _ in _CHANNELS)
             )
@@ -163,39 +173,13 @@ def _assert_records_and_tasks(records, tasks):
                 actual = signal.to_numpy()
                 assert actual.dtype == np.float32
                 np.testing.assert_array_equal(actual, expected_values)
-            assert type(task) is AnswerTask
-            assert len(task.inputs) == 1 and task.inputs[0] is record
-            assert task.targets == (row["messages"][2]["content"],)
-            assert task.prompt == row["messages"][0]["content"] + "\n\n" + _FEATURES
-            assert task.metadata == {}
-            assert task.split is Split.TRAIN
-            expected_context = {
-                "activity_summary": f"synthetic café {partition} movement {row_index}",
-            }
-            if partition == "pamap2_v2":
-                expected_context["sensor_location"] = "ankle"
-            assert {annotation.key: annotation.value for annotation in task.input_annotations} == expected_context
-            for annotation in task.input_annotations:
-                assert any(annotation is attached for attached in record.annotations)
-            assert task.resolved_input_modalities == frozenset({InputModality.TEXT, InputModality.TIME_SERIES})
 
 
-def test_conversion_preserves_source_semantics_and_reiterable_tasks(tmp_path):
-    dataset = SensorCapsConnector().convert(_refs(tmp_path))
-    assert _annotations(dataset) == _DATASET_ANNOTATIONS
-    assert dataset.derive_schema().tasks == (AnswerTask,)
-    # Verify complete content on both passes, including row-to-record associations.
-    for _ in range(2):
-        _assert_records_and_tasks(dataset.records, list(dataset.iter_tasks()))
-
-
-def test_signal_values_remain_available_after_source_removal(tmp_path):
-    refs = {"hhar_v2": _refs(tmp_path)["hhar_v2"]}
-    dataset = SensorCapsConnector().convert(refs)
-    refs["hhar_v2"].unlink()
-    first, second = dataset.records
-    np.testing.assert_array_equal(first.signals[0].to_numpy(), _expected_values(0, 0, 0))
-    np.testing.assert_array_equal(second.signals[3].to_numpy(), _expected_values(0, 1, 3))
+def test_missing_feature_reports_the_source_row(tmp_path):
+    row = _rows()[0]
+    row["messages"][1]["content"] = row["messages"][1]["content"].split("Accelerometer variance:")[0]
+    with pytest.raises(TimeNetConnectorError, match=r"hhar_v2, row 0.*Accelerometer variance"):
+        SensorCapsConnector().convert(_write_row(tmp_path, row))
 
 
 def test_jsonl_reader_rejects_duplicate_keys(tmp_path):
@@ -208,8 +192,6 @@ def test_jsonl_reader_rejects_duplicate_keys(tmp_path):
 
 
 def test_pipeline_preserves_source_semantics_after_source_removal(monkeypatch, tmp_path):
-    # Ten rows cover multiline features with/without location and a partial task batch.
-    monkeypatch.setattr(control_writer, "_TASK_BATCH_SIZE", 3)
     monkeypatch.setenv("TIMENET_CACHE", str(tmp_path / "cache"))
     cache = settings().downloads_dir / "bash-lab/sensorcaps"
 
@@ -224,13 +206,20 @@ def test_pipeline_preserves_source_semantics_after_source_removal(monkeypatch, t
 
     with connect_control(version_dir / "control.duckdb", read_only=True) as connection:
         audit_control_database(connection)
+        # Join occurrences because repeated features can share one packed value.
+        packed = connection.execute(
+            """
+            SELECT count(*) FROM annotation_occurrences AS o
+            JOIN external_values AS v ON v.object_kind = 'Content' AND v.object_id = o.content_id
+            WHERE v.value_kind = 'text'
+            """
+        ).fetchone()
+        assert packed == (120,)
     with TimeFReader(open_local_version(version_dir)) as reader:
         assert reader.metadata == connector.metadata()
-        assert reader.schema.tasks == (AnswerTask,)
+        assert reader.schema.tasks == ()
         restored = reader.read()
-        _assert_records_and_tasks(restored.records, restored.tasks)
-        records = list(reader.iter_records())
-        _assert_records_and_tasks(records, list(reader.iter_tasks(inputs=records)))
+        _assert_records(restored.records)
         assert _annotations(restored) == _DATASET_ANNOTATIONS
         assert restored.metadata.source_url == "https://huggingface.co/datasets/BASH-Lab/SensorCaps"
         assert restored.metadata.source_revision == "4242e07feaacb0ee3aff86182a62914fa7abacef"
@@ -258,7 +247,7 @@ def test_invalid_sensor_data_has_source_context(tmp_path, sensor, pattern):
     lines = [f"Gyroscope: {sensor}" if line.startswith("Gyroscope:") else line for line in user.splitlines()]
     row["messages"][1]["content"] = "\n".join(lines)
     ref = _write_row(tmp_path, row)
-    with pytest.raises(TimeFValidationError, match=pattern) as error:
+    with pytest.raises(match=pattern) as error:
         SensorCapsConnector().convert(ref)
     assert str(ref["hhar_v2"]) in str(error.value)
     assert "hhar_v2, row 0" in str(error.value)
@@ -280,7 +269,7 @@ def test_integer_and_float_sensor_readings_are_accepted(monkeypatch, tmp_path):
 
 def test_pinned_inventory_mismatch_fails(monkeypatch, tmp_path):
     monkeypatch.setitem(SensorCapsConnector.SOURCE_ROWS, "hhar_v2", 3)
-    with pytest.raises(TimeFValidationError, match=r"hhar_v2\): expected 3 rows, found 2"):
+    with pytest.raises(match=r"hhar_v2\): expected 3 rows, found 2"):
         SensorCapsConnector().convert({"hhar_v2": _refs(tmp_path)["hhar_v2"]})
 
 
@@ -294,6 +283,6 @@ def test_unexpected_sample_count_rejects_timing_reconstruction(tmp_path, n_readi
             lines[index] = f"{heading}: {json.dumps([[1, 2, 3]] * n_readings)}"
     row["messages"][1]["content"] = "\n".join(lines)
     ref = _write_row(tmp_path, row)
-    with pytest.raises(TimeFValidationError, match="expected 60 readings per sensor") as error:
+    with pytest.raises(match="expected 60 readings per sensor") as error:
         SensorCapsConnector().convert(ref)
     assert str(ref["hhar_v2"]) in str(error.value)

@@ -92,7 +92,7 @@ class _Row(DataRow):
 def _windows(records: Iterable[Record]) -> dict[_WindowKey, Record]:
     windows: dict[_WindowKey, Record] = {}
     for record in records:
-        fields = {a.key: read_value(a.value) for a in record.annotations}
+        fields = {a.key: read_value(a.value) for a in record.annotations if a.key in {"source_dataset", "source_row"}}
         corpus = fields.get("source_dataset")
         index = fields.get("source_row")
         if not isinstance(corpus, str) or not isinstance(index, int):

@@ -1,34 +1,41 @@
 # SensorCaps
 
-SensorCaps contains 35,960 sensor-caption pairs drawn from HHAR, MotionSense, PAMAP2, Shoaib, and
-UCI activity recordings. Each example provides six sensor channels, activity context, derived
-features, and a GPT-4o-mini feature summary and narration.
+`bash-lab/sensorcaps@2.0.0` contains 35,960 wearable sensor windows from HHAR, MotionSense,
+PAMAP2, Shoaib and UCI. Each row of the [pinned SensorCaps release][source] becomes one record.
+This version preserves the original generated text as annotations and has no training tasks.
+The source partitions identify the contributing datasets. They are all training data.
 
-The connector imports the [Hugging Face dataset](https://huggingface.co/datasets/BASH-Lab/SensorCaps/tree/4242e07feaacb0ee3aff86182a62914fa7abacef)
-as one TimeF record and one captioning task per example. All tasks belong to the training split;
-source partitions identify the contributing datasets, not train/test folds.
+[source]: https://huggingface.co/datasets/BASH-Lab/SensorCaps/tree/4242e07feaacb0ee3aff86182a62914fa7abacef/data
 
-Conversion holds the signal values in memory as float32 arrays. Caption tasks are streamed from the
-JSONL files, which must remain available until the dataset has been written.
+## Data fixes
 
-## Records and captioning tasks
+- **9,672 PAMAP2 windows.** The source labels the sixth channel as gyroscope Z. It is
+  magnetometer X. The table below lists all six physical channel names in source order.
+  The original values and the text that used the incorrect names are preserved. For example,
+  see the first row of the PAMAP2 file in the [original release][source].
+- **35,960 caption tasks removed.** Version 1.0.0 used each generated caption as a target.
+  The [generator][features] computes the FFT, minimum, maximum, median and variance across
+  axes at each reading. The instructions describe them as properties of individual axes
+  over time. For example, the first MotionSense caption discusses high gyroscope variance
+  while descending stairs. Its source variance array has 120 entries, one per original time
+  step. Such statements cannot be trusted as verified targets. The original captions are
+  available in `source_caption` and in the assistant messages in the [source files][source].
 
-Each record contains one source named `IMU` with six signals. Record annotations identify the source
-dataset, partition, file, and row, along with the activity summary and sensor location when available.
+[features]: https://github.com/BASHLab/LLaSA/blob/bf4d00df0395a61d01945455fb53e41b77933a40/llasa_v2_data_generation.py#L57-L68
 
-| Content | TimeF access |
+## Record annotations
+
+| Keys | Content |
 | --- | --- |
-| Sensor readings | Signals in `task.inputs[0]` |
-| Captioning instruction | Beginning of `task.prompt` |
-| Activity label | `activity_summary` in `task.input_annotations` |
-| Sensor location, when available | `sensor_location` in `task.input_annotations` |
-| Moving averages, FFT, minimum, maximum, median, variance | Multiline feature text after the instruction in `task.prompt` |
-| Feature summary and narration | Complete response in `task.targets[0]` |
+| `source_dataset`, `source_partition`, `source_file`, `source_row` | Provenance, with zero-based row numbers |
+| `activity_summary`, `sensor_location` | Activity and, for PAMAP2, sensor placement |
+| `source_instruction`, `source_caption` | Original system and assistant messages |
+| `gyroscope_*`, `accelerometer_*` | Original feature text under the source sensor names |
 
-Include the task's input annotations when using the captioning task: the activity label is an
-intended input. Feature text is retained verbatim, including complex numbers and NumPy ellipses.
-These features were computed before subsampling and cannot be regenerated from the 60 readings
-alone. Caption responses are retained without splitting or truncation.
+The feature keys end in `moving_average`, `fft`, `minimum`, `maximum`, `median` or `variance`.
+The original NumPy text includes line breaks, complex numbers and ellipses. It describes the
+120-reading window before subsampling. The writer loads one row at a time from the JSONL
+files and stores the feature values in separate payload files.
 
 ## Signals
 
@@ -52,14 +59,17 @@ records contain this mixed set of channels rather than complete accelerometer an
 triplets. Physical identities follow [PAMAP2's column definitions](https://archive.ics.uci.edu/dataset/231/pamap2+physical+activity+monitoring)
 and matching against the original recordings.
 
-To obtain a time-major `(60, 6)` array and the task context:
+To read a window and its label from a record, use
 
 ```python
 import numpy as np
+from timenet.types import read_value
 
-signals = task.inputs[0].sources[0].signals
-values = np.column_stack([signal.to_numpy() for signal in signals])
-context = {a.key: a.value for a in task.input_annotations}
+values = np.column_stack([signal.to_numpy() for signal in record.signals])
+label = next(
+    read_value(a.value) for a in record.annotations
+    if a.key == "activity_summary"
+)
 ```
 
 Values retain the HF dataset's channel order and undergo only float32 conversion with normal binary
@@ -92,7 +102,7 @@ Resampling spreads the effect of inserted zeros across each window, so finite va
 not imply complete measurements and individual zeros cannot be treated as missing readings.
 Neither a missingness mask nor a per-record missingness flag is available through this connector.
 
-The connector retains all HF examples, sensor values, feature text, and caption targets for benchmark
+The connector retains all HF examples, sensor values, feature text, and captions for benchmark
 comparability, subject to float32 rounding. It performs no zero filling, resampling, interpolation,
 or substitution of original recordings. Using original signals or a different missing-data policy
 would change the inputs behind the features and captions and constitute a different benchmark input.

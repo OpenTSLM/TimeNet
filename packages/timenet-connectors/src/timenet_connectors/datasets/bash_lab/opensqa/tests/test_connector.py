@@ -17,9 +17,14 @@ def _write(path, assistant, *, offset=0):
     gyro = [[i / 1000, -i / 10, i / 3] for i in range(60)]
     accel = [[i + offset, 9.81, -2.0] for i in range(60)]
     content = f"Summary: sitting\nGyroscope: {json.dumps(gyro)}\nAccelerometer: {json.dumps(accel)}\n"
+    features = "".join(
+        f"{sensor} {stat}: [0.1 0.2 0.3]\n"
+        for sensor in ("Gyroscope", "Accelerometer")
+        for stat in ("moving average", "FFT", "minimum", "maximum", "median", "variance")
+    )
     messages = [
         {"role": "system", "content": "Describe the recording."},
-        {"role": "user", "content": content + "Features: low movement.\nNarration: Seated."},
+        {"role": "user", "content": content + features},
         {"role": "assistant", "content": assistant},
     ]
     path.write_text(json.dumps({"messages": messages}) + "\n", encoding="utf-8")
