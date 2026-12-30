@@ -13,9 +13,9 @@ generator chose at random. Some paraphrases also change the meaning. For example
 samples 0 and 159 becomes a rise from 0 to 159 page views.
 
 Version 2.0.0 keeps all four captions on each retained record as annotations. For training, use
-`leochen085/slip-captions@1.0.0`. It reuses these signals and asks explicit questions about
-statistics and linear trends. It has 460,549 tasks, one per window with at least one such claim.
-The other 52,730 windows remain in this corpus.
+`timenet/slip-captions@1.0.0`. It reuses these signals and asks explicit questions about
+statistics and linear trends. It has 459,376 tasks, one per window with a retained claim.
+The other 53,903 windows remain in this corpus.
 
 ## Selection
 
