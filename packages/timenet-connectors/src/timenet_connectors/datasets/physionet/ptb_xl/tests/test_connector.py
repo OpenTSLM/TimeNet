@@ -74,7 +74,7 @@ def test_taskless_clinical_records_round_trip(tmp_path):
     assert {ann.key: ann.value for ann in dataset.records[0].annotations}["age"] == 56
     with TimeFWriter(tmp_path / "out", dataset) as writer:
         writer.write()
-    with TimeFReader.open(tmp_path / "out/physionet/ptb-xl/1.0.0") as reader:
+    with TimeFReader.open(tmp_path / "out/physionet/ptb-xl/1.0.1") as reader:
         restored = reader.read(load=LoadPlan.ALL_EAGER)
     assert restored.records[0].metadata == {"ecg_id": 1}
     # Sex and age keep their form and their descriptions in the stored release, which children import.

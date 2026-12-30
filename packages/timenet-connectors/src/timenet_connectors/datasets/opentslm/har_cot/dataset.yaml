@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
 yaml_schema_version: 1
 dataset_id: opentslm/har-cot
-dataset_version: 1.0.0
+dataset_version: 1.0.1
 name: HAR-CoT
 description: >-
   85,482 windows of triaxial accelerometer data (68,542 train, 8,718 validation, 8,222 test).
