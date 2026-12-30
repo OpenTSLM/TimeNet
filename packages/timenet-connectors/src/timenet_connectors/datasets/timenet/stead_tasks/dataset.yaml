@@ -6,7 +6,16 @@ name: STEAD Tasks
 description: >-
   Tasks on short windows of the seismograms of smousavi05/stead, mainly to train models. The parent
   release asks for the labels of STEAD on whole recordings of 60 s and has no split. This release cuts
-  windows, asks new questions about them, and adds a split.
+  windows of 5 to 15 s, asks which waves arrive in them and when, asks for the distance of the
+  earthquake, and adds a split. Accelerometer recordings are left out, because all of them are noise.
+
+  Know these limits before you use a score. Times count from the start of the recording, so the position
+  of a window hints at the answer: without the signal, it gives the right waves in 75 % of the test
+  windows. The split is by clock hour, so the same stations are in every split, and test recordings can
+  closely resemble training recordings. This helps most with the distance. A model of the STEAD authors
+  picked some of the arrivals; the source of each arrival annotation says who picked it. Some labels of
+  STEAD are wrong or missing. For example, 479 recordings hold a second earthquake that is not marked.
+  The README of the connector gives the details.
 license: CC-BY-4.0
 domains:
   - environment

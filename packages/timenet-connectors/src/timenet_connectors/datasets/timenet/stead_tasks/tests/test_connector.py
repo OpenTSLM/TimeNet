@@ -1,4 +1,3 @@
-from collections import Counter
 from collections.abc import Generator
 from contextlib import contextmanager
 import csv
@@ -259,8 +258,11 @@ def test_recordings_of_one_hour_share_a_split_and_every_split_has_earthquakes_an
         splits_by_hour.setdefault(str(record.metadata["trace_name"]).split("_")[1], set()).add(task.split)
         stations_by_split.setdefault(task.split, set()).add(_station(record))
     assert {len(splits) for splits in splits_by_hour.values()} == {1}
-    hours_by_split = Counter(split for splits in splits_by_hour.values() for split in splits)
-    assert hours_by_split == {Split.TRAIN: 10, Split.VALIDATION: 1, Split.TEST: 1}
+    # If these hours change, the split of the release changes too, so the dataset needs a new version.
+    assert {hour: splits for hour, splits in splits_by_hour.items() if splits != {Split.TRAIN}} == {
+        "2015010104": {Split.TEST},
+        "2015010107": {Split.VALIDATION},
+    }
     assert all(stations == {"NEAR", "FAR", "QUIET"} for stations in stations_by_split.values())
 
 
