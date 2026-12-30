@@ -8,14 +8,17 @@ from pathlib import Path
 from timenet.connectors import BaseConnector
 from timenet.connectors.context import BuildContext
 from timenet.dataset import Record, TimeFDataset
+from timenet.errors import TimeNetConnectorError
 from timenet.types import AnswerTask, Split, read_value
 from timenet.types.ids import EntityId
 from timenet.types.reference_keys import ParentAlias
-from timenet_connectors.datasets.aionic_fixed.slip_captions.captions import Claim, read_reliable_claims_by_channel
+from timenet_connectors.datasets.leochen085.slip_captions.captions import Claim, read_reliable_claims_by_channel
 
 
 _LOGGER = logging.getLogger(__name__)
 _BATCH_SIZE = 32_768
+_EXPECTED_TASKS = 460_549
+_EXPECTED_EXCLUSIONS = 52_730
 _CAPTION_KEYS = frozenset({"caption0", "caption1", "caption2", "caption3"})
 
 
@@ -63,6 +66,9 @@ class SlipCaptionsConnector(BaseConnector[None]):
 
         Returns:
             Training tasks with the parent's signals.
+
+        Raises:
+            TimeNetConnectorError: If the captions or task counts differ from the pinned release.
         """
         parent = context.parents[ParentAlias("corpus")]
         parent_ids = parent.record_ids()
@@ -78,10 +84,16 @@ class SlipCaptionsConnector(BaseConnector[None]):
             for parent_id, record in dataset.import_from(parent, records=batch).records.items():
                 record.annotations = [item for item in record.annotations if item.key not in _CAPTION_KEYS]
                 texts[record.id] = batch[parent_id]
+        excluded = len(parent_ids) - len(texts)
+        if len(texts) != _EXPECTED_TASKS or excluded != _EXPECTED_EXCLUSIONS:
+            raise TimeNetConnectorError(
+                f"Expected {_EXPECTED_TASKS} SLIP tasks and {_EXPECTED_EXCLUSIONS} excluded windows, "
+                f"got {len(texts)} tasks and {excluded} excluded windows"
+            )
         _LOGGER.warning(
             "SLIP captions: %d windows get a task. %d windows have no reliable claim in their caption",
             len(texts),
-            len(parent_ids) - len(texts),
+            excluded,
         )
         records = dataset.records
         dataset.set_task_stream(

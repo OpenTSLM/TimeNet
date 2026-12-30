@@ -2,7 +2,7 @@
 
 The Phyatt question names two EEG channels and the skin response in the order of the answer.
 
-`aionic-fixed/slip-captions@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
+`leochen085/slip-captions@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
 ## Input
 
@@ -57,7 +57,7 @@ Record 1:
 The channels in order are Electroencephalography (Frontal), Electroencephalography (Left), Electroencephalography (Occipital), Electroencephalography (Right), Galvanic Skin Response, Photoplethysmography. Answer the questions about each channel below. Sample positions start at zero.
 Electroencephalography (Frontal): Is the linear trend from sample 304 to sample 380 upward or downward? Is the linear trend from sample 0 to sample 76 upward or downward?
 Electroencephalography (Right): Is the linear trend from sample 228 to sample 304 upward or downward? Is the linear trend from sample 190 to sample 266 upward or downward?
-Galvanic Skin Response: What are the mean, the standard deviation, the minimum and the maximum, rounded to two decimals? Give one sample position for the minimum and one for the maximum.
+Galvanic Skin Response: Estimate the mean, population standard deviation, minimum and maximum. Report each to two decimal places. Give one sample position for the minimum and one for the maximum.
 ```
 
 ## Target

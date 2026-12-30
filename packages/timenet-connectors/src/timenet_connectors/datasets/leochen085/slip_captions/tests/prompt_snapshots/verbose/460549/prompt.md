@@ -2,7 +2,7 @@
 
 A dalia window has six signals of four types at 65 Hz.
 
-`aionic-fixed/slip-captions@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
+`leochen085/slip-captions@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
 ## Input
 
@@ -55,8 +55,8 @@ Record 1:
 
 ```text
 The channels in order are Accelerometer X-axis, Accelerometer Y-axis, Accelerometer Z-axis, Electrocardiogram, Galvanic Skin Response, Photoplethysmography. Answer the questions about each channel below. Sample positions start at zero.
-Photoplethysmography: What are the mean, the standard deviation, the minimum and the maximum, rounded to two decimals? Give one sample position for the minimum and one for the maximum.
-Galvanic Skin Response: What are the mean, the standard deviation, the minimum and the maximum, rounded to two decimals? Give one sample position for the minimum and one for the maximum.
+Photoplethysmography: Estimate the mean, population standard deviation, minimum and maximum. Report each to two decimal places. Give one sample position for the minimum and one for the maximum.
+Galvanic Skin Response: Estimate the mean, population standard deviation, minimum and maximum. Report each to two decimal places. Give one sample position for the minimum and one for the maximum.
 ```
 
 ## Target

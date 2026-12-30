@@ -2,7 +2,7 @@
 
 Three Capture24 axes are shown at 30 Hz. The question is about the Y axis only.
 
-`aionic-fixed/slip-captions@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
+`leochen085/slip-captions@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
 ## Input
 
@@ -34,7 +34,7 @@ Record 1:
 
 ```text
 The channels in order are X-axis acceleration, Y-axis acceleration, Z-axis acceleration. Answer the questions about each channel below. Sample positions start at zero.
-Y-axis acceleration: What are the mean, the standard deviation, the minimum and the maximum, rounded to two decimals? Give one sample position for the minimum and one for the maximum.
+Y-axis acceleration: Estimate the mean, population standard deviation, minimum and maximum. Report each to two decimal places. Give one sample position for the minimum and one for the maximum.
 ```
 
 ## Target

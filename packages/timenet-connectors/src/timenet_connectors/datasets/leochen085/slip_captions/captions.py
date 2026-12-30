@@ -56,8 +56,8 @@ class SummaryStatistics(Claim):
     def question(self) -> str:
         # Several samples can have the same extreme value, so only one position is requested.
         return (
-            "What are the mean, the standard deviation, the minimum and the maximum, rounded to two decimals? "
-            "Give one sample position for the minimum and one for the maximum."
+            "Estimate the mean, population standard deviation, minimum and maximum. "
+            "Report each to two decimal places. Give one sample position for the minimum and one for the maximum."
         )
 
     @override

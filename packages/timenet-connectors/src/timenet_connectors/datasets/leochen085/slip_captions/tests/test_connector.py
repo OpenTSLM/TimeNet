@@ -10,9 +10,9 @@ from timenet.prompts import BasicPromptRenderer, SignalPart, TextPart, render
 from timenet.registry import LocalRegistry
 from timenet.types import Annotation, AnswerTask, Split, TimeSeriesSpec, read_value
 from timenet.types.reference_keys import ParentAlias
-from timenet_connectors.datasets.aionic_fixed.slip import SlipConnector
-from timenet_connectors.datasets.aionic_fixed.slip_captions import connector
-from timenet_connectors.datasets.aionic_fixed.slip_captions.captions import read_reliable_claims_by_channel
+from timenet_connectors.datasets.leochen085.slip import SlipConnector
+from timenet_connectors.datasets.leochen085.slip_captions import connector
+from timenet_connectors.datasets.leochen085.slip_captions.captions import read_reliable_claims_by_channel
 
 
 SPEC = TimeSeriesSpec(spec_type="slip_series", name="SLIP sensor series", unit_value=None)
@@ -41,7 +41,9 @@ def _window(row: int, source: str, caption: str, signals: dict[str, list[float]]
     )
 
 
-def test_the_question_names_each_feature_of_the_answer(tmp_path: Path):
+def test_the_question_names_each_feature_of_the_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(connector, "_EXPECTED_TASKS", 1)
+    monkeypatch.setattr(connector, "_EXPECTED_EXCLUSIONS", 1)
     parent = TimeFDataset(metadata=SlipConnector().metadata())
     parent.add_record(
         _window(
@@ -68,7 +70,7 @@ def test_the_question_names_each_feature_of_the_answer(tmp_path: Path):
     with open_parents(child.metadata(), LocalRegistry(tmp_path)) as context:
         store_dataset(child.compose(None, context), tmp_path)
 
-    with TimeNet(sources=[tmp_path]).open("aionic-fixed/slip-captions@1.0.0") as reader:
+    with TimeNet(sources=[tmp_path]).open("leochen085/slip-captions@1.0.0") as reader:
         (task,) = reader.read_tasks()
         assert isinstance(task, AnswerTask) and task.split == Split.TRAIN
         inherited = reader.get(Record, 2, parent=ParentAlias("corpus"))
@@ -84,8 +86,8 @@ def test_the_question_names_each_feature_of_the_answer(tmp_path: Path):
             f"The channels in order are {LEFT}, {OCCIPITAL}, {PARIETAL}. "
             "Answer the questions about each channel below. Sample positions start at zero.\n"
             f"{PARIETAL}: Is the linear trend from sample 0 to sample 2 upward or downward?\n"
-            f"{LEFT}: What are the mean, the standard deviation, the minimum and the maximum, rounded to two "
-            "decimals? Give one sample position for the minimum and one for the maximum."
+            f"{LEFT}: Estimate the mean, population standard deviation, minimum and maximum. "
+            "Report each to two decimal places. Give one sample position for the minimum and one for the maximum."
         ]
         assert [read_value(target) for target in task.targets or ()] == [
             f"{PARIETAL}: The linear trend from sample 0 to sample 2 is downward.\n"
