@@ -13,6 +13,10 @@ description: >-
   LLaSA project and retain the original channel assumptions.
   Published PAMAP2 values also retain upstream missing-data processing consistent
   with zero filling before resampling; original gaps are not marked in the release.
+data_fixes:
+  - >-
+    Correct the physical channel names of 9,672 PAMAP2 windows. The third gyroscope
+    column is magnetometer X. Captions retain the incorrect source assumptions.
 # Hippocratic License 3.0 with modules (HL3-CL-ECO-EXTR-FFD-LAW-MEDIA-MIL-MY-SOC-SV-TAL-USTA),
 # per the license badge in https://github.com/BASHLab/LLaSA. SPDX covers only the core text
 # (Hippocratic-3.0-core), so this combination needs `OTHER`. Legal review required before use.
@@ -27,6 +31,7 @@ domains:
   - motion
 tags:
   - do-not-use
+  - has-data-fixes
   - captioning
   - imu
   - accelerometer

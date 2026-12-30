@@ -100,6 +100,16 @@ the HF dataset's declared 10 Hz rate. The selection logic is described in the
 [general generator](https://github.com/BASHLab/LLaSA/blob/bf4d00df0395a61d01945455fb53e41b77933a40/llasa_v2_data_generation.py)
 and [PAMAP2 generator](https://github.com/BASHLab/LLaSA/blob/bf4d00df0395a61d01945455fb53e41b77933a40/llasa_v2_data_generation_pamap2.py).
 
+## Data fixes
+
+The connector corrects the signal names in all 9,672 PAMAP2 windows using the
+[physical channels](#signals) listed above. For example, the last column labeled
+gyroscope Z is magnetometer X. The [original PAMAP2 rows][pamap] preserve the source
+headings and generated descriptions. Sensor values are unchanged apart from float32
+rounding.
+
+[pamap]: https://huggingface.co/datasets/BASH-Lab/SensorCaps/blob/4242e07feaacb0ee3aff86182a62914fa7abacef/data/pamap2_v2-00000-of-00001.jsonl
+
 ## Data limitations
 
 PAMAP2's captioning instructions, feature headings, and captions describe the channels as
