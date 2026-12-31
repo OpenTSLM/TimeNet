@@ -45,8 +45,8 @@ from timenet_connectors.datasets.timenet.stead_tasks.windows import (
 from timenet_connectors.splitting import StratifiedSplitter
 
 
-# The annotation keys of the parent release, and its category of noise. Named here, not imported from the parent connector, so that this
-# connector does not load the parent's HDF5 code.
+# The annotation keys of the parent release, and its category of noise. Named here, not imported from the parent
+# connector, so that this connector does not load the parent's HDF5 code.
 _TRACE_CATEGORY_KEY = "trace_category"
 _NOISE_TRACE_CATEGORY = "noise"
 _ARRIVAL_KEYS = {Wave.P: "p_arrival", Wave.S: "s_arrival"}
