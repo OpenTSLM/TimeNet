@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: uci/steel-energy-forecast
+dataset_version: 1.0.0
+name: Steel industry electricity use forecasting
+description: >-
+  The electricity use of DAEWOO Steel, a small steel company in Gwangyang, South Korea, in kilowatt-hours
+  per 15 minutes for the whole year 2018. It is one series of 35,040 steps without missing values. The data
+  come from the website of the Korea Electric Power Corporation.
+
+  Each task gives up to 512 past steps and asks for the next 16 steps. TimeNet derived these windows from
+  the series. They are not published by the authors.
+
+  Each row of the source is labelled with the end of its 15 minutes. The last row of each day has the label
+  00:00 with the date of that day, although it belongs to the midnight that ends the day. TimeNet corrects
+  the date of these rows. The order of the rows does not change.
+
+  The source has one reading of exactly 0 kWh, at the end of 2018-11-07, between readings of about 3.6 kWh.
+  It is kept, but it may be a missed reading.
+
+  Nothing is held out, because the source names no test period. The columns for reactive power, power factor,
+  CO2 and the type of load are not included.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://archive.ics.uci.edu/dataset/851/steel+industry+energy+consumption
+source_revision: 10.24432/C52G8C
+citation: >-
+  Sathishkumar, V. E., Shin, C., and Cho, Y. (2021). Steel Industry Energy Consumption [Dataset]. UCI
+  Machine Learning Repository. https://doi.org/10.24432/C52G8C.
+  Sathishkumar, V. E., Shin, C., and Cho, Y. (2021). Efficient energy consumption prediction model for a
+  data analytic-enabled industry building in a smart city. Building Research & Information, 49(1), 127-143.
+access: open
+domains:
+  - energy
+  - industrial
+tags:
+  - forecasting
+  - uci
+  - electricity-load
+  - 15-minute
+  - has-data-fixes
+data_fixes:
+  - Move the date of the 365 rows with the time 00:00 to the next day, because they end the day that their label names.

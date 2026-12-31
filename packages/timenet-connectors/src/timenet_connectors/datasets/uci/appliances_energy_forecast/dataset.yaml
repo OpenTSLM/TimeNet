@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: uci/appliances-energy-forecast
+dataset_version: 1.0.0
+name: Household appliances energy forecasting
+description: >-
+  The energy use of the appliances in one low-energy house in Belgium, in watt-hours per 10 minutes, from
+  2016-01-11 17:00 to 2016-05-27 18:00. It is one series of 19,735 steps without missing values. Energy
+  meters logged it for a study by Candanedo et al. (2017).
+
+  Each task gives up to 512 past steps and asks for the next 16 steps. TimeNet derived these windows from
+  the series. They are not published by the authors.
+
+  The authors do not name the clock of the timestamps. No hour is missing at the start of summer time on
+  2016-03-27, and the daily routine moves about an hour earlier in the table after that date. The clock
+  therefore seems to stay on winter time.
+
+  The source also has the energy use of the lights, which is zero in 77% of the steps, indoor and outdoor
+  climate, and two random variables. They are not included.
+
+  Nothing is held out. The authors test on randomly chosen rows, not on a later period. The
+  AppliancesEnergy problem of the Time Series Extrinsic Regression archive is made from the same table, so
+  do not evaluate on it after training on this dataset.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://archive.ics.uci.edu/dataset/374/appliances+energy+prediction
+source_revision: 10.24432/C5VC8G
+citation: >-
+  Candanedo, L. (2017). Appliances Energy Prediction [Dataset]. UCI Machine Learning Repository.
+  https://doi.org/10.24432/C5VC8G.
+  Candanedo, L. M., Feldheim, V., and Deramaix, D. (2017). Data driven prediction models of energy use of
+  appliances in a low-energy house. Energy and Buildings, 140, 81-97.
+  https://doi.org/10.1016/j.enbuild.2017.01.083.
+access: open
+domains:
+  - energy
+tags:
+  - forecasting
+  - uci
+  - household-energy
+  - 10-minute

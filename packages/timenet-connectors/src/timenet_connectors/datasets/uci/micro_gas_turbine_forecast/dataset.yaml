@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: uci/micro-gas-turbine-forecast
+dataset_version: 1.0.0
+name: Micro gas turbine power forecasting
+description: >-
+  The electrical output power, in watts, of a commercial 3-kilowatt micro gas turbine in six experiments by
+  Bielski et al. (2024), sampled about once per second. In each experiment the researchers changed the
+  control voltage of the turbine over time, in jumps or gradually. This voltage is stored as a past covariate.
+
+  Each task gives up to 512 past steps and asks for the next 16 steps. TimeNet derived these windows from
+  the series. They are not published by the authors.
+
+  In all six experiments the power alternates between a higher and a lower value from one sample to the next. A
+  sample is typically 15 to 120 watts away from the mean of its two neighbors. The original files contain these
+  jumps, and the authors' data description on UCI does not explain them.
+
+  The authors use experiments 4 and 22 for testing. These two experiments are not included.
+
+  The time between two samples is not constant. It is mostly 1.0 to 1.3 seconds, and at most 1.7 seconds within
+  a series. The steps therefore have an order but no exact times. Four experiments have one or two gaps of
+  3.7 to 4.3 seconds. TimeNet splits them there, which gives 12 series of 559 to 11,819 steps. The first and last
+  time of each series are in the metadata of its Record.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+source_url: https://archive.ics.uci.edu/dataset/994/micro+gas+turbine+electrical+energy+prediction
+source_revision: 10.24432/C58S4T
+citation: >-
+  Bielski, P., and Kottonau, D. (2024). Micro Gas Turbine Electrical Energy Prediction [Dataset]. UCI Machine
+  Learning Repository. https://doi.org/10.24432/C58S4T.
+  Bielski, P., Eismont, A., Bach, J., Leiser, F., Kottonau, D., and Böhm, K. (2024). Knowledge-Guided Learning
+  of Temporal Dynamics and its Application to Gas Turbines. ACM e-Energy '24.
+  https://doi.org/10.1145/3632775.3661967.
+access: open
+domains:
+  - energy
+  - industrial
+tags:
+  - forecasting
+  - uci
+  - gas-turbine
+  - 1-second
