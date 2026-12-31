@@ -75,10 +75,15 @@ at the motion:
 - **Copied components.** In 17,009 recordings the three components hold the same samples, and all of
   them are noise. The parent marks them with `identical_components`.
 - **Fades.** More earthquake recordings than noise recordings fade in from exactly 0, and the fades
-  have different lengths. No task shows the first and the last 3 s.
+  have different lengths. This task does not show the first and the last 3 s.
 
-One sign remains: 29 % of the earthquake recordings hold almost no energy from 26 to 40 Hz, but only
-3 % of the noise recordings. Filter all recordings to a lower band if this matters to you.
+Two signs remain:
+
+- **High frequencies.** 29 % of the earthquake recordings hold almost no energy from 26 to 40 Hz,
+  but only 3 % of the noise recordings. Filter all recordings to a lower band if this matters to
+  you.
+- **Flat components.** In 3,849 noise recordings (2.4 %) two of the three components are 0
+  throughout, but only in 236 earthquake recordings (0.02 %) *(measured)*.
 
 ### Which waves arrive in this window?
 
@@ -145,7 +150,7 @@ above sea level *(measured)*.
   answer: the depth is at least half of it. The typical error of a guess is 9.2 km without any
   input, 3.3 km with the distance, and 1.7 km with the distance and the time between P and S
   *(measured)*. Compare a score with the 3.3 km.
-- **The task is hard near the limit.** In the 81,035 recordings where the distance is 1.5 to 2 times
+- **The task is hard near the limit.** In the 81,254 recordings where the distance is 1.5 to 2 times
   the depth, the time between P and S lowers the typical error only from 38 % to 36 % *(measured)*.
 - **The labels are uncertain.** Seismic networks determine depths in different ways. Mousavi and
   Beroza did not train on them for this reason.
@@ -242,10 +247,10 @@ only have learned to copy PhaseNet.
 - **Quiet windows.** At a far or noisy station an arrival can be too weak to see, and the label
   still says that it arrives.
 - **Wrong labels.** At least 479 earthquake recordings hold a second earthquake that STEAD does not
-  mark, and 194 noise recordings of STEAD hold one too ([Aguilar Suarez and Beroza][errors]). So a
-  window without an arrival can show one, and the answer "noise" can be wrong. 190 distances differ
-  by more than 10 km and 5 % from the value that the coordinates give. This dataset uses the labels
-  as the parent states them.
+  mark *(measured)*. [Aguilar Suarez and Beroza][errors] found an earthquake in 194 noise recordings
+  of STEAD. So a window without an arrival can show one, and the answer "noise" can be wrong. 190
+  distances differ by more than 10 km and 5 % from the value that the coordinates give. This dataset
+  uses the labels as the parent states them.
 
 [eqt]: https://doi.org/10.1038/s41467-020-17591-w
 [pick]: https://arxiv.org/abs/2110.13671

@@ -137,8 +137,11 @@ def _convert_parent(root: Path, rows: list[dict[str, str]]) -> TimeFDataset:
 
 @contextmanager
 def _composed(root: Path, rows: list[dict[str, str]]) -> Generator[TimeFDataset]:
-    """Store the parent in a registry, then compose the child from it, as the engine does."""
-    store_dataset(_convert_parent(root, rows), root / "registry")
+    """Store the parent in a registry, then compose the child from it, as the engine does.
+
+    The parent also holds a noise recording that repeats one component. The child refuses a parent without any.
+    """
+    store_dataset(_convert_parent(root, [*rows, _noise_row(0, "COPIED")]), root / "registry")
     connector = SteadTasksConnector()
     with open_parents(connector.metadata(), LocalRegistry(root / "registry")) as context:
         yield connector.compose(None, context)
@@ -146,7 +149,7 @@ def _composed(root: Path, rows: list[dict[str, str]]) -> Generator[TimeFDataset]
 
 @pytest.fixture(scope="module")
 def dataset(tmp_path_factory: pytest.TempPathFactory) -> Generator[TimeFDataset]:
-    rows = [_noise_row(0, "SHAKER", "HN"), _noise_row(0, "COPIED")]
+    rows = [_noise_row(0, "SHAKER", "HN")]
     for hour in range(_N_HOURS):
         rows += [_earthquake_row(hour, "NEAR"), _earthquake_row(hour, "FAR")]
         if hour % 2 == 0:
@@ -373,6 +376,21 @@ def test_an_arrival_too_close_to_the_edge_of_a_recording_has_no_task(tmp_path):
     ) as child:
         tasks = _tasks_of_station(child, "FAR", QuestionType.WINDOWED_ARRIVAL_TIME)
     assert [task.targets for task in tasks] == [(TimePoint.micros(50_000_000),)] * 10
+
+
+def test_a_depth_of_exactly_half_the_distance_is_asked_for(tmp_path):
+    with _composed(tmp_path, [_earthquake_row(hour, "NEAR", source_depth_km="51.045") for hour in range(10)]) as child:
+        assert len(_tasks_of_station(child, "NEAR", QuestionType.DEPTH)) == 10
+
+
+def test_a_parent_that_does_not_mark_identical_components_is_refused(tmp_path):
+    store_dataset(_convert_parent(tmp_path, [_noise_row(0)]), tmp_path / "registry")
+    connector = SteadTasksConnector()
+    with (
+        open_parents(connector.metadata(), LocalRegistry(tmp_path / "registry")) as context,
+        pytest.raises(TimeNetConnectorError, match="build smousavi05/stead again"),
+    ):
+        connector.compose(None, context)
 
 
 @pytest.mark.parametrize(
