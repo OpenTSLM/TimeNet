@@ -15,6 +15,10 @@ README.
 | earthquake traces | 1,030,231, with 441,705 earthquake ids |
 | noise traces | 235,426 |
 
+The `trace_category` annotation of a record states which kind it is: `earthquake_local` or `noise`.
+Only earthquake traces have annotations for the arrivals, the coda end, the magnitude, the distance,
+the depth and the earthquake id.
+
 All counts are *(measured)*. The conversion needs about 13 GB of memory, because every record stays
 in memory until it is written.
 
@@ -104,7 +108,9 @@ trace *(measured)*. The STEAD README says why: these stations have a single chan
 copied the vertical component to the horizontal ones. It also says that this affects fewer than 4 %
 of the noise traces. The connector compares the samples and gives each of these traces the
 annotation `identical_components`, so that you can leave them out. The station is not enough to find
-them: 54 of the 94 stations also have noise traces with three different components *(measured)*.
+them: 54 of the 94 stations also have noise traces with three different components *(measured)*. In
+106 more noise traces, all of the station `LTC.NC`, only N repeats Z *(measured)*. They do not have
+the annotation.
 
 ### What is left out
 
@@ -144,9 +150,10 @@ the metadata of the record.
   after the start of the trace. For the `manual` and `automatic` picks it is 100 % *(measured)*. Cut
   each trace at a random position before you train or test a model that picks arrivals.
 - **Second earthquakes.** In 479 traces, the P arrival of another STEAD earthquake at the same
-  station lies inside the trace, and the trace does not mark it *(measured)*. This list is not
-  complete: only one of these traces is also among the 149 of the study under "Wrong labels"
-  *(measured)*.
+  station lies inside the trace, and the trace does not mark it *(measured)*. We counted a pair only
+  if both the origin times and the P arrivals are more than 10 s apart, because one earthquake can
+  have two ids. This list is not complete: only one of these traces is also among the 149 of the
+  study under "Wrong labels" *(measured)*.
 - **Recordings that are in the release twice.** More than 19,000 pairs of traces have the same
   station and the same `earthquake_id`, with P arrivals at most 1 s apart *(measured)*. Most show
   the same recording, cut at another start time. A split by id keeps them together, but they count
@@ -158,6 +165,8 @@ the metadata of the record.
 - **Depths and uncertainties of 0 km.** The depth is exactly 0 in 15,936 earthquake traces,
   `source_horizontal_uncertainty_km` in 119,740 and `source_depth_uncertainty_km` in 12,724
   *(measured)*. Most of these zeros probably mean that the catalog did not determine a value.
+  Another 6,896 depths are negative, down to -3.49 km *(measured)*: these earthquakes lie above sea
+  level.
 - **More than one magnitude for an earthquake.** 8,321 earthquake ids have traces with different
   magnitudes on the same scale. The difference is above 0.3 for 297 ids with 1,382 traces
   *(measured)*.
@@ -168,9 +177,10 @@ the metadata of the record.
   traces *(measured)*.
 - **Wrong labels.** The authors estimate that less than 1 % of the traces have a wrong arrival, no
   earthquake, or a second earthquake. Aguilar Suarez and Beroza (arXiv:2511.09805) list the traces
-  where they found an unlabelled earthquake: 149 earthquake traces and 194 noise traces. They
-  call their numbers a lower bound. Three
-  noise traces show an earthquake that STEAD itself holds *(measured)*: `CWC.CI_20180115052900_NO`,
-  `BEL.CI_20180115043836_NO` and `RED.AV_20180115091218_NO`.
+  where they found an unlabelled earthquake: 149 earthquake traces and 194 noise traces. They call
+  their numbers a lower bound. By the arrival times, nine noise traces contain the P arrival of a
+  STEAD earthquake at the same station. In at least three, the earthquake is clearly visible
+  *(measured)*: `CWC.CI_20180115052900_NO`, `BEL.CI_20180115043836_NO` and
+  `RED.AV_20180115091218_NO`.
 - **Order of the signal-to-noise ratios.** `trace_snr_db` in the record metadata lists three values
   without names. They fit the components in the order E, N, Z *(measured)*.

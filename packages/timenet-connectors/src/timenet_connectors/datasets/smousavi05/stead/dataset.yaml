@@ -9,10 +9,10 @@ description: >-
   235,426 of seismic noise. The samples are instrument counts, detrended and resampled by the
   authors, and the instrument response is not removed.
 
-  Each trace is one record. The labels are annotations of the record: for an earthquake trace, for
-  example, the P arrival, the S arrival, the magnitude with its scale, the distance and the depth. STEAD
-  defines no tasks and no split, so this dataset has none. The derived dataset timenet/stead-tasks adds
-  both.
+  Each trace is one record. The labels are annotations of the record. trace_category states if it is an
+  earthquake or noise. An earthquake trace also has, for example, the P arrival, the S arrival, the
+  magnitude with its scale, the distance and the depth. STEAD defines no tasks and no split, so this
+  dataset has none. The derived dataset timenet/stead-tasks adds both.
 
   Not every label comes from a person. The authors' PhaseNet model picked 24 % of the P arrivals
   and 32 % of the S arrivals, and the source of each arrival annotation says who picked it. An algorithm

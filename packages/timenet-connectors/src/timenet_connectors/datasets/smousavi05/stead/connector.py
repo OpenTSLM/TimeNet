@@ -46,6 +46,7 @@ _TRACE_WITH_CODA_END_AFTER_LAST_SAMPLE = "TRF.AK_20150225093858_EV"
 class AnnotationKey(StrEnum):
     """Keys of the record annotations. A derived dataset reads the labels of a record by them."""
 
+    TRACE_CATEGORY = "trace_category"
     P_ARRIVAL = "p_arrival"
     S_ARRIVAL = "s_arrival"
     CODA_END = "coda_end"
@@ -137,6 +138,7 @@ def _build_earthquake_annotations(trace_name: str, earthquake: EarthquakeCells) 
 def _build_record(row: TraceRow, reader: WaveformReader) -> Record:
     """Build the record of one trace: its three components, lazily read, and what the release states about it."""
     annotations = [
+        Annotation(AnnotationKey.TRACE_CATEGORY, value=row.trace_category),
         Annotation(AnnotationKey.STATION_CODE, value=row.station_code),
         Annotation(AnnotationKey.CHANNEL_CODE, value=row.trace_channel),
     ]

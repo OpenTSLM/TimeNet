@@ -69,6 +69,7 @@ _WITHOUT_SCALE = _EARTHQUAKE | {
     "station_network_code": "",
     "trace_p_weight": "",
     "source_depth_km": "None",
+    "source_gap_deg": "None",
     "source_magnitude_type": "none",
 }
 _LATE_CODA = _EARTHQUAKE | {
@@ -115,6 +116,7 @@ def test_each_signal_reads_its_component_of_its_trace(dataset, position, trace):
 def test_earthquake_record_states_the_release_values(dataset):
     record = _record(dataset, _EARTHQUAKE["trace_name_original"])
     assert _annotation_values(record) == {
+        "trace_category": "earthquake_local",
         "station_code": "AAA",
         "channel_code": "HH",
         "network_code": "XX",
@@ -150,6 +152,16 @@ def test_earthquake_record_states_the_release_values(dataset):
     }
 
 
+def test_noise_record_has_no_earthquake_annotation(dataset):
+    record = _record(dataset, _NOISE["trace_name_original"])
+    assert {one.key: read_value(one.value) for one in record.annotations} == {
+        "trace_category": "noise",
+        "station_code": "AAA",
+        "channel_code": "HN",
+        "network_code": "XX",
+    }
+
+
 def test_arrivals_state_who_picked_them_and_the_weight(dataset):
     annotations = _record(dataset, _EARTHQUAKE["trace_name_original"]).annotations
     assert [
@@ -177,9 +189,10 @@ def test_the_dataset_has_no_tasks(dataset):
     assert list(dataset.iter_tasks()) == []
 
 
-def test_empty_cells_give_no_annotation_and_no_weight(dataset):
+def test_empty_cells_give_no_annotation_no_metadata_and_no_weight(dataset):
     record = _record(dataset, _WITHOUT_SCALE["trace_name_original"])
     assert _annotation_values(record).keys().isdisjoint({"depth", "network_code", "magnitude_scale"})
+    assert "source_gap_deg" not in record.metadata
     assert [one.occurrence_metadata for one in record.annotations if one.key == "p_arrival"] == [{}]
 
 
