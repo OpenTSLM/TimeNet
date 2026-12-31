@@ -174,7 +174,9 @@ def test_earthquake_tasks_ask_for_category_arrivals_and_magnitude(dataset):
 
     assert isinstance(localization, TemporalLocalizationTask)
     assert localization.mode is LocalizationMode.SPARSE
-    assert "P arrival" in str(read_value(localization.prompt))
+    assert read_value(localization.prompt) == (
+        "Locate the P arrival (p_arrival) and the S arrival (s_arrival) of the earthquake."
+    )
     assert [(one.key, one.span, one.source, one.occurrence_metadata) for one in localization.target_annotations] == [
         ("p_arrival", TimePoint.micros(7_000_000), "manual", {"weight": 0.5}),
         ("s_arrival", TimePoint.micros(18_942_500), "autopicker", {"weight": 0.9}),

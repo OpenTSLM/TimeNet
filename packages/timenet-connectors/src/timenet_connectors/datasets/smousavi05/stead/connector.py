@@ -83,7 +83,10 @@ _TRACE_CATEGORIES = LabelSet(
 )
 
 _CLASSIFICATION_PROMPT = "Does this seismogram show a local earthquake or only noise?"
-_LOCALIZATION_PROMPT = "Locate the P arrival and the S arrival of the earthquake."
+# The answer gives these keys as names, so the prompt states them.
+_LOCALIZATION_PROMPT = (
+    f"Locate the P arrival ({AnnotationKey.P_ARRIVAL}) and the S arrival ({AnnotationKey.S_ARRIVAL}) of the earthquake."
+)
 _MAGNITUDE_PROMPT = "What is the magnitude of the earthquake, on the given scale?"
 
 # The columns that stay in the record metadata as the release states them. The other earthquake
