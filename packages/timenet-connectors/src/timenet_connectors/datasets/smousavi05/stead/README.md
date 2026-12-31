@@ -24,9 +24,13 @@ in memory until it is written.
 
 ### The files come from SeisBench
 
-The links in the STEAD README did not work when this connector was written. SeisBench publishes the
-same data as one table and one waveform file, without a login. For all 1,265,657 traces, the 14
-metadata columns that we compared match a copy of the original `merge.csv` *(measured)*. The
+The authors publish STEAD on Google Drive. Drive refuses the file of the whole dataset to a download
+without a login when too many people have fetched it, so a build cannot depend on it. SeisBench
+publishes the same data as one table and one waveform file, without a login. The connector uses the
+backup server of SeisBench, because the main server did not answer in December 2026.
+
+For all 1,265,657 traces, the metadata matches the authors' `merge.csv` *(measured)*, except for one
+lost network code (see "What is left out") and the rounding of some coordinates and travel times. The
 waveforms of the 16 noise traces that we compared match too. SeisBench stores the components in the
 order Z, N, E. The original order is E, N, Z.
 

@@ -41,7 +41,8 @@ from timenet_connectors.download import Artifact, download_files
 from timenet_connectors.sources.readers import CsvDataReader
 
 
-_MIRROR_URL = "https://hifis-storage.desy.de/Helmholtz/HelmholtzAI/SeisBench/datasets/stead"
+# The backup server of SeisBench. Its main server, hifis-storage.desy.de, did not answer in December 2026.
+_MIRROR_URL = "https://seisbench.gfz.de/mirror/datasets/stead"
 _METADATA_SHA256 = "9b9007406ebfef8c182060c8bb4266d29bbc433985f91f7e2dc476c8aca08efe"
 _WAVEFORMS_SHA256 = "4d73f567d9ea85fcdea5f2d8bf9cf47fd2e0c25b602793d41f56713efba62b1b"
 
