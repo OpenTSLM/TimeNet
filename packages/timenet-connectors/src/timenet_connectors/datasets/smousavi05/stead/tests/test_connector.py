@@ -160,7 +160,9 @@ def test_arrivals_state_who_picked_them_and_the_weight(dataset):
     ]
 
 
-@pytest.mark.parametrize(("equal_components", "mark"), [([0], None), ([0, 1], None), ([1, 2], None), ([0, 1, 2], True)])
+@pytest.mark.parametrize(
+    ("equal_components", "mark"), [([0], None), ([0, 1], None), ([0, 2], None), ([1, 2], None), ([0, 1, 2], True)]
+)
 def test_only_noise_with_three_equal_components_is_marked(tmp_path, equal_components, mark):
     source = _write_source(tmp_path, [_NOISE])
     samples = _SAMPLES[0].copy()
@@ -169,6 +171,10 @@ def test_only_noise_with_three_equal_components_is_marked(tmp_path, equal_compon
         file["data/bucket0"][0] = samples
     (record,) = SteadConnector().convert(source).records
     assert _annotation_values(record).get("identical_components") is mark
+
+
+def test_the_dataset_has_no_tasks(dataset):
+    assert list(dataset.iter_tasks()) == []
 
 
 def test_empty_cells_give_no_annotation_and_no_weight(dataset):
