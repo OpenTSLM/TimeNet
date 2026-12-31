@@ -56,16 +56,7 @@ test traces that the authors published with a later model, EQTransformer, and `d
 other trace *(measured)*. The connector leaves the column out. 75 % of its earthquake test traces
 show an earthquake that also has traces in `train` *(measured)*.
 
-To test on new earthquakes, a split by the `earthquake_id` annotation is not enough. STEAD merges
-several catalogs, so one earthquake can have two ids. More than 2,000 pairs of traces have different
-ids, but come from the same station with P arrivals at most 1 s apart *(measured)*: they show the
-same ground motion. Also keep together the ids with nearly the same origin time and place. The
-reverse is rare: 77 ids cover events more than one minute apart *(measured)*.
-
-Noise needs a split too. 41,246 noise traces (17.5 %) share 18 s of samples with another noise trace
-of the same station *(measured)*, so keep the noise traces of one station together. A split by date
-does not work: 45 % of the noise traces are from 15 and 16 January 2018, and 0.1 % of the earthquake
-traces *(measured)*.
+`timenet/stead-tasks` adds a split, and its README compares it with the splits of other work.
 
 ### Who picked an arrival
 
@@ -132,8 +123,8 @@ the metadata of the record.
   *(measured)*. 88,109 of them point the opposite way, from the earthquake to the station. For
   example, `109C.TA_20060723155859_EV` states 159.3°, and its coordinates give 339.3°. Nearly all of
   these belong to earthquakes with a numeric id. They probably come from the bulletin of the ISC,
-  whose [format](http://www.isc.ac.uk/standards/isf/) states the direction from the earthquake to the
-  station. The other 3,081 values fit neither direction.
+  whose [format](http://www.isc.ac.uk/standards/isf/) states the direction from the earthquake to
+  the station. The other 3,081 values fit neither direction.
 
   With ObsPy, `gps2dist_azimuth(source_lat, source_lon, station_lat, station_lon)[2]` gives the back
   azimuth.
@@ -162,6 +153,13 @@ the metadata of the record.
   if both the origin times and the P arrivals are more than 10 s apart, because one earthquake can
   have two ids. This list is not complete: only one of these traces is also among the 149 of the
   study under "Wrong labels" *(measured)*.
+- **Earthquake ids are not exact.** STEAD merges several catalogs, so one earthquake can have two
+  ids. More than 2,000 pairs of traces have different ids, but come from the same station with P
+  arrivals at most 1 s apart *(measured)*: they show the same ground motion. The reverse is rare: 77
+  ids cover events more than one minute apart *(measured)*.
+- **Noise traces overlap.** 41,246 noise traces (17.5 %) share 18 s of samples with another noise
+  trace of the same station *(measured)*. 45 % of the noise traces are from 15 and 16 January 2018,
+  but only 0.1 % of the earthquake traces *(measured)*.
 - **Recordings that are in the release twice.** More than 19,000 pairs of traces have the same
   station and the same `earthquake_id`, with P arrivals at most 1 s apart *(measured)*. Most show
   the same recording, cut at another start time. A split by id keeps them together, but they count
