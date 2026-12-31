@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: melady/temporalbench
+dataset_version: 1.0.0
+name: TemporalBench
+description: >-
+  TemporalBench tests how well a model understands, explains and forecasts real
+  time series. It has 2,066 multiple-choice questions and 288 forecasts about
+  144 windows from three sources: hourly electric load and weather from PSML
+  (50 windows), wind-tunnel sensor readings from Causal Chambers (50) and store
+  sales with stock-outs from FreshRetailNet-50K (44). Each window has four tiers
+  of questions: T1 about the history, T2 about a forecast from the history, T3
+  about the history in its domain context, and T4 about a forecast under an
+  event that the prompt describes. Each tier keeps the authors' context and
+  prompt. This release converts the labeled file of source revision
+  933abb30da02117480c78bf70e9a30d6c05ab93e. It does not include the MIMIC-IV
+  subset, which the authors publish separately, or M5, and it does not include
+  the unlabeled evaluation set.
+license: Apache-2.0
+source_url: https://huggingface.co/datasets/Melady/TemporalBench
+source_revision: 933abb30da02117480c78bf70e9a30d6c05ab93e
+citation: >-
+  Weng, M., Cao, D., Yang, W., Sharma, Y., and Liu, Y. (2026). TemporalBench: A
+  Benchmark for Evaluating LLM-Based Agents on Contextual and Event-Informed Time
+  Series Tasks. arXiv:2602.13272. https://arxiv.org/abs/2602.13272. The windows
+  come from FreshRetailNet-50K (Dingdong-Inc,
+  https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K), PSML
+  (https://zenodo.org/records/5663995) and Causal Chambers (Gamella, Peters and
+  Bühlmann, https://github.com/juangamella/causal-chamber).
+access: credentialed
+access_url: https://huggingface.co/datasets/Melady/TemporalBench
+domains:
+  - economics
+  - energy
+  - industrial
+tags:
+  - multiple-choice
+  - question-answering
+  - forecasting
+  - reasoning
+  - huggingface
