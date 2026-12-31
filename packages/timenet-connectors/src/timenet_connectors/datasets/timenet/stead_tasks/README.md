@@ -85,6 +85,10 @@ Two signs remain:
 - **Flat components.** In 3,849 noise recordings (2.4 %) two of the three components are 0
   throughout, but only in 236 earthquake recordings (0.02 %) *(measured)*.
 
+Always answering "earthquake" is right for 87 % of the recordings, so accuracy says little here.
+Report the Matthews correlation coefficient (MCC), which is 0 for such a model. For training, you
+can sample both labels equally.
+
 ### Which waves arrive in this window?
 
 A `ClassificationTask` with the labels `P` and `S`. A window can have both, one or none.
