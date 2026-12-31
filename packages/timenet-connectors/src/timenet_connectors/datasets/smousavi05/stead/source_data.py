@@ -1,7 +1,7 @@
 """Read the two files of the SeisBench copy of STEAD: the metadata table and the waveforms."""
 
 from datetime import datetime
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 import re
 from typing import Annotated, Literal
@@ -116,6 +116,11 @@ class WaveformReader:
         self._path = path
         self._cached_trace = lru_cache(maxsize=1)(self._read_trace)
 
+    @cached_property
+    def _buckets(self) -> h5py.Group:
+        """The open waveform file. It closes when this reader is garbage-collected."""
+        return h5py.File(self._path, "r")["data"]
+
     def read_component(self, trace_name: str, component: str) -> pa.Array:
         """Read the samples of one component of a trace, named as SeisBench names it."""
         return pa.array(self._cached_trace(trace_name)[COMPONENTS.index(component)], type=pa.float32())
@@ -130,8 +135,7 @@ class WaveformReader:
         if location is None:
             raise TimeNetConnectorError(f"{self._path}: {trace_name!r} does not name a trace of the waveform file")
         try:
-            with h5py.File(self._path, "r") as file:
-                samples = np.asarray(file["data"][location["bucket"]][int(location["row"])], dtype=np.float32)
+            samples = np.asarray(self._buckets[location["bucket"]][int(location["row"])], dtype=np.float32)
         except (KeyError, IndexError, ValueError, OSError) as exc:
             raise TimeNetConnectorError(f"{self._path}: cannot read trace {trace_name!r}: {exc}") from exc
         if samples.shape != (len(COMPONENTS), N_SAMPLES) or not np.isfinite(samples).all():
