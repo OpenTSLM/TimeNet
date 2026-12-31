@@ -45,8 +45,10 @@ from timenet_connectors.datasets.timenet.stead_tasks.windows import (
 from timenet_connectors.splitting import StratifiedSplitter
 
 
-# The annotation keys of the parent release. Named here, not imported from the parent connector, so that this
+# The annotation keys of the parent release, and its category of noise. Named here, not imported from the parent connector, so that this
 # connector does not load the parent's HDF5 code.
+_TRACE_CATEGORY_KEY = "trace_category"
+_NOISE_TRACE_CATEGORY = "noise"
 _ARRIVAL_KEYS = {Wave.P: "p_arrival", Wave.S: "s_arrival"}
 _MAGNITUDE_KEY = "magnitude"
 _MAGNITUDE_SCALE_KEY = "magnitude_scale"
@@ -215,12 +217,12 @@ def _is_noise_by_instrument(record: Record) -> bool:
 
 
 def _read_recording(record: Record) -> _Recording:
-    """Read what the parent states on one record. A record without arrivals is noise."""
+    """Read what the parent states on one record."""
     trace_name = record.metadata.get("trace_name")
     if not isinstance(trace_name, str):
         raise TimeNetConnectorError(f"parent record {record.id} names no trace, got {trace_name!r}")
 
-    if not any(annotation.key in _ARRIVAL_KEYS.values() for annotation in record.annotations):
+    if read_value(_get_annotation(record, _TRACE_CATEGORY_KEY).value) == _NOISE_TRACE_CATEGORY:
         start_us = record.start_time.timestamp if record.start_time else None
         if not isinstance(start_us, int):
             raise TimeNetConnectorError(f"{trace_name}: the parent record has no start time")

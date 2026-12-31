@@ -191,7 +191,7 @@ STEAD defines no split. These are the splits that other work uses:
 
 | split | train / validation / test | pros | cons |
 | --- | --- | --- | --- |
-| **this dataset** | 80 / 10 / 10, by the hour in which the earthquake began | All recordings of an earthquake are in one split. Every split has all years. | The same stations are in every split. An aftershock can be in another split than its main shock. No published results to compare with. |
+| **this dataset** | 80 / 10 / 10, by the hour in which the earthquake began | All recordings of an earthquake are in one split. Every split has nearly all years. | The same stations are in every split. An aftershock can be in another split than its main shock. No published results to compare with. |
 | [EQTransformer][eqt] | 85 / 5 / 10, random | The authors published the list of test recordings. | Recordings of one earthquake are in training and test. |
 | [SeisBench][seisbench], used by [pick-benchmark][pick] | 85 / 5 / 10, with the test list of EQTransformer | Part of the SeisBench download, and the most common choice, so results compare best | 75 % of the earthquake recordings in test show an earthquake that is also in training *(measured)*. |
 | [Mousavi and Beroza, magnitude][magnitude] | 70 / 10 / 20 of subsets with 60,000 to 140,000 recordings | Separate subsets show the effect of the region and the station. | Only strong signals within 1 degree. The paper does not say how it assigns recordings. |
