@@ -24,7 +24,7 @@ from timenet.prompts import (
     VerbosePromptRenderer,
     build_prompt_renderer,
 )
-from timenet.testing import assert_prompt_snapshot
+from timenet.testing import assert_prompt_snapshot, assert_record_snapshot
 from timenet.types import (
     Annotation,
     AnswerTask,
@@ -549,3 +549,24 @@ def test_a_renderer_is_built_again_from_its_settings_as_json(case: str):
     settings = json.loads(json.dumps(renderer.model_dump(mode="json")))
 
     assert build_prompt_renderer(settings) == renderer
+
+
+def test_annotated_record_snapshot(capture: Capture, update_prompt_snapshots: bool):
+    record = _annotated_task(capture).inputs[0]
+    assert_record_snapshot(record, SNAPSHOTS / "records/annotations", update=update_prompt_snapshots)
+
+
+def test_nested_record_snapshot(capture: Capture, update_prompt_snapshots: bool):
+    wrist = Source(
+        "wrist", sources=[Source("accelerometer", signals=[Capture.acceleration("y"), Capture.acceleration("x")])]
+    )
+    record = Record(sources=[wrist])
+    capture.dataset.add_record(record)
+    assert_record_snapshot(record, SNAPSHOTS / "records/nested", update=update_prompt_snapshots)
+
+
+def test_ordinal_record_snapshot(capture: Capture, update_prompt_snapshots: bool):
+    steps = _step_count(OrdinalAxis(), counts=[0, 0, 12, 15, 11, 0, 0, 9, 0])
+    record = Record(sources=[Source("pedometer", signals=[steps])])
+    capture.dataset.add_record(record)
+    assert_record_snapshot(record, SNAPSHOTS / "records/ordinal", update=update_prompt_snapshots)

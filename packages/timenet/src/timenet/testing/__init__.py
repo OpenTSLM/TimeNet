@@ -11,7 +11,13 @@ from timenet.testing.builders import (
     make_dataset,
     sine_loader,
 )
-from timenet.testing.prompt_snapshots import SNAPSHOT_RENDERERS, assert_prompt_snapshot, write_prompt_snapshot
+from timenet.testing.prompt_snapshots import (
+    SNAPSHOT_RENDERERS,
+    assert_prompt_snapshot,
+    assert_record_snapshot,
+    write_prompt_snapshot,
+    write_record_snapshot,
+)
 
 
 __all__ = [
@@ -19,8 +25,10 @@ __all__ = [
     "CountingLoader",
     "assert_datasets_equal",
     "assert_prompt_snapshot",
+    "assert_record_snapshot",
     "install_backends",
     "make_dataset",
     "sine_loader",
     "write_prompt_snapshot",
+    "write_record_snapshot",
 ]

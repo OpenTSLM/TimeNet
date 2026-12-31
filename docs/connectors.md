@@ -300,17 +300,20 @@ your package. Set `DATASETS_DIR` to the directory of its datasets package. See
 
 ## Prompt snapshots
 
-Prompt snapshots show how TimeNet renders representative tasks or source records. Text is
-stored in `prompt.md`, with links to plots of the signals. Tests compare these files with
-fresh renders from a small fixture. See [Snapshot a renderer](prompts.md#snapshot-a-renderer).
+Prompt snapshots show what a task presents to a model. Record snapshots show an entire source
+record with its annotations and signal plots. A connector can have both. Tests compare the
+committed files with fresh renders from small, independent fixtures.
+
+| Selection | Fixture under `tests/` | Snapshot under `tests/` |
+| --- | --- | --- |
+| Tasks | `prompt_fixture/` | `prompt_snapshots/<renderer>/<task id>/prompt.md` |
+| Records | `record_fixture/` | `record_snapshots/<record id>/record.md` |
 
 To add snapshots:
 
 1. Build the version in your card: `timenet-build build <org>/<name>`.
-2. Pick a few tasks, for example one or two per task type or task family. Add a test to the
-   `tests/` folder of your connector, and pass each task's ID in the release with a description of
-   why you selected it to the `check_prompt_snapshots` fixture. The description goes into the header
-   of the task's `prompt.md`, for a reviewer:
+2. Add a test for each kind of snapshot you need. Use the IDs from the release and explain
+   why you chose each example. For tasks, pick one or two examples per task type or family.
 
    ```python
    def test_prompt_snapshots(check_prompt_snapshots):
@@ -322,21 +325,22 @@ To add snapshots:
        )
    ```
 
-   For source records, pass `records=True` and use record IDs as keys. The verbose prompt input
-   and its signal plots are saved.
+   For source datasets, select representative records. The snapshot shows each annotation
+   alongside the record, source or signal it describes. Check the full record for sensitive
+   data before committing it.
 
    ```python
-   check_prompt_snapshots({1: "A source recording."}, records=True)
+   def test_record_snapshots(check_record_snapshots):
+       check_record_snapshots({1: "A recording with timed meal labels."})
    ```
 
 3. Run the test with `--refresh-prompt-fixture`, for example
    `pytest <connector folder>/tests --refresh-prompt-fixture`. The selected tasks or records are read
-   from the build in your local registry. The fixture and renders are written to
-   `tests/prompt_fixture/` and `tests/prompt_snapshots/`. The registry is set by
+   from the build in your local registry. Each test refreshes only its own folders. The registry is set by
    `TIMENET_LOCAL_REGISTRY` and defaults to `~/.timenet/registry`.
-4. Check the generated `prompt.md` files and commit both folders.
+4. Check the generated Markdown and plots. Commit the fixtures and snapshots together.
 
-`timenet-connectors` installs a pytest plugin that adds the fixture and the flags, so they also work
+`timenet-connectors` installs a pytest plugin that adds both fixtures and the flags, so they also work
 in a connector package outside the TimeNet repository. `timenet-build check` runs the test with the
 other tests of your connector. The parent of the fixture must be the release of the current card, so
 a new `dataset_version` fails until you build it and run step 3 again. A change to the listed IDs
@@ -346,13 +350,13 @@ After a change to a renderer, run the test with `--update-prompt-snapshots`. It 
 again from the fixture and removes snapshots for IDs that are no longer listed.
 
 A renderer turns a task into the prompt that a model reads, see [Render tasks into
-prompts](prompts.md). The snapshots above use the verbose renderer. It writes every field of a
-task, so a reviewer can check that no prompt gives away the answer. A connector can also ship its
+prompts](prompts.md). Task snapshots use the verbose renderer by default. It writes every field
+of a task so reviewers can check whether prompts give away the answer. A connector can also ship its
 own renderer, for example one that reproduces the prompt of a published benchmark. To snapshot
 tasks with such a renderer, pass a list of `PromptSnapshot` entries instead of the mapping. Each
 entry names a task by its ID in the release, says what it shows, and can name a renderer. An entry
 without a renderer uses the verbose one. A task can have several entries, so a reviewer can compare
-its prompts. Record snapshots take the mapping, because an entry names a task:
+its prompts.
 
 ```python
 from timenet_connectors.prompt_snapshots import PromptSnapshot

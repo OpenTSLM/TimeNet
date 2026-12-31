@@ -1,6 +1,6 @@
-"""Prompt snapshots for tasks and source records.
+"""Render task prompts and complete source records for snapshot tests.
 
-Rendered text is stored in ``prompt.md``, with links to one SVG plot per signal.
+Rendered text is stored in ``prompt.md`` or ``record.md``, with links to one SVG plot per signal.
 """
 
 from collections.abc import Iterable, Mapping
@@ -23,9 +23,9 @@ from timenet.dataset import Record, Signal
 from timenet.dataset.axis import IrregularAxis, OrdinalAxis, RegularAxis
 from timenet.errors import TimeFValidationError
 from timenet.prompts.formatting import render_seconds
-from timenet.prompts.render import PromptPart, PromptRenderer, RenderContext, TextPart, render
-from timenet.prompts.verbose_renderer import VerbosePromptRenderer
-from timenet.prompts.views import TaskInputView, build_record_view
+from timenet.prompts.render import PromptPart, PromptRenderer, TextPart, render
+from timenet.prompts.verbose_renderer import VerbosePromptRenderer, render_annotations, render_source
+from timenet.prompts.views import build_record_view
 from timenet.types import Task
 
 
@@ -61,7 +61,7 @@ file the same everywhere.
 
 
 def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header settings are keywords
-    task: Task | Record,
+    task: Task,
     renderer: PromptRenderer,
     directory: Path,
     *,
@@ -74,25 +74,41 @@ def write_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header sett
     Old signal plots are removed if they are no longer referenced.
 
     Args:
-        task: The task or source record to render.
+        task: The task to render.
         renderer: The renderer used for the sample.
         directory: The folder for ``prompt.md`` and its SVGs.
-        title: The Markdown heading. By default, the sample type and ID are used.
+        title: The Markdown heading. By default, the task ID is used.
         dataset: The dataset and version shown in the heading section.
         description: Review text shown below the heading.
     """
-    snapshot = _snapshot(task, renderer, title, dataset, description)
+    _write_snapshot(_prompt_snapshot(task, renderer, title, dataset, description), directory / "prompt.md")
+
+
+def write_record_snapshot(
+    record: Record,
+    directory: Path,
+    *,
+    title: str | None = None,
+    dataset: str | None = None,
+    description: str | None = None,
+) -> None:
+    """Write a complete record with its annotations and signal plots to record.md."""
+    _write_snapshot(_record_snapshot(record, title, dataset, description), directory / "record.md")
+
+
+def _write_snapshot(snapshot: "_Snapshot", path: Path) -> None:
+    directory = path.parent
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / "prompt.md").write_bytes(snapshot.markdown.encode("utf-8"))
+    path.write_bytes(snapshot.markdown.encode("utf-8"))
     for name, signal in snapshot.plots.items():
         _write_svg(signal, directory / name)
-    for path in directory.glob(_PLOT_GLOB):
-        if path.name not in snapshot.plots:
-            path.unlink()
+    for plot in directory.glob(_PLOT_GLOB):
+        if plot.name not in snapshot.plots:
+            plot.unlink()
 
 
 def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header settings are keywords
-    task: Task | Record,
+    task: Task,
     renderer: PromptRenderer,
     directory: Path,
     *,
@@ -104,7 +120,7 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
     """Rendered Markdown and SVGs are compared with the committed files.
 
     Args:
-        task: The task or source record to render.
+        task: The task to render.
         renderer: The renderer used for the sample.
         directory: The snapshot folder.
         update: If true, the snapshot files are replaced.
@@ -115,21 +131,39 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
     Raises:
         AssertionError: If the Markdown or plots are missing or differ, or if
             extra plots are present. Differences are reported together.
-    """
+    """  # ruff: ignore[docstring-extraneous-exception] - raised by _assert_snapshot
+    snapshot = _prompt_snapshot(task, renderer, title, dataset, description)
+    _assert_snapshot(snapshot, directory / "prompt.md", update=update)
+
+
+def assert_record_snapshot(  # ruff: ignore[too-many-arguments] - header settings are keywords
+    record: Record,
+    directory: Path,
+    *,
+    update: bool,
+    title: str | None = None,
+    dataset: str | None = None,
+    description: str | None = None,
+) -> None:
+    """Compare a record and its plots with the committed files, or update them."""
+    snapshot = _record_snapshot(record, title, dataset, description)
+    _assert_snapshot(snapshot, directory / "record.md", update=update)
+
+
+def _assert_snapshot(snapshot: "_Snapshot", path: Path, *, update: bool) -> None:
     if update:
-        write_prompt_snapshot(task, renderer, directory, title=title, dataset=dataset, description=description)
+        _write_snapshot(snapshot, path)
         return
-    path = directory / "prompt.md"
+    directory = path.parent
     if not path.is_file():
-        raise AssertionError(f"no prompt snapshot at {path}; run pytest with {UPDATE_FLAG} to write it")
-    snapshot = _snapshot(task, renderer, title, dataset, description)
+        raise AssertionError(f"no {path.stem} snapshot at {path}, run pytest with {UPDATE_FLAG} to write it")
     problems = []
     committed = path.read_bytes().decode("utf-8")
     if committed != snapshot.markdown:
         diff = difflib.unified_diff(
             committed.splitlines(keepends=True), snapshot.markdown.splitlines(keepends=True), "committed", "rendered"
         )
-        problems.append(f"{path} differs from the rendered task:\n{''.join(diff)}")
+        problems.append(f"{path} differs from the rendered {path.stem}:\n{''.join(diff)}")
     missing = [name for name in snapshot.plots if not (directory / name).is_file()]
     if missing:
         problems.append(f"{path} links the missing plots {missing}")
@@ -140,7 +174,7 @@ def assert_prompt_snapshot(  # ruff: ignore[too-many-arguments] - the header set
         directory, {name: signal for name, signal in snapshot.plots.items() if name not in missing}
     )
     if differing:
-        problems.append(f"the SVG plots {differing} in {directory} differ from the rendered task")
+        problems.append(f"the SVG plots {differing} in {directory} differ from the rendered {path.stem}")
     if problems:
         raise AssertionError("\n".join([*problems, f"Run pytest with {UPDATE_FLAG} to update the snapshot."]))
 
@@ -167,29 +201,38 @@ class _Snapshot:
     """The Signal to plot for each SVG file name that ``prompt.md`` links."""
 
 
-def _snapshot(
-    task: Task | Record, renderer: PromptRenderer, title: str | None, dataset: str | None, description: str | None
+def _prompt_snapshot(
+    task: Task, renderer: PromptRenderer, title: str | None, dataset: str | None, description: str | None
 ) -> _Snapshot:
-    """Return the Markdown of the snapshot, and the Signal to plot for each SVG file name."""
-    if isinstance(task, Record):
-        view = TaskInputView(
-            scope=None, input_records=(build_record_view(task, None, ()),), dataset_annotations=(), prompt=None
-        )
-        sections = (("Input", renderer.render_input_prompt(view, RenderContext()).build()),)
-        title = title or f"Record {task.id}"
-    else:
-        prompt = render(task, renderer)
-        sections = (("Input", prompt.input), ("Target", prompt.target))
-        title = title or f"Task {task.id}"
+    prompt = render(task, renderer)
     header = f"`{renderer!r}`" if dataset is None else f"`{dataset}` · `{renderer!r}`"
+    return _snapshot(
+        title or f"Task {task.id}", description, header, (("Input", prompt.input), ("Target", prompt.target))
+    )
+
+
+def _record_snapshot(record: Record, title: str | None, dataset: str | None, description: str | None) -> _Snapshot:
+    view = build_record_view(record, None, tuple(record.walk_annotations()))
+    content = render_annotations(view.annotations, 0)
+    for source in view.sources:
+        content += render_source(source, 0)
+    header = f"`{dataset}`" if dataset is not None else None
+    return _snapshot(title or f"Record {record.id}", description, header, ((None, content.build()),))
+
+
+def _snapshot(
+    title: str, description: str | None, header: str | None, sections: Iterable[tuple[str | None, Iterable[PromptPart]]]
+) -> _Snapshot:
     lines = [f"# {title}", ""]
     if description is not None:
         lines += [description, ""]
-    lines += [header, ""]
+    if header is not None:
+        lines += [header, ""]
     plots: dict[str, Signal] = {}
     numbers = count(1)
     for section, parts in sections:
-        lines += [f"## {section}", ""]
+        if section is not None:
+            lines += [f"## {section}", ""]
         for part in parts:
             lines += [*_part_lines(part, numbers, plots), ""]
     return _Snapshot(markdown="\n".join(lines).rstrip("\n") + "\n", plots=plots)

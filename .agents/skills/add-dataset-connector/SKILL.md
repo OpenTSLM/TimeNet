@@ -124,14 +124,17 @@ guess missing values.
   environment. Otherwise `ty` reports your lazy import as unresolved and the connector test can't run.
 - Round-trip end to end: `uv run timenet-build build <id> --local-registry <tmp-dir>`, then
   `with timenet.TimeNet(sources=["<tmp-dir>"]).open("<id>") as reader: reader.read().describe()`.
-- If the dataset has tasks, add prompt snapshots. A reviewer reads them in the pull request, and the
-  test fails when a rendered prompt changes:
-  1. Pick a representative set (typically one or two tasks per task type) from the build. In
-     `tests/test_prompt_snapshots.py`, pass their IDs to the `check_prompt_snapshots` fixture, each
-     with a description of why you picked it.
-  2. Generate the fixture and the snapshots from your build. Do this the first time, and again when
-     the list of tasks, the `dataset_version` or the converted data changes. It writes
-     `tests/prompt_fixture/` and `tests/prompt_snapshots/`:
+- Add snapshots for review and offline regression tests.
+  1. Select representative examples by their IDs in the built release. Pass a mapping from IDs to
+     descriptions that explain why you chose each example.
+     - For tasks, use `check_prompt_snapshots` in `tests/test_prompt_snapshots.py`. Pick one or two
+       examples per task type. Commit `tests/prompt_fixture/` and `tests/prompt_snapshots/`.
+     - For source datasets, including those without tasks, use `check_record_snapshots` in
+       `tests/test_record_snapshots.py`. Include a record with annotations when available.
+       Commit `tests/record_fixture/` and `tests/record_snapshots/`.
+     - A connector can have both kinds of snapshots. They use independent fixtures.
+  2. Generate fixtures and snapshots from the build. Repeat when the selected IDs, the
+     `dataset_version` or the converted data change.
 
      ```bash
      TIMENET_LOCAL_REGISTRY=<tmp-dir> \
@@ -145,8 +148,9 @@ guess missing values.
      uv run pytest <connector folder>/tests --update-prompt-snapshots
      ```
 
-  3. Read every generated `prompt.md`. Make sure that the prompt is complete and does not give away
-     the answer. Commit both folders.
+  3. Read every generated `prompt.md` and `record.md` and inspect the plots. Check that prompts
+     are complete and do not give away answers. Check record annotations, units and time axes.
+     Review the full records for sensitive data before committing them.
 
   See "Prompt snapshots" in `docs/connectors.md` for more details.
 - Run `make check` and `make test`, and state which checks you ran (per AGENTS.md).

@@ -4,11 +4,11 @@ repos:
     hooks:
       - id: check-added-large-files
       - id: end-of-file-fixer
-        # A prompt fixture is a release as the writer wrote it.
-        exclude: /prompt_fixture/
+        # A snapshot fixture is a release as the writer wrote it.
+        exclude: /(prompt|record)_fixture/
       - id: trailing-whitespace
-        # A prompt snapshot shows rendered text exactly, including spaces at the end of a line.
-        exclude: \.svg$|/(prompt_)?snapshots/.+/prompt\.md$
+        # A snapshot shows rendered text exactly, including spaces at the end of a line.
+        exclude: \.svg$|/((prompt|record)_)?snapshots/.+/(prompt|record)\.md$
       - id: mixed-line-ending
         args: ["--fix=lf"]
       - id: check-json
