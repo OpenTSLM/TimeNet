@@ -160,15 +160,15 @@ def test_arrivals_state_who_picked_them_and_the_weight(dataset):
     ]
 
 
-def test_only_a_noise_trace_with_three_equal_components_is_marked(tmp_path):
-    copied = _NOISE | {"trace_name": "bucket0$1,:3,:6000", "trace_name_original": "BBB.XX_201501010000_NO"}
-    source = _write_source(tmp_path, [_NOISE, copied])
+@pytest.mark.parametrize(("equal_components", "mark"), [([0], None), ([0, 1], None), ([1, 2], None), ([0, 1, 2], True)])
+def test_only_noise_with_three_equal_components_is_marked(tmp_path, equal_components, mark):
+    source = _write_source(tmp_path, [_NOISE])
+    samples = _SAMPLES[0].copy()
+    samples[equal_components] = samples[equal_components[0]]
     with h5py.File(source.waveforms_path, "r+") as file:
-        file["data/bucket0"][1] = _SAMPLES[1, 0]
-    values = [
-        _annotation_values(record).get("identical_components") for record in SteadConnector().convert(source).records
-    ]
-    assert values == [None, True]
+        file["data/bucket0"][0] = samples
+    (record,) = SteadConnector().convert(source).records
+    assert _annotation_values(record).get("identical_components") is mark
 
 
 def test_empty_cells_give_no_annotation_and_no_weight(dataset):
