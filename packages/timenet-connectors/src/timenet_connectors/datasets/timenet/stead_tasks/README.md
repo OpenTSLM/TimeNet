@@ -196,7 +196,7 @@ STEAD defines no split. These are the splits that other work uses:
 | [SeisBench][seisbench], used by [pick-benchmark][pick] | 85 / 5 / 10, with the test list of EQTransformer | Part of the SeisBench download, and the most common choice, so results compare best | 75 % of the earthquake recordings in test show an earthquake that is also in training *(measured)*. |
 | [Mousavi and Beroza, magnitude][magnitude] | 70 / 10 / 20 of subsets with 60,000 to 140,000 recordings | Separate subsets show the effect of the region and the station. | Only strong signals within 1 degree. The paper does not say how it assigns recordings. |
 | [Mousavi and Beroza, location][location] | 80 / 20 of about 150,000 recordings | Only stations with a known orientation | Only strong signals within 110 km. The paper names no validation part and does not say how it assigns recordings. |
-| [SeisMoLLM][mollm] | 80 / 10 / 10 | All earthquake recordings | No noise. The paper does not say how it assigns recordings. |
+| [SeisMoLLM][mollm] | 80 / 10 / 10 | All earthquake recordings, or for the magnitude all with the scale `ml` | No noise. The paper does not say how it assigns recordings. |
 | [Blanco et al.][blanco] | 80 / 10 / 10 of 200,000 recordings for each question | Balanced by magnitude, distance and signal-to-noise ratio, so rare cases have more weight | Rare cases are overrepresented, so an average score does not describe STEAD as a whole. The paper does not say if recordings of one earthquake stay together. |
 
 A random split has the problem of the SeisBench split whatever its shares are: in a random 80/10/10
