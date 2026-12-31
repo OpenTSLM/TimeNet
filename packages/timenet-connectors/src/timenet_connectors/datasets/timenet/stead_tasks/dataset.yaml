@@ -4,15 +4,28 @@ dataset_id: timenet/stead-tasks
 dataset_version: 1.0.0
 name: STEAD Tasks
 description: >-
-  Seven types of questions about the seismograms of smousavi05/stead, mainly to train models. The
-  parent release holds the recordings and labels of STEAD, without tasks or a split. This release asks
-  if a recording shows an earthquake or noise, which waves arrive in a window of 5 to 15 s and when, when
-  both waves arrive in the whole recording, and for the magnitude, the distance and the depth. The
-  annotation question_type of a task states its type. This release also adds a split. Noise recordings
-  that the instrument gives away are left out: those of accelerometers, and those with three identical
-  components.
+  Seven types of questions about the seismograms of smousavi05/stead, mainly to train models. Filter
+  them by the task annotation question_type:
 
-  Know these limits before you use a score. Times count from the start of the recording, so the position
+  - earthquake_detection: earthquake or noise?
+
+  - windowed_arriving_waves: which waves (P, S) arrive in a window of 5 to 15 s?
+
+  - windowed_arrival_time: when does P, or S, arrive in such a window?
+
+  - both_arrival_times: when do P and S arrive in the whole recording?
+
+  - magnitude: how strong is the earthquake, on the given scale?
+
+  - distance: how far away is it, in km?
+
+  - depth: how deep is it, in km, given the distance?
+
+  The parent release holds the recordings and labels of STEAD, without tasks or a split. This release
+  adds both. Noise recordings that the instrument gives away are left out: those of accelerometers,
+  and those with three identical components.
+
+  Limitations: times count from the start of the recording, so the position
   of a window hints at the answer: without the signal, it gives the right waves in 74 % of the test
   windows. The split is by clock hour, so the same stations are in every split, and test recordings can
   closely resemble training recordings. This helps most with the distance. A model of the STEAD authors
