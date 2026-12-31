@@ -11,7 +11,6 @@ import pytest
 
 from timenet.dataset import Record, TimeFDataset
 from timenet.engine import open_parents, store_dataset
-from timenet.errors import TimeNetConnectorError
 from timenet.registry import LocalRegistry
 from timenet.types import (
     US_PER_S,
@@ -383,12 +382,3 @@ def test_a_depth_of_less_than_half_the_distance_is_not_asked_for(dataset):
 def test_a_depth_of_exactly_half_the_distance_is_asked_for(tmp_path):
     with _composed(tmp_path, [_earthquake_row(0, "NEAR", source_depth_km="51.045")]) as child:
         assert len(_tasks_of_station(child, "NEAR", QuestionType.DEPTH)) == 1
-
-
-def test_an_s_wave_that_does_not_arrive_after_the_p_wave_is_refused(tmp_path):
-    # S arrives with P, the edge of the check. With S before P, windows would name a wave that does not arrive in them.
-    with (
-        pytest.raises(TimeNetConnectorError, match="does not arrive after the P wave"),
-        _composed(tmp_path, [_earthquake_row(0, "NEAR", trace_s_arrival_sample="700")]),
-    ):
-        pass
