@@ -109,8 +109,8 @@ copied the vertical component to the horizontal ones. It also says that this aff
 of the noise traces. The connector compares the samples and gives each of these traces the
 annotation `identical_components`, so that you can leave them out. The station is not enough to find
 them: 54 of the 94 stations also have noise traces with three different components *(measured)*. In
-106 more noise traces, all of the station `LTC.NC`, only N repeats Z *(measured)*. They do not have
-the annotation.
+106 more noise traces without a constant component, all of the station `LTC.NC`, only N repeats Z
+*(measured)*. They do not have the annotation.
 
 ### What is left out
 

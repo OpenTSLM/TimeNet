@@ -209,6 +209,8 @@ def test_coda_end_is_an_annotation_unless_it_lies_after_the_last_sample(dataset,
         ([_NOISE | {"trace_category": "earthquake_local"}], "wrong cells for its category"),
         ([_EARTHQUAKE | {"trace_p_status": "guessed"}], "trace_p_status"),
         ([_NOISE | {"trace_start_time": "2015-13-02 00:00:00"}], "trace_start_time"),
+        ([_NOISE | {"trace_name": "bucket0$9,:3,:6000"}], "cannot read trace"),
+        ([_NOISE | {"trace_name": "bucket0$0"}], "does not name a trace"),
     ],
 )
 def test_broken_row_stops_the_build(tmp_path, rows, message):
