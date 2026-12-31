@@ -1,11 +1,12 @@
 """The STEAD tasks connector, built on the parent release ``smousavi05/stead``.
 
-It adds windows, tasks and a split to the recordings of the parent. README.md states each choice.
+It adds all tasks and the split to the recordings of the parent. README.md states each choice.
 """
 
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum, unique
 from pathlib import Path
 
 from timenet.connectors import BaseConnector
@@ -30,6 +31,7 @@ from timenet.types import (
 from timenet.types.reference_keys import ParentAlias
 from timenet_connectors.datasets.timenet.stead_tasks.windows import (
     NOISE_WINDOWS_PER_RECORDING,
+    RECORDING_WITHOUT_FADES,
     WINDOW_LENGTHS_US,
     ArrivingWaves,
     Wave,
@@ -46,11 +48,44 @@ from timenet_connectors.splitting import StratifiedSplitter
 # The annotation keys of the parent release. Named here, not imported from the parent connector, so that this
 # connector does not load the parent's HDF5 code.
 _ARRIVAL_KEYS = {Wave.P: "p_arrival", Wave.S: "s_arrival"}
+_MAGNITUDE_KEY = "magnitude"
+_MAGNITUDE_SCALE_KEY = "magnitude_scale"
 _DISTANCE_KEY = "distance"
+_DEPTH_KEY = "depth"
 _CHANNEL_CODE_KEY = "channel_code"
+_IDENTICAL_COMPONENTS_KEY = "identical_components"
 
-# Every accelerometer recording of STEAD is noise, so the instrument would give the answer away.
+# Every accelerometer recording of STEAD is noise.
 _ACCELEROMETER_CHANNEL_CODE = "HN"
+
+
+@unique
+class QuestionType(StrEnum):
+    """What a task asks. Each task has its type as the ``question_type`` annotation."""
+
+    EARTHQUAKE_DETECTION = "earthquake_detection"
+    WINDOWED_ARRIVING_WAVES = "windowed_arriving_waves"
+    WINDOWED_ARRIVAL_TIME = "windowed_arrival_time"
+    BOTH_ARRIVAL_TIMES = "both_arrival_times"
+    MAGNITUDE = "magnitude"
+    DISTANCE = "distance"
+    DEPTH = "depth"
+
+
+_QUESTION_TYPE_ANNOTATIONS = {
+    question_type: Annotation("question_type", value=question_type.value) for question_type in QuestionType
+}
+
+_EARTHQUAKE = "earthquake"
+_NOISE = "noise"
+_RECORDING_CATEGORIES = LabelSet(
+    [
+        Label(name=_EARTHQUAKE, description="The recording shows a local earthquake."),
+        Label(name=_NOISE, description="The recording shows no known earthquake."),
+    ],
+    annotations=[Annotation("name", value="recording_category")],
+)
+_DETECTION_PROMPT = "Does this seismogram show a local earthquake or only noise?"
 
 _ARRIVING_WAVES = LabelSet(
     [
@@ -66,7 +101,20 @@ _ARRIVAL_TIME_PROMPTS = {
     wave: f"When does the {wave.value} wave arrive? Count the time from the start of the recording, not of the window."
     for wave in Wave
 }
+# The answer gives the annotation keys as names, so the prompt states them.
+_BOTH_ARRIVAL_TIMES_PROMPT = (
+    f"Locate the P arrival ({_ARRIVAL_KEYS[Wave.P]}) and the S arrival ({_ARRIVAL_KEYS[Wave.S]}) of the earthquake."
+)
+_MAGNITUDE_PROMPT = "What is the magnitude of the earthquake, on the given scale?"
 _DISTANCE_PROMPT = "How far is the seismic station from the epicenter of the earthquake, in km?"
+_DEPTH_PROMPT = (
+    "The given distance is measured along the surface, from the station to the epicenter. "
+    "How deep was the earthquake, in km?"
+)
+
+_MAX_DISTANCE_PER_DEPTH = 2.0
+"""The largest distance, as a multiple of the depth, at which a task asks for the depth. Further away, the depth
+hardly changes how long the waves travel."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,8 +125,12 @@ class _EarthquakeRecording:
     trace_name: str
     hour: datetime
     """The clock hour in which the earthquake began."""
+    arrivals: dict[Wave, Annotation]
     arrivals_us: dict[Wave, int]
+    magnitude: Annotation
+    magnitude_scale: Annotation | None
     distance: Annotation
+    depth: Annotation | None
     window_length_us: int
     """The length of all its windows that ask which waves arrive."""
 
@@ -104,14 +156,10 @@ class SteadTasksConnector(BaseConnector[None]):
 
     # ruff: ignore[unused-method-argument] (the parent holds every input; nothing is downloaded)
     def compose(self, source: None, context: BuildContext) -> TimeFDataset:
-        """Import the recordings of the parent, except those of accelerometers, and stream the tasks of each."""
+        """Import the recordings of the parent that the tasks can use, and stream the tasks of each."""
         parent = context.parents[ParentAlias("stead")]
         dataset = TimeFDataset(metadata=self.metadata())
-        parent_ids = [
-            record.id
-            for record in parent.iter_records()
-            if read_value(_get_annotation(record, _CHANNEL_CODE_KEY).value) != _ACCELEROMETER_CHANNEL_CODE
-        ]
+        parent_ids = [record.id for record in parent.iter_records() if not _is_noise_by_instrument(record)]
         imported = dataset.import_from(parent, records=parent_ids)
         recordings = [_read_recording(imported.records[parent_id]) for parent_id in parent_ids]
         splits = StratifiedSplitter[_Recording](
@@ -137,12 +185,28 @@ class SteadTasksConnector(BaseConnector[None]):
         return dataset
 
 
-def _get_annotation(record: Record, key: str) -> Annotation:
-    """Get the one annotation of a record with a key."""
+def _find_annotation(record: Record, key: str) -> Annotation | None:
+    """Find the annotation of a record with a key, if it has one."""
     found = [annotation for annotation in record.annotations if annotation.key == key]
-    if len(found) != 1:
+    if len(found) > 1:
         raise TimeNetConnectorError(f"parent record {record.id} has {len(found)} {key!r} annotations, not one")
-    return found[0]
+    return found[0] if found else None
+
+
+def _get_annotation(record: Record, key: str) -> Annotation:
+    """Get the annotation of a record with a key. Every record that needs it must have it."""
+    annotation = _find_annotation(record, key)
+    if annotation is None:
+        raise TimeNetConnectorError(f"parent record {record.id} has no {key!r} annotation")
+    return annotation
+
+
+def _is_noise_by_instrument(record: Record) -> bool:
+    """Tell whether the instrument alone shows that a recording is noise: no earthquake recording is like it."""
+    channel_code = read_value(_get_annotation(record, _CHANNEL_CODE_KEY).value)
+    return (
+        channel_code == _ACCELEROMETER_CHANNEL_CODE or _find_annotation(record, _IDENTICAL_COMPONENTS_KEY) is not None
+    )
 
 
 def _read_recording(record: Record) -> _Recording:
@@ -158,7 +222,8 @@ def _read_recording(record: Record) -> _Recording:
         start = datetime.fromtimestamp(start_us // US_PER_S, tz=UTC)
         return _NoiseRecording(record=record, trace_name=trace_name, hour=_floor_to_hour(start))
 
-    arrivals_us = {wave: _read_arrival_us(record, key) for wave, key in _ARRIVAL_KEYS.items()}
+    arrivals = {wave: _get_annotation(record, key) for wave, key in _ARRIVAL_KEYS.items()}
+    arrivals_us = {wave: _read_arrival_us(arrival, trace_name) for wave, arrival in arrivals.items()}
     if arrivals_us[Wave.P] >= arrivals_us[Wave.S]:
         raise TimeNetConnectorError(f"{trace_name}: the S wave does not arrive after the P wave, got {arrivals_us!r}")
 
@@ -171,17 +236,27 @@ def _read_recording(record: Record) -> _Recording:
         record=record,
         trace_name=trace_name,
         hour=_floor_to_hour(origin_time.replace(tzinfo=UTC)),
+        arrivals=arrivals,
         arrivals_us=arrivals_us,
+        magnitude=_get_annotation(record, _MAGNITUDE_KEY),
+        magnitude_scale=_find_annotation(record, _MAGNITUDE_SCALE_KEY),
         distance=_get_annotation(record, _DISTANCE_KEY),
+        depth=_find_annotation(record, _DEPTH_KEY),
         window_length_us=pick_length_with_most_answers(arrivals_us[Wave.P], arrivals_us[Wave.S], trace_name, "length"),
     )
 
 
-def _read_arrival_us(record: Record, key: str) -> int:
-    span = _get_annotation(record, key).span
-    if not isinstance(span, TimePoint):
-        raise TimeNetConnectorError(f"parent record {record.id}: {key!r} is not a point in time, got {span!r}")
-    return span.start_us
+def _read_arrival_us(arrival: Annotation, trace_name: str) -> int:
+    if not isinstance(arrival.span, TimePoint):
+        raise TimeNetConnectorError(f"{trace_name}: {arrival.key!r} is not a point in time, got {arrival.span!r}")
+    return arrival.span.start_us
+
+
+def _read_km(length: Annotation) -> float:
+    value = read_value(length.value)
+    if not isinstance(value, int | float):
+        raise TimeNetConnectorError(f"the parent annotation {length.key!r} is not a number, got {value!r}")
+    return value
 
 
 def _floor_to_hour(time: datetime) -> datetime:
@@ -194,22 +269,33 @@ def _iter_tasks(recording: _Recording, split: Split, earthquake_window_lengths_u
     The writer calls the stream more than once, so every choice comes from a hash and not from a random generator.
 
     Yields:
-        The tasks on arriving waves, then those on arrival times, then the one on the distance.
+        The tasks in the order of ``QuestionType``. A noise recording has only the first two types.
     """
+    yield ClassificationTask(
+        inputs=[recording.record],
+        prompt=_DETECTION_PROMPT,
+        targets=_NOISE if isinstance(recording, _NoiseRecording) else _EARTHQUAKE,
+        label_set=_RECORDING_CATEGORIES,
+        scope=RECORDING_WITHOUT_FADES,
+        split=split,
+        annotations=[_QUESTION_TYPE_ANNOTATIONS[QuestionType.EARTHQUAKE_DETECTION]],
+    )
     if isinstance(recording, _NoiseRecording):
         yield from _iter_noise_tasks(recording, split, earthquake_window_lengths_us)
         return
 
     yield from _iter_arriving_waves_tasks(recording, split)
     yield from _iter_arrival_time_tasks(recording, split)
-    yield ScalarPredictionTask(
+    yield TemporalLocalizationTask(
         inputs=[recording.record],
-        prompt=_DISTANCE_PROMPT,
-        target_annotations=[recording.distance],
-        target_name="distance",
-        unit="km",
+        prompt=_BOTH_ARRIVAL_TIMES_PROMPT,
+        target_annotations=list(recording.arrivals.values()),
+        # Some recordings hold a second earthquake that the parent does not mark.
+        mode=LocalizationMode.SPARSE,
         split=split,
+        annotations=[_QUESTION_TYPE_ANNOTATIONS[QuestionType.BOTH_ARRIVAL_TIMES]],
     )
+    yield from _iter_scalar_tasks(recording, split)
 
 
 def _iter_noise_tasks(
@@ -257,6 +343,49 @@ def _iter_arrival_time_tasks(recording: _EarthquakeRecording, split: Split) -> I
             mode=LocalizationMode.SPARSE,
             scope=pick_window([starts], length_us, *key, "start"),
             split=split,
+            annotations=[_QUESTION_TYPE_ANNOTATIONS[QuestionType.WINDOWED_ARRIVAL_TIME]],
+        )
+
+
+def _iter_scalar_tasks(recording: _EarthquakeRecording, split: Split) -> Iterator[Task]:
+    """Ask for the magnitude, the distance and the depth, each on the whole recording.
+
+    Yields:
+        The task on the magnitude if its scale is known, the one on the distance, and the one on the depth if the
+        station is near enough.
+    """
+    if recording.magnitude_scale is not None:
+        yield ScalarPredictionTask(
+            inputs=[recording.record],
+            prompt=_MAGNITUDE_PROMPT,
+            input_annotations=[recording.magnitude_scale],
+            target_annotations=[recording.magnitude],
+            target_name="magnitude",
+            split=split,
+            annotations=[_QUESTION_TYPE_ANNOTATIONS[QuestionType.MAGNITUDE]],
+        )
+    yield ScalarPredictionTask(
+        inputs=[recording.record],
+        prompt=_DISTANCE_PROMPT,
+        target_annotations=[recording.distance],
+        target_name="distance",
+        unit="km",
+        split=split,
+        annotations=[_QUESTION_TYPE_ANNOTATIONS[QuestionType.DISTANCE]],
+    )
+    # A depth of 0 mostly means that the catalog states none, and a depth above sea level is negative. Neither passes.
+    if recording.depth is not None and _read_km(recording.distance) <= _MAX_DISTANCE_PER_DEPTH * _read_km(
+        recording.depth
+    ):
+        yield ScalarPredictionTask(
+            inputs=[recording.record],
+            prompt=_DEPTH_PROMPT,
+            input_annotations=[recording.distance],
+            target_annotations=[recording.depth],
+            target_name="depth",
+            unit="km",
+            split=split,
+            annotations=[_QUESTION_TYPE_ANNOTATIONS[QuestionType.DEPTH]],
         )
 
 
@@ -270,6 +399,7 @@ def _build_arriving_waves_task(
         label_set=_ARRIVING_WAVES,
         scope=window,
         split=split,
+        annotations=[_QUESTION_TYPE_ANNOTATIONS[QuestionType.WINDOWED_ARRIVING_WAVES]],
     )
 
 

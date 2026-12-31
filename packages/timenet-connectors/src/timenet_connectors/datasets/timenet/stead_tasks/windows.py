@@ -22,6 +22,9 @@ there, and a window that starts early mostly holds only the P arrival, so the fa
 _NOISE_FADE_US = 3 * US_PER_S
 """The same for noise recordings, whose fade is longer. It would show that no wave arrives."""
 
+RECORDING_WITHOUT_FADES = TimeInterval.micros(_NOISE_FADE_US, _RECORDING_US - _NOISE_FADE_US)
+"""What a task that asks for earthquake or noise shows. It is the same for both, or its length would tell them apart."""
+
 WINDOW_LENGTHS_US = tuple(seconds * US_PER_S for seconds in range(5, 16))
 """The possible window lengths: 5 to 15 whole seconds."""
 

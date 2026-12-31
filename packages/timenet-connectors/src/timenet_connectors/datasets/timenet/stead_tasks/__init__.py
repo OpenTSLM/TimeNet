@@ -1,4 +1,4 @@
-"""STEAD tasks: which waves arrive in a window, when they arrive, and how far away the earthquake is."""
+"""STEAD tasks: seven types of questions about the recordings of STEAD, with a split."""
 
 from timenet_connectors.datasets.timenet.stead_tasks.connector import (
     CONNECTOR as CONNECTOR,

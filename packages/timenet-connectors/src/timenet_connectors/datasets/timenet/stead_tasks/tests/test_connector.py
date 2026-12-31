@@ -25,18 +25,21 @@ from timenet.types import (
 )
 from timenet_connectors.datasets.smousavi05.stead.connector import SteadConnector, SteadSource
 from timenet_connectors.datasets.smousavi05.stead.source_data import EarthquakeCells, TraceRow
-from timenet_connectors.datasets.timenet.stead_tasks.connector import SteadTasksConnector
+from timenet_connectors.datasets.timenet.stead_tasks.connector import QuestionType, SteadTasksConnector
 
 
 # A synthetic STEAD release: 20 hours of one day, each with an earthquake at two stations. Every second hour also has a
-# noise recording, so that the split has to balance the noise. One more noise recording is from an accelerometer. Every
-# value in it is invented.
+# noise recording, so that the split has to balance the noise. Two more noise recordings are from instruments that only
+# noise has: an accelerometer, and a station with one component that stands for all three. Every value in it is invented.
 _N_HOURS = 20
 _COLUMNS = [name for name in TraceRow.model_fields if name != "earthquake"] + list(EarthquakeCells.model_fields)
 
 # Each has a P and an S arrival, in samples of 10 ms. The first can give every answer. In the second, S arrives
 # too late after P for a window with both waves, and near the end of the recording.
 _ARRIVALS = {"NEAR": (700, 1200), "FAR": (2000.25, 5000)}
+
+# In km. All stations are 102.09 km away, which is less than twice the first depth and more than twice the second.
+_DEPTHS = {"NEAR": "60.0", "FAR": "51.0"}
 
 # Station and hour, answer, start and end in seconds. If these change, every window of the release changes, so
 # the dataset needs a new version.
@@ -67,6 +70,9 @@ _WINDOWS_OF_THE_FIRST_TWO_HOURS = [
     ("QUIET 00", "", 24.71, 34.71),
     ("QUIET 00", "", 40.74, 52.74),
 ]
+
+
+_WINDOWED_QUESTION_TYPES = (QuestionType.WINDOWED_ARRIVING_WAVES, QuestionType.WINDOWED_ARRIVAL_TIME)
 
 
 def _noise_row(hour: int, station: str = "QUIET", channel: str = "HH") -> dict[str, str]:
@@ -101,7 +107,9 @@ def _earthquake_row(hour: int, station: str, **cells: str) -> dict[str, str]:
             "source_id": str(hour),
             "source_latitude_deg": "11.0",
             "source_longitude_deg": "-20.0",
+            "source_depth_km": _DEPTHS[station],
             "source_magnitude": "3.6",
+            "source_magnitude_type": "ml",
             "source_distance_deg": "0.92",
             "source_distance_km": "102.09",
             "path_back_azimuth_deg": "159.3",
@@ -118,8 +126,12 @@ def _convert_parent(root: Path, rows: list[dict[str, str]]) -> TimeFDataset:
         writer = csv.DictWriter(handle, _COLUMNS, restval="")
         writer.writeheader()
         writer.writerows(row | {"trace_name": f"bucket0${index},:3,:6000"} for index, row in enumerate(rows))
+    samples = np.random.default_rng(0).normal(size=(len(rows), 3, 6000)).astype(np.float32)
+    for index, row in enumerate(rows):
+        if row["station_code"] == "COPIED":
+            samples[index] = samples[index, 0]
     with h5py.File(source.waveforms_path, "w") as file:
-        file["data/bucket0"] = np.random.default_rng(0).normal(size=(len(rows), 3, 6000)).astype(np.float32)
+        file["data/bucket0"] = samples
     return SteadConnector().convert(source)
 
 
@@ -134,7 +146,7 @@ def _composed(root: Path, rows: list[dict[str, str]]) -> Generator[TimeFDataset]
 
 @pytest.fixture(scope="module")
 def dataset(tmp_path_factory: pytest.TempPathFactory) -> Generator[TimeFDataset]:
-    rows = [_noise_row(0, "SHAKER", "HN")]
+    rows = [_noise_row(0, "SHAKER", "HN"), _noise_row(0, "COPIED")]
     for hour in range(_N_HOURS):
         rows += [_earthquake_row(hour, "NEAR"), _earthquake_row(hour, "FAR")]
         if hour % 2 == 0:
@@ -147,9 +159,17 @@ def _station(record: Record) -> object:
     return next(read_value(one.value) for one in record.annotations if one.key == "station_code")
 
 
-def _tasks_of_station(dataset: TimeFDataset, station: str, task_type: type[Task]) -> list[Task]:
+def _question_type(task: Task) -> object:
+    (annotation,) = task.annotations
+    assert annotation.key == "question_type"
+    return read_value(annotation.value)
+
+
+def _tasks_of_station(dataset: TimeFDataset, station: str, question_type: QuestionType) -> list[Task]:
     return [
-        task for task in dataset.iter_tasks() if isinstance(task, task_type) and _station(task.inputs[0]) == station
+        task
+        for task in dataset.iter_tasks()
+        if _question_type(task) == question_type and _station(task.inputs[0]) == station
     ]
 
 
@@ -178,7 +198,7 @@ def _waves_in_window(window: TimeInterval, station: str) -> tuple[str, ...]:
     )
 
 
-def test_accelerometer_recordings_are_left_out(dataset):
+def test_noise_that_the_instrument_gives_away_is_left_out(dataset):
     assert {_station(record) for record in dataset.records} == {"NEAR", "FAR", "QUIET"}
 
 
@@ -187,7 +207,7 @@ def test_accelerometer_recordings_are_left_out(dataset):
     [("NEAR", {(), ("P",), ("S",), ("P", "S")}), ("FAR", {(), ("P",), ("S",)})],
 )
 def test_a_recording_gives_one_window_for_each_answer_it_can_give(dataset, station, answers):
-    tasks = _tasks_of_station(dataset, station, ClassificationTask)
+    tasks = _tasks_of_station(dataset, station, QuestionType.WINDOWED_ARRIVING_WAVES)
     assert {_answer(task) for task in tasks} == answers
     assert all(isinstance(task, ClassificationTask) and task.label_set.multi_label for task in tasks)
     # Only half of the recordings, picked by a hash, give a window without an arrival.
@@ -203,23 +223,23 @@ def test_a_recording_gives_one_window_for_each_answer_it_can_give(dataset, stati
 
 def test_no_window_is_near_an_arrival_or_in_the_fade_of_a_recording(dataset):
     for task in dataset.iter_tasks():
-        if isinstance(task, ScalarPredictionTask):
+        if _question_type(task) not in _WINDOWED_QUESTION_TYPES:
             continue
         window = _window(task)
         assert 5 * US_PER_S <= window.end_us - window.start_us <= 15 * US_PER_S
         assert window.start_us >= 1.5 * US_PER_S
         assert window.end_us <= 58.5 * US_PER_S
-    for task in _tasks_of_station(dataset, "QUIET", ClassificationTask):
+    for task in _tasks_of_station(dataset, "QUIET", QuestionType.WINDOWED_ARRIVING_WAVES):
         assert _window(task).start_us >= 3 * US_PER_S
         assert _window(task).end_us <= 57 * US_PER_S
     for station, samples in _ARRIVALS.items():
-        for task in _tasks_of_station(dataset, station, ClassificationTask):
+        for task in _tasks_of_station(dataset, station, QuestionType.WINDOWED_ARRIVING_WAVES):
             edges = (_window(task).start_us, _window(task).end_us)
             assert min(abs(edge - sample * 10_000) for edge in edges for sample in samples) >= US_PER_S / 2
 
 
 def test_a_noise_recording_gives_three_windows_without_an_arrival_that_do_not_overlap(dataset):
-    tasks = _tasks_of_station(dataset, "QUIET", ClassificationTask)
+    tasks = _tasks_of_station(dataset, "QUIET", QuestionType.WINDOWED_ARRIVING_WAVES)
     assert len(tasks) == 3 * _N_HOURS // 2
     assert {_answer(task) for task in tasks} == {()}
     for first, second, third in zip(tasks[::3], tasks[1::3], tasks[2::3], strict=True):
@@ -229,7 +249,7 @@ def test_a_noise_recording_gives_three_windows_without_an_arrival_that_do_not_ov
 
 
 def test_each_arrival_is_asked_for_in_a_window_that_holds_it(dataset):
-    tasks = _tasks_of_station(dataset, "FAR", TemporalLocalizationTask)
+    tasks = _tasks_of_station(dataset, "FAR", QuestionType.WINDOWED_ARRIVAL_TIME)
     assert len(tasks) == 2 * _N_HOURS
     for task, (wave, at_us) in zip(tasks, [("P", 20_002_500), ("S", 50_000_000)] * _N_HOURS, strict=True):
         assert task.prompt is not None
@@ -241,12 +261,74 @@ def test_each_arrival_is_asked_for_in_a_window_that_holds_it(dataset):
         assert _window(task).start_us < at_us < _window(task).end_us
 
 
-def test_the_distance_is_asked_for_on_the_whole_recording(dataset):
-    tasks = _tasks_of_station(dataset, "NEAR", ScalarPredictionTask)
+@pytest.mark.parametrize(
+    ("station", "question_types"),
+    [
+        ("NEAR", list(QuestionType)),
+        ("FAR", [question_type for question_type in QuestionType if question_type != QuestionType.DEPTH]),
+        ("QUIET", [QuestionType.EARTHQUAKE_DETECTION, QuestionType.WINDOWED_ARRIVING_WAVES]),
+    ],
+)
+def test_a_recording_gives_each_question_that_its_labels_can_answer(dataset, station, question_types):
+    for question_type in QuestionType:
+        assert bool(_tasks_of_station(dataset, station, question_type)) == (question_type in question_types)
+
+
+@pytest.mark.parametrize(
+    ("station", "answer", "n_recordings"),
+    [("NEAR", "earthquake", _N_HOURS), ("FAR", "earthquake", _N_HOURS), ("QUIET", "noise", _N_HOURS // 2)],
+)
+def test_detection_shows_the_same_part_of_every_recording(dataset, station, answer, n_recordings):
+    tasks = _tasks_of_station(dataset, station, QuestionType.EARTHQUAKE_DETECTION)
+    assert [_answer(task) for task in tasks] == [(answer,)] * n_recordings
+    assert {task.scope for task in tasks} == {TimeInterval.seconds(3, 57)}
+
+
+def test_both_arrivals_are_asked_for_on_the_whole_recording(dataset):
+    tasks = _tasks_of_station(dataset, "FAR", QuestionType.BOTH_ARRIVAL_TIMES)
     assert len(tasks) == _N_HOURS
     for task in tasks:
+        assert isinstance(task, TemporalLocalizationTask)
+        assert task.mode is LocalizationMode.SPARSE
         assert task.scope is None
-        assert [(one.key, one.value, one.unit) for one in task.target_annotations] == [("distance", 102.09, "km")]
+        assert [(one.key, one.span) for one in task.target_annotations] == [
+            ("p_arrival", TimePoint.micros(20_002_500)),
+            ("s_arrival", TimePoint.micros(50_000_000)),
+        ]
+
+
+@pytest.mark.parametrize(
+    ("question_type", "given", "answer"),
+    [
+        (QuestionType.MAGNITUDE, [("magnitude_scale", "ml", None)], ("magnitude", 3.6, None)),
+        (QuestionType.DISTANCE, [], ("distance", 102.09, "km")),
+        (QuestionType.DEPTH, [("distance", 102.09, "km")], ("depth", 60.0, "km")),
+    ],
+)
+def test_a_number_is_asked_for_on_the_whole_recording(dataset, question_type, given, answer):
+    tasks = _tasks_of_station(dataset, "NEAR", question_type)
+    assert len(tasks) == _N_HOURS
+    for task in tasks:
+        assert isinstance(task, ScalarPredictionTask)
+        assert task.scope is None
+        assert [(one.key, read_value(one.value), one.unit) for one in task.input_annotations] == given
+        assert [(one.key, one.value, one.unit) for one in task.target_annotations] == [answer]
+        assert (task.target_name, task.unit) == (answer[0], answer[2])
+
+
+@pytest.mark.parametrize(
+    ("cells", "question_type"),
+    [
+        ({"source_magnitude_type": "none"}, QuestionType.MAGNITUDE),
+        ({"source_depth_km": "None"}, QuestionType.DEPTH),
+        ({"source_depth_km": "0.0"}, QuestionType.DEPTH),
+        ({"source_depth_km": "-1.2"}, QuestionType.DEPTH),
+    ],
+)
+def test_a_label_that_cannot_be_asked_for_gives_no_task(tmp_path, cells, question_type):
+    with _composed(tmp_path, [_earthquake_row(hour, "NEAR", **cells) for hour in range(10)]) as child:
+        assert _tasks_of_station(child, "NEAR", question_type) == []
+        assert len(_tasks_of_station(child, "NEAR", QuestionType.DISTANCE)) == 10
 
 
 def test_recordings_of_one_hour_share_a_split_and_every_split_has_earthquakes_and_noise(dataset):
@@ -278,7 +360,7 @@ def test_every_build_picks_the_same_windows(dataset):
         )
         for task in dataset.iter_tasks()
         for hour in ("00", "01")
-        if not isinstance(task, ScalarPredictionTask)
+        if _question_type(task) in _WINDOWED_QUESTION_TYPES
         and f"_20150101{hour}_" in str(task.inputs[0].metadata["trace_name"])
     ]
     assert sorted(windows) == _WINDOWS_OF_THE_FIRST_TWO_HOURS
@@ -289,7 +371,7 @@ def test_an_arrival_too_close_to_the_edge_of_a_recording_has_no_task(tmp_path):
     with _composed(
         tmp_path, [_earthquake_row(hour, "FAR", trace_p_arrival_sample="100") for hour in range(10)]
     ) as child:
-        tasks = _tasks_of_station(child, "FAR", TemporalLocalizationTask)
+        tasks = _tasks_of_station(child, "FAR", QuestionType.WINDOWED_ARRIVAL_TIME)
     assert [task.targets for task in tasks] == [(TimePoint.micros(50_000_000),)] * 10
 
 

@@ -4,13 +4,16 @@ dataset_id: timenet/stead-tasks
 dataset_version: 1.0.0
 name: STEAD Tasks
 description: >-
-  Tasks on short windows of the seismograms of smousavi05/stead, mainly to train models. The parent
-  release asks for the labels of STEAD on whole recordings of 60 s and has no split. This release cuts
-  windows of 5 to 15 s, asks which waves arrive in them and when, asks for the distance of the
-  earthquake, and adds a split. Accelerometer recordings are left out, because all of them are noise.
+  Seven types of questions about the seismograms of smousavi05/stead, mainly to train models. The
+  parent release holds the recordings and labels of STEAD, without tasks or a split. This release asks
+  if a recording shows an earthquake or noise, which waves arrive in a window of 5 to 15 s and when, when
+  both waves arrive in the whole recording, and for the magnitude, the distance and the depth. The
+  annotation question_type of a task states its type. This release also adds a split. Noise recordings
+  that the instrument gives away are left out: those of accelerometers, and those with three identical
+  components.
 
   Know these limits before you use a score. Times count from the start of the recording, so the position
-  of a window hints at the answer: without the signal, it gives the right waves in 75 % of the test
+  of a window hints at the answer: without the signal, it gives the right waves in 74 % of the test
   windows. The split is by clock hour, so the same stations are in every split, and test recordings can
   closely resemble training recordings. This helps most with the distance. A model of the STEAD authors
   picked some of the arrivals; the source of each arrival annotation says who picked it. Some labels of
@@ -23,6 +26,7 @@ tags:
   - seismology
   - earthquake
   - phase-picking
+  - magnitude-estimation
 source_url: https://github.com/smousavi05/STEAD
 citation: >-
   Mousavi, S. M., Sheng, Y., Zhu, W., & Beroza, G. C. (2019). STanford EArthquake Dataset (STEAD):
