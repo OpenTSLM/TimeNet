@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from timenet.dataset import Record, RegularAxis, TimeFDataset
+from timenet.errors import TimeNetConnectorError
 from timenet.types import TimePoint, read_value
 from timenet_connectors.datasets.smousavi05.stead.connector import SteadConnector, SteadSource
 from timenet_connectors.datasets.smousavi05.stead.source_data import EarthquakeCells, TraceRow
@@ -200,3 +201,16 @@ def test_empty_cells_give_no_annotation_no_metadata_and_no_weight(dataset):
 def test_coda_end_is_an_annotation_unless_it_lies_after_the_last_sample(dataset, trace, coda_ends):
     annotations = _record(dataset, trace["trace_name_original"]).annotations
     assert [one.span for one in annotations if one.key == "coda_end"] == coda_ends
+
+
+@pytest.mark.parametrize(
+    ("cells", "message"),
+    [
+        ({"trace_s_arrival_sample": "600.0"}, "before the S wave"),
+        ({"trace_s_arrival_sample": "6000.0"}, "inside the trace"),
+        ({"trace_p_weight": "1.4"}, "trace_p_weight"),
+    ],
+)
+def test_impossible_pick_stops_the_build(tmp_path, cells, message):
+    with pytest.raises(TimeNetConnectorError, match=message):
+        SteadConnector().convert(_write_source(tmp_path, [_EARTHQUAKE | cells]))

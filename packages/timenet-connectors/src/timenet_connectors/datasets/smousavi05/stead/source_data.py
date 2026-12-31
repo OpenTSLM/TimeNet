@@ -4,13 +4,13 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 import re
-from typing import Literal
+from typing import Annotated, Literal
 
 import h5py
 from jaxtyping import Float32
 import numpy as np
 import pyarrow as pa
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from timenet.errors import TimeNetConnectorError
 from timenet_connectors.sources.readers import DataRow
@@ -25,6 +25,9 @@ COMPONENTS = ("Z", "N", "E")
 PickStatus = Literal["manual", "automatic", "autopicker"]
 """Who picked an arrival: an analyst, the software of a seismic network, or the authors' PhaseNet model."""
 
+PickWeight = Annotated[float, Field(ge=0, le=1)]
+"""The quality of a picked arrival."""
+
 _EMPTY_CELLS = frozenset({"", "None", "none"})
 """How the metadata table writes a missing value."""
 
@@ -37,11 +40,11 @@ class EarthquakeCells(DataRow):
 
     trace_p_arrival_sample: float
     trace_p_status: PickStatus
-    trace_p_weight: float | None = None
+    trace_p_weight: PickWeight | None = None
     path_p_travel_sec: float
     trace_s_arrival_sample: float
     trace_s_status: PickStatus
-    trace_s_weight: float | None = None
+    trace_s_weight: PickWeight | None = None
     source_id: str
     source_origin_time: str
     source_origin_uncertainty_sec: float | None = None
@@ -67,6 +70,12 @@ class EarthquakeCells(DataRow):
     def _strip_array_brackets(cls, cell: str) -> str:
         """Turn the printed NumPy array ``[[2896.]]`` into ``2896.``."""
         return cell.removeprefix("[[").removesuffix("]]")
+
+    @model_validator(mode="after")
+    def _check_p_arrives_before_s_in_the_trace(self) -> "EarthquakeCells":
+        if not 0 <= self.trace_p_arrival_sample < self.trace_s_arrival_sample < N_SAMPLES:
+            raise ValueError("the P wave must arrive before the S wave, and both inside the trace")
+        return self
 
 
 class TraceRow(DataRow):
