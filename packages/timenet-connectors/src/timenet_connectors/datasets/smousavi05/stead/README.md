@@ -24,10 +24,19 @@ in memory until it is written.
 
 ### The files come from SeisBench
 
-The authors publish STEAD on Google Drive. Drive refuses the file of the whole dataset to a download
-without a login when too many people have fetched it, so a build cannot depend on it. SeisBench
-publishes the same data as one table and one waveform file, without a login. The connector uses the
-backup server of SeisBench, because the main server did not answer in December 2026.
+The connector uses the backup server of SeisBench. These are the places that offer STEAD, as of
+December 2026:
+
+| source | files | caveats |
+| --- | --- | --- |
+| **[SeisBench, backup server](https://seisbench.gfz.de/mirror/datasets/stead/)** (used) | a table and a 91 GB waveform file | A converted copy, see below. SeisBench says that it is usually slower than the main server. |
+| [SeisBench, main server](https://hifis-storage.desy.de/Helmholtz/HelmholtzAI/SeisBench/datasets/stead/) | the same files | It did not answer. |
+| [Google Drive of the authors](https://github.com/smousavi05/STEAD), one file | an 85 GB zip | Drive refuses a download without a login when too many people have fetched the file. The zip has wrong sizes inside, so Python's `zipfile` cannot open it. |
+| [Google Drive of the authors](https://github.com/smousavi05/STEAD), six files | zips of 14 to 16 GB | Drive can refuse them in the same way. A build would have to merge them. |
+| [Kaggle](https://www.kaggle.com/datasets/isevilla/stanford-earthquake-dataset-stead) | the table and an 85 GB zip of the waveforms | Uploaded by a third party. The waveform file has the size and the CRC-32 checksum of the authors' file. |
+
+The links in the STEAD README go through a link shortener that blocks scripts. A script needs the
+address of the Drive file itself.
 
 For all 1,265,657 traces, the metadata matches the authors' `merge.csv` *(measured)*, except for one
 lost network code (see "What is left out") and the rounding of some coordinates and travel times. The
