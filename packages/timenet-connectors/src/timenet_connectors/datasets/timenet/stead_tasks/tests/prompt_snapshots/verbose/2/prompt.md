@@ -1,36 +1,36 @@
-# Task 1
+# Task 2
 
-A 9 s window of a noise recording, `109C.TA_201510210555_NO`. No wave arrives, so the reply is empty.
+A 6 s window of a noise recording, `109C.TA_201603041044_NO`. No wave arrives, so the reply is empty.
 
 `timenet/stead-tasks@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
 ## Input
 
 ```text
-Input: 9 s window.
+Input: 6 s window.
 Record 1:
   Source: Seismic station
 ```
 
-<!-- signal: E, 3.31-12.31 s, 900 values -->
+<!-- signal: E, 6.74-12.74 s, 600 values -->
 ![E](signal-1-E.svg)
 
 ```text
-    Channel E: Ground motion, unit count, 100 Hz, 3.31-12.31 s.
+    Channel E: Ground motion, unit count, 100 Hz, 6.74-12.74 s.
 ```
 
-<!-- signal: N, 3.31-12.31 s, 900 values -->
+<!-- signal: N, 6.74-12.74 s, 600 values -->
 ![N](signal-2-N.svg)
 
 ```text
-    Channel N: Ground motion, unit count, 100 Hz, 3.31-12.31 s.
+    Channel N: Ground motion, unit count, 100 Hz, 6.74-12.74 s.
 ```
 
-<!-- signal: Z, 3.31-12.31 s, 900 values -->
+<!-- signal: Z, 6.74-12.74 s, 600 values -->
 ![Z](signal-3-Z.svg)
 
 ```text
-    Channel Z: Ground motion, unit count, 100 Hz, 3.31-12.31 s.
+    Channel Z: Ground motion, unit count, 100 Hz, 6.74-12.74 s.
 ```
 
 ```text

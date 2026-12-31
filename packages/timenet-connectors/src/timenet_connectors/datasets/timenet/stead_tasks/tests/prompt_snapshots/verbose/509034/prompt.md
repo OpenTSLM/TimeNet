@@ -1,6 +1,6 @@
-# Task 422328
+# Task 509034
 
-The distance of the same earthquake, 102 km, asked for on the whole recording.
+The depth, 12.73 km. The prompt gives the distance.
 
 `timenet/stead-tasks@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
@@ -8,6 +8,7 @@ The distance of the same earthquake, 102 km, asked for on the whole recording.
 
 ```text
 Record 1:
+  distance: 18.03 km
   Source: Seismic station
 ```
 
@@ -33,12 +34,12 @@ Record 1:
 ```
 
 ```text
-Predict distance (km).
-How far is the seismic station from the epicenter of the earthquake, in km?
+Predict depth (km).
+The given distance is measured along the surface, from the station to the epicenter. How deep was the earthquake, in km?
 ```
 
 ## Target
 
 ```text
-distance: 102.09 km
+depth: 12.73 km
 ```

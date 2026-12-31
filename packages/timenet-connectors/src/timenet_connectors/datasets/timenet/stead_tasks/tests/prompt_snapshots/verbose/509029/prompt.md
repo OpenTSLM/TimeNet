@@ -1,36 +1,36 @@
-# Task 422326
+# Task 509029
 
-The P arrival of the same recording, in a 7 s window that starts at 4.05 s. The reply counts from the start of the recording, as the prompt asks.
+The P arrival in a 14 s window that starts at 2.77 s. The reply counts from the start of the recording, as the prompt asks.
 
 `timenet/stead-tasks@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
 ## Input
 
 ```text
-Input: 7 s window.
+Input: 14 s window.
 Record 1:
   Source: Seismic station
 ```
 
-<!-- signal: E, 4.05-11.05 s, 700 values -->
+<!-- signal: E, 2.77-16.77 s, 1400 values -->
 ![E](signal-1-E.svg)
 
 ```text
-    Channel E: Ground motion, unit count, 100 Hz, 4.05-11.05 s.
+    Channel E: Ground motion, unit count, 100 Hz, 2.77-16.77 s.
 ```
 
-<!-- signal: N, 4.05-11.05 s, 700 values -->
+<!-- signal: N, 2.77-16.77 s, 1400 values -->
 ![N](signal-2-N.svg)
 
 ```text
-    Channel N: Ground motion, unit count, 100 Hz, 4.05-11.05 s.
+    Channel N: Ground motion, unit count, 100 Hz, 2.77-16.77 s.
 ```
 
-<!-- signal: Z, 4.05-11.05 s, 700 values -->
+<!-- signal: Z, 2.77-16.77 s, 1400 values -->
 ![Z](signal-3-Z.svg)
 
 ```text
-    Channel Z: Ground motion, unit count, 100 Hz, 4.05-11.05 s.
+    Channel Z: Ground motion, unit count, 100 Hz, 2.77-16.77 s.
 ```
 
 ```text
@@ -41,5 +41,5 @@ Answer with the time of each event, one per line, such as "1-2 s" or "at 5 s". I
 ## Target
 
 ```text
-at 7 s
+at 5 s
 ```

@@ -1,36 +1,36 @@
-# Task 422325
+# Task 509028
 
-A 14 s window of `109C.TA_20060723155859_EV` that holds both arrivals: P at 7.00 s and S at 18.94 s of the recording.
+A 5 s window that holds both arrivals: P at 5.00 s and S at 7.67 s of the recording.
 
 `timenet/stead-tasks@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
 ## Input
 
 ```text
-Input: 14 s window.
+Input: 5 s window.
 Record 1:
   Source: Seismic station
 ```
 
-<!-- signal: E, 5.64-19.64 s, 1400 values -->
+<!-- signal: E, 4.25-9.25 s, 500 values -->
 ![E](signal-1-E.svg)
 
 ```text
-    Channel E: Ground motion, unit count, 100 Hz, 5.64-19.64 s.
+    Channel E: Ground motion, unit count, 100 Hz, 4.25-9.25 s.
 ```
 
-<!-- signal: N, 5.64-19.64 s, 1400 values -->
+<!-- signal: N, 4.25-9.25 s, 500 values -->
 ![N](signal-2-N.svg)
 
 ```text
-    Channel N: Ground motion, unit count, 100 Hz, 5.64-19.64 s.
+    Channel N: Ground motion, unit count, 100 Hz, 4.25-9.25 s.
 ```
 
-<!-- signal: Z, 5.64-19.64 s, 1400 values -->
+<!-- signal: Z, 4.25-9.25 s, 500 values -->
 ![Z](signal-3-Z.svg)
 
 ```text
-    Channel Z: Ground motion, unit count, 100 Hz, 5.64-19.64 s.
+    Channel Z: Ground motion, unit count, 100 Hz, 4.25-9.25 s.
 ```
 
 ```text
