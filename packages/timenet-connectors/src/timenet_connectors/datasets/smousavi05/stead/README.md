@@ -30,8 +30,8 @@ December 2026:
 | source | files | caveats |
 | --- | --- | --- |
 | **[SeisBench, backup server](https://seisbench.gfz.de/mirror/datasets/stead/)** (used) | a table and a 91 GB waveform file | A converted copy, see below. SeisBench says that it is usually slower than the main server. |
-| [SeisBench, main server](https://hifis-storage.desy.de/Helmholtz/HelmholtzAI/SeisBench/datasets/stead/) | the same files | It did not answer. |
-| [Google Drive of the authors](https://github.com/smousavi05/STEAD), one file | an 85 GB zip | Drive refuses a download without a login when too many people have fetched the file. The zip has wrong sizes inside, so Python's `zipfile` cannot open it. |
+| [SeisBench, main server](https://hifis-storage.desy.de/Helmholtz/HelmholtzAI/SeisBench/datasets/stead/) | the same files | As of 2026-12-31, it did not answer. |
+| [Google Drive of the authors](https://github.com/smousavi05/STEAD), one file | an 85 GB zip | Drive can refuse large files to a download without a login ("Quota exceeded"). The zip has wrong sizes inside, so Python's `zipfile` cannot open it. |
 | [Google Drive of the authors](https://github.com/smousavi05/STEAD), six files | zips of 14 to 16 GB | Drive can refuse them in the same way. A build would have to merge them. |
 | [Kaggle](https://www.kaggle.com/datasets/isevilla/stanford-earthquake-dataset-stead) | the table and an 85 GB zip of the waveforms | Uploaded by a third party. The waveform file has the size and the CRC-32 checksum of the authors' file. |
 
