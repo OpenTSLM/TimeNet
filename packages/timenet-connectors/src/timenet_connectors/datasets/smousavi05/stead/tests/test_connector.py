@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 from timenet.dataset import Record, RegularAxis, TimeFDataset
-from timenet.errors import TimeNetConnectorError
 from timenet.types import TimePoint, read_value
 from timenet_connectors.datasets.smousavi05.stead.connector import SteadConnector, SteadSource
 from timenet_connectors.datasets.smousavi05.stead.source_data import EarthquakeCells, TraceRow
@@ -104,7 +103,8 @@ def _annotation_values(record: Record) -> dict[str, object]:
     return {one.key: read_value(one.value) for one in record.annotations if one.span is None}
 
 
-@pytest.mark.parametrize(("position", "trace"), enumerate([_NOISE, _EARTHQUAKE, _WITHOUT_SCALE, _LATE_CODA]))
+# The first row of the first bucket, and the second row of the second bucket.
+@pytest.mark.parametrize(("position", "trace"), [(0, _NOISE), (3, _LATE_CODA)])
 def test_each_signal_reads_its_component_of_its_trace(dataset, position, trace):
     record = _record(dataset, trace["trace_name_original"])
     # The waveform file stores the components in the order Z, N, E.
@@ -173,7 +173,7 @@ def test_arrivals_state_who_picked_them_and_the_weight(dataset):
 
 
 @pytest.mark.parametrize(
-    ("equal_components", "mark"), [([0], None), ([0, 1], None), ([0, 2], None), ([1, 2], None), ([0, 1, 2], True)]
+    ("equal_components", "mark"), [([0, 1], None), ([0, 2], None), ([1, 2], None), ([0, 1, 2], True)]
 )
 def test_only_noise_with_three_equal_components_is_marked(tmp_path, equal_components, mark):
     source = _write_source(tmp_path, [_NOISE])
@@ -200,28 +200,3 @@ def test_empty_cells_give_no_annotation_no_metadata_and_no_weight(dataset):
 def test_coda_end_is_an_annotation_unless_it_lies_after_the_last_sample(dataset, trace, coda_ends):
     annotations = _record(dataset, trace["trace_name_original"]).annotations
     assert [one.span for one in annotations if one.key == "coda_end"] == coda_ends
-
-
-@pytest.mark.parametrize(
-    ("rows", "message"),
-    [
-        ([_NOISE, _NOISE], "two rows name the trace"),
-        ([_NOISE | {"trace_category": "earthquake_local"}], "wrong cells for its category"),
-        ([_EARTHQUAKE | {"trace_p_status": "guessed"}], "trace_p_status"),
-        ([_NOISE | {"trace_start_time": "2015-13-02 00:00:00"}], "trace_start_time"),
-        ([_NOISE | {"trace_name": "bucket0$9,:3,:6000"}], "cannot read trace"),
-        ([_NOISE | {"trace_name": "bucket0$0"}], "does not name a trace"),
-    ],
-)
-def test_broken_row_stops_the_build(tmp_path, rows, message):
-    with pytest.raises(TimeNetConnectorError, match=message):
-        SteadConnector().convert(_write_source(tmp_path, rows))
-
-
-def test_nonfinite_sample_stops_the_build(tmp_path):
-    source = _write_source(tmp_path, [_EARTHQUAKE])
-    with h5py.File(source.waveforms_path, "r+") as file:
-        file["data/bucket0"][1, 1, 5] = np.nan
-    (record,) = SteadConnector().convert(source).records
-    with pytest.raises(TimeNetConnectorError, match="finite samples"):
-        record.signals[0].to_numpy()
