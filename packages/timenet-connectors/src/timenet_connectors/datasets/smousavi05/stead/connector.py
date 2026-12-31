@@ -2,11 +2,10 @@
 
 SeisBench publishes STEAD as one metadata table and one waveform file. Each row of the table is one
 trace: 60 s of ground motion in three components, of a local earthquake or of noise. Each trace
-becomes one record. README.md states what the connector leaves out, and what is known to be wrong
-with the labels.
+becomes one record. The dataset has no tasks and no split. README.md states what the connector
+leaves out, and what is known to be wrong with the labels.
 """
 
-from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC
 from enum import StrEnum, unique
@@ -16,20 +15,7 @@ from pathlib import Path
 from timenet.connectors import BaseConnector
 from timenet.dataset import Record, RegularAxis, Signal, Source, TimeFDataset
 from timenet.errors import TimeNetConnectorError
-from timenet.types import (
-    Annotation,
-    ClassificationTask,
-    Label,
-    LabelSet,
-    LocalizationMode,
-    ScalarPredictionTask,
-    Task,
-    TemporalLocalizationTask,
-    TimeOrigin,
-    TimePoint,
-    TimeSeriesSpec,
-    ureg,
-)
+from timenet.types import Annotation, TimeOrigin, TimePoint, TimeSeriesSpec, ureg
 from timenet_connectors.datasets.smousavi05.stead.source_data import (
     COMPONENTS,
     N_SAMPLES,
@@ -71,24 +57,9 @@ class AnnotationKey(StrEnum):
     NETWORK_CODE = "network_code"
     STATION_CODE = "station_code"
     CHANNEL_CODE = "channel_code"
+    IDENTICAL_COMPONENTS = "identical_components"
+    """Marks a noise trace whose three components hold the same samples. No other trace has it."""
 
-
-_EARTHQUAKE = "earthquake"
-_NOISE = "noise"
-_TRACE_CATEGORIES = LabelSet(
-    [
-        Label(name=_EARTHQUAKE, description="The trace holds the P wave and the S wave of a local earthquake."),
-        Label(name=_NOISE, description="The trace holds no known earthquake."),
-    ],
-    annotations=[Annotation("name", value="trace_category")],
-)
-
-_CLASSIFICATION_PROMPT = "Does this seismogram show a local earthquake or only noise?"
-# The answer gives these keys as names, so the prompt states them.
-_LOCALIZATION_PROMPT = (
-    f"Locate the P arrival ({AnnotationKey.P_ARRIVAL}) and the S arrival ({AnnotationKey.S_ARRIVAL}) of the earthquake."
-)
-_MAGNITUDE_PROMPT = "What is the magnitude of the earthquake, on the given scale?"
 
 # The columns that stay in the record metadata as the release states them. The other earthquake
 # columns are annotations, except the back azimuth and the distance in degrees (see README.md).
@@ -179,6 +150,9 @@ def _build_record(row: TraceRow, reader: WaveformReader) -> Record:
     if row.earthquake is not None:
         annotations += _build_earthquake_annotations(row.trace_name_original, row.earthquake)
         metadata |= row.earthquake.model_dump(include=_EARTHQUAKE_METADATA_COLUMNS, exclude_none=True)
+    # Only noise can be affected (see README.md), so the build does not read the earthquake traces twice.
+    elif reader.has_identical_components(row.trace_name):
+        annotations.append(Annotation(AnnotationKey.IDENTICAL_COMPONENTS, value=True))
 
     signals = [
         Signal.from_loader(
@@ -199,34 +173,6 @@ def _build_record(row: TraceRow, reader: WaveformReader) -> Record:
     )
 
 
-def _iter_record_tasks(record: Record) -> Iterator[Task]:
-    """Give the tasks of one trace. A noise trace has only the classification task."""
-    annotations = {annotation.key: annotation for annotation in record.annotations}
-    yield ClassificationTask(
-        inputs=[record],
-        prompt=_CLASSIFICATION_PROMPT,
-        targets=_EARTHQUAKE if AnnotationKey.P_ARRIVAL in annotations else _NOISE,
-        label_set=_TRACE_CATEGORIES,
-    )
-    if AnnotationKey.P_ARRIVAL in annotations:
-        yield TemporalLocalizationTask(
-            inputs=[record],
-            prompt=_LOCALIZATION_PROMPT,
-            # The coda end is no target: a fifth of them are limits of the algorithm (see README.md).
-            target_annotations=[annotations[AnnotationKey.P_ARRIVAL], annotations[AnnotationKey.S_ARRIVAL]],
-            # Some traces hold a second earthquake that the release does not mark (see README.md).
-            mode=LocalizationMode.SPARSE,
-        )
-    if AnnotationKey.MAGNITUDE_SCALE in annotations:
-        yield ScalarPredictionTask(
-            inputs=[record],
-            prompt=_MAGNITUDE_PROMPT,
-            input_annotations=[annotations[AnnotationKey.MAGNITUDE_SCALE]],
-            target_annotations=[annotations[AnnotationKey.MAGNITUDE]],
-            target_name="magnitude",
-        )
-
-
 class SteadConnector(BaseConnector[SteadSource]):
     """Connector for STEAD, the Stanford Earthquake Dataset, from its SeisBench copy."""
 
@@ -241,13 +187,14 @@ class SteadConnector(BaseConnector[SteadSource]):
         return SteadSource(metadata_path=metadata_path, waveforms_path=waveforms_path)
 
     def convert(self, source: SteadSource) -> TimeFDataset:
-        """Build one record for each trace, and stream its tasks.
+        """Build one record for each trace, without tasks.
 
         Returns:
             The dataset, with lazy signals.
 
         Raises:
-            TimeNetConnectorError: If a row does not fit the table's schema, or two rows name the same trace.
+            TimeNetConnectorError: If a row does not fit the table's schema, two rows name the same trace, or a noise
+                trace cannot be read.
         """
         dataset = TimeFDataset(metadata=self.metadata())
         reader = WaveformReader(source.waveforms_path)
@@ -257,11 +204,6 @@ class SteadConnector(BaseConnector[SteadSource]):
                 raise TimeNetConnectorError(f"{source.metadata_path}: two rows name the trace {row.trace_name!r}")
             seen_trace_names.add(row.trace_name)
             dataset.add_record(_build_record(row, reader))
-
-        dataset.set_task_stream(
-            (ClassificationTask, TemporalLocalizationTask, ScalarPredictionTask),
-            lambda: (task for record in dataset.records for task in _iter_record_tasks(record)),
-        )
         return dataset
 
 

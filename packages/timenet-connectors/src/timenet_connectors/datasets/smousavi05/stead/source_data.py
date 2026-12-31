@@ -111,6 +111,11 @@ class WaveformReader:
         """Read the samples of one component of a trace, named as SeisBench names it."""
         return pa.array(self._cached_trace(trace_name)[COMPONENTS.index(component)], type=pa.float32())
 
+    def has_identical_components(self, trace_name: str) -> bool:
+        """Tell whether the three components of a trace hold the same samples."""
+        samples = self._cached_trace(trace_name)
+        return bool((samples == samples[0]).all())
+
     def _read_trace(self, trace_name: str) -> Float32[np.ndarray, "3 6000"]:
         location = _WAVEFORM_LOCATION.fullmatch(trace_name)
         if location is None:

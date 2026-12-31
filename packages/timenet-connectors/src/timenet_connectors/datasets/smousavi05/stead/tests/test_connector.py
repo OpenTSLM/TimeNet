@@ -7,15 +7,7 @@ import pytest
 
 from timenet.dataset import Record, RegularAxis, TimeFDataset
 from timenet.errors import TimeNetConnectorError
-from timenet.types import (
-    ClassificationTask,
-    LocalizationMode,
-    ScalarPredictionTask,
-    Task,
-    TemporalLocalizationTask,
-    TimePoint,
-    read_value,
-)
+from timenet.types import TimePoint, read_value
 from timenet_connectors.datasets.smousavi05.stead.connector import SteadConnector, SteadSource
 from timenet_connectors.datasets.smousavi05.stead.source_data import EarthquakeCells, TraceRow
 
@@ -107,15 +99,6 @@ def _record(dataset: TimeFDataset, trace_name: str) -> Record:
     return next(record for record in dataset.records if record.metadata["trace_name"] == trace_name)
 
 
-def _tasks(dataset: TimeFDataset, trace: dict[str, str]) -> list[Task]:
-    record = _record(dataset, trace["trace_name_original"])
-    return [task for task in dataset.iter_tasks() if task.inputs == (record,)]
-
-
-def _targets(task: Task) -> list[object]:
-    return [read_value(target) for target in task.targets or ()]
-
-
 def _annotation_values(record: Record) -> dict[str, object]:
     return {one.key: read_value(one.value) for one in record.annotations if one.span is None}
 
@@ -167,36 +150,25 @@ def test_earthquake_record_states_the_release_values(dataset):
     }
 
 
-def test_earthquake_tasks_ask_for_category_arrivals_and_magnitude(dataset):
-    classification, localization, magnitude = _tasks(dataset, _EARTHQUAKE)
-    assert isinstance(classification, ClassificationTask)
-    assert _targets(classification) == ["earthquake"]
-
-    assert isinstance(localization, TemporalLocalizationTask)
-    assert localization.mode is LocalizationMode.SPARSE
-    assert read_value(localization.prompt) == (
-        "Locate the P arrival (p_arrival) and the S arrival (s_arrival) of the earthquake."
-    )
-    assert [(one.key, one.span, one.source, one.occurrence_metadata) for one in localization.target_annotations] == [
+def test_arrivals_state_who_picked_them_and_the_weight(dataset):
+    annotations = _record(dataset, _EARTHQUAKE["trace_name_original"]).annotations
+    assert [
+        (one.key, one.span, one.source, one.occurrence_metadata) for one in annotations if one.key.endswith("_arrival")
+    ] == [
         ("p_arrival", TimePoint.micros(7_000_000), "manual", {"weight": 0.5}),
         ("s_arrival", TimePoint.micros(18_942_500), "autopicker", {"weight": 0.9}),
     ]
 
-    assert isinstance(magnitude, ScalarPredictionTask)
-    assert "magnitude" in str(read_value(magnitude.prompt))
-    assert [read_value(one.value) for one in magnitude.input_annotations] == ["ml"]
-    assert [one.value for one in magnitude.target_annotations] == [3.6]
 
-
-def test_noise_trace_has_only_the_classification_task(dataset):
-    (classification,) = _tasks(dataset, _NOISE)
-    assert isinstance(classification, ClassificationTask)
-    assert _targets(classification) == ["noise"]
-
-
-def test_trace_without_magnitude_scale_has_no_magnitude_task(dataset):
-    task_types = [type(task) for task in _tasks(dataset, _WITHOUT_SCALE)]
-    assert task_types == [ClassificationTask, TemporalLocalizationTask]
+def test_only_a_noise_trace_with_three_equal_components_is_marked(tmp_path):
+    copied = _NOISE | {"trace_name": "bucket0$1,:3,:6000", "trace_name_original": "BBB.XX_201501010000_NO"}
+    source = _write_source(tmp_path, [_NOISE, copied])
+    with h5py.File(source.waveforms_path, "r+") as file:
+        file["data/bucket0"][1] = _SAMPLES[1, 0]
+    values = [
+        _annotation_values(record).get("identical_components") for record in SteadConnector().convert(source).records
+    ]
+    assert values == [None, True]
 
 
 def test_empty_cells_give_no_annotation_and_no_weight(dataset):
@@ -226,9 +198,9 @@ def test_broken_row_stops_the_build(tmp_path, rows, message):
 
 
 def test_nonfinite_sample_stops_the_build(tmp_path):
-    source = _write_source(tmp_path, [_NOISE])
+    source = _write_source(tmp_path, [_EARTHQUAKE])
     with h5py.File(source.waveforms_path, "r+") as file:
-        file["data/bucket0"][0, 1, 5] = np.nan
+        file["data/bucket0"][1, 1, 5] = np.nan
     (record,) = SteadConnector().convert(source).records
     with pytest.raises(TimeNetConnectorError, match="finite samples"):
         record.signals[0].to_numpy()
