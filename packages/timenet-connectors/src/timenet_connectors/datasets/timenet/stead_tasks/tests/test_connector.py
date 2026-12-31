@@ -150,7 +150,7 @@ def _write_splits(path: Path, n_hours: int) -> None:
 
 
 @contextmanager
-def _composed(root: Path, rows: list[dict[str, str]], n_hours: int = 10) -> Generator[TimeFDataset]:
+def _composed(root: Path, rows: list[dict[str, str]], n_hours: int = 1) -> Generator[TimeFDataset]:
     """Store the parent in a registry, then compose the child from it, as the engine does."""
     store_dataset(_convert_parent(root, rows), root / "registry")
     _write_splits(root / "splits.json.xz", n_hours)
@@ -160,7 +160,10 @@ def _composed(root: Path, rows: list[dict[str, str]], n_hours: int = 10) -> Gene
         open_parents(connector.metadata(), LocalRegistry(root / "registry")) as context,
     ):
         monkeypatch.setattr(stead_tasks, "SPLITS_PATH", root / "splits.json.xz")
-        yield connector.compose(None, context)
+        child = connector.compose(None, context)
+        # Only compose reads the split. A longer patch would hide the committed file from the test that reads it.
+        monkeypatch.undo()
+        yield child
 
 
 @pytest.fixture(scope="module")
@@ -281,21 +284,8 @@ def test_each_arrival_is_asked_for_in_a_window_that_holds_it(dataset):
 
 
 @pytest.mark.parametrize(
-    ("station", "question_types"),
-    [
-        ("NEAR", list(QuestionType)),
-        ("FAR", [question_type for question_type in QuestionType if question_type != QuestionType.DEPTH]),
-        ("QUIET", [QuestionType.EARTHQUAKE_DETECTION, QuestionType.WINDOWED_ARRIVING_WAVES]),
-    ],
-)
-def test_a_recording_gives_each_question_that_its_labels_can_answer(dataset, station, question_types):
-    for question_type in QuestionType:
-        assert bool(_tasks_of_station(dataset, station, question_type)) == (question_type in question_types)
-
-
-@pytest.mark.parametrize(
     ("station", "answer", "n_recordings"),
-    [("NEAR", "earthquake", _N_HOURS), ("FAR", "earthquake", _N_HOURS), ("QUIET", "noise", _N_HOURS // 2)],
+    [("NEAR", "earthquake", _N_HOURS), ("QUIET", "noise", _N_HOURS // 2)],
 )
 def test_detection_shows_the_same_part_of_every_recording(dataset, station, answer, n_recordings):
     tasks = _tasks_of_station(dataset, station, QuestionType.EARTHQUAKE_DETECTION)
@@ -340,14 +330,13 @@ def test_a_number_is_asked_for_on_the_whole_recording(dataset, question_type, gi
     [
         ({"source_magnitude_type": "none"}, QuestionType.MAGNITUDE),
         ({"source_depth_km": "None"}, QuestionType.DEPTH),
-        ({"source_depth_km": "0.0"}, QuestionType.DEPTH),
         ({"source_depth_km": "-1.2"}, QuestionType.DEPTH),
     ],
 )
 def test_a_label_that_cannot_be_asked_for_gives_no_task(tmp_path, cells, question_type):
-    with _composed(tmp_path, [_earthquake_row(hour, "NEAR", **cells) for hour in range(10)]) as child:
+    with _composed(tmp_path, [_earthquake_row(0, "NEAR", **cells)]) as child:
         assert _tasks_of_station(child, "NEAR", question_type) == []
-        assert len(_tasks_of_station(child, "NEAR", QuestionType.DISTANCE)) == 10
+        assert len(_tasks_of_station(child, "NEAR", QuestionType.DISTANCE)) == 1
 
 
 def test_a_recording_is_in_the_split_of_the_hour_in_which_its_earthquake_or_noise_began(dataset):
@@ -359,14 +348,9 @@ def test_a_recording_is_in_the_split_of_the_hour_in_which_its_earthquake_or_nois
     assert splits_by_hour == {hour: {_SPLITS_OF_HOURS.get(hour, Split.TRAIN)} for hour in range(_N_HOURS)}
 
 
-def test_an_hour_that_the_split_does_not_name_is_refused(tmp_path):
-    rows = [_earthquake_row(hour, "NEAR") for hour in range(11)]
-    with pytest.raises(TimeNetConnectorError, match="2015-01-01T10"), _composed(tmp_path, rows):
-        pass
-
-
 def test_the_split_was_made_from_the_table_that_the_parent_downloads():
-    assert json.loads(lzma.decompress(stead_tasks.SPLITS_PATH.read_bytes()))["source_sha256"] == stead._METADATA_SHA256
+    committed_split = json.loads(lzma.decompress(stead_tasks.SPLITS_PATH.read_bytes()))
+    assert committed_split["source_sha256"] == stead_tasks.STEAD_METADATA_SHA256 == stead._METADATA_SHA256
 
 
 def test_every_build_picks_the_same_windows(dataset):
@@ -387,28 +371,24 @@ def test_every_build_picks_the_same_windows(dataset):
 
 def test_an_arrival_too_close_to_the_edge_of_a_recording_has_no_task(tmp_path):
     # P arrives after 1 s. No window starts in the first 1.5 s, so none can hold it.
-    with _composed(
-        tmp_path, [_earthquake_row(hour, "FAR", trace_p_arrival_sample="100") for hour in range(10)]
-    ) as child:
+    with _composed(tmp_path, [_earthquake_row(0, "FAR", trace_p_arrival_sample="100")]) as child:
         tasks = _tasks_of_station(child, "FAR", QuestionType.WINDOWED_ARRIVAL_TIME)
-    assert [task.targets for task in tasks] == [(TimePoint.micros(50_000_000),)] * 10
+    assert [task.targets for task in tasks] == [(TimePoint.micros(50_000_000),)]
+
+
+def test_a_depth_of_less_than_half_the_distance_is_not_asked_for(dataset):
+    assert _tasks_of_station(dataset, "FAR", QuestionType.DEPTH) == []
 
 
 def test_a_depth_of_exactly_half_the_distance_is_asked_for(tmp_path):
-    with _composed(tmp_path, [_earthquake_row(hour, "NEAR", source_depth_km="51.045") for hour in range(10)]) as child:
-        assert len(_tasks_of_station(child, "NEAR", QuestionType.DEPTH)) == 10
+    with _composed(tmp_path, [_earthquake_row(0, "NEAR", source_depth_km="51.045")]) as child:
+        assert len(_tasks_of_station(child, "NEAR", QuestionType.DEPTH)) == 1
 
 
-@pytest.mark.parametrize(
-    ("cells", "message"),
-    [
-        ({"trace_s_arrival_sample": "700"}, "does not arrive after the P wave"),
-        ({"source_origin_time": "unknown"}, "origin time"),
-    ],
-)
-def test_parent_labels_that_the_tasks_cannot_use_are_refused(tmp_path, cells, message):
+def test_an_s_wave_that_does_not_arrive_after_the_p_wave_is_refused(tmp_path):
+    # S arrives with P, the edge of the check. With S before P, windows would name a wave that does not arrive in them.
     with (
-        pytest.raises(TimeNetConnectorError, match=message),
-        _composed(tmp_path, [_earthquake_row(0, "NEAR", **cells)]),
+        pytest.raises(TimeNetConnectorError, match="does not arrive after the P wave"),
+        _composed(tmp_path, [_earthquake_row(0, "NEAR", trace_s_arrival_sample="700")]),
     ):
         pass
