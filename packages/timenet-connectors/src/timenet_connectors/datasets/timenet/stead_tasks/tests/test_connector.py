@@ -1,6 +1,8 @@
 from collections.abc import Generator
 from contextlib import contextmanager
 import csv
+import json
+import lzma
 from pathlib import Path
 
 import h5py
@@ -23,15 +25,19 @@ from timenet.types import (
     TimePoint,
     read_value,
 )
+from timenet_connectors.datasets.smousavi05.stead import connector as stead
 from timenet_connectors.datasets.smousavi05.stead.connector import SteadConnector, SteadSource
 from timenet_connectors.datasets.smousavi05.stead.source_data import EarthquakeCells, TraceRow
+from timenet_connectors.datasets.timenet.stead_tasks import connector as stead_tasks
 from timenet_connectors.datasets.timenet.stead_tasks.connector import QuestionType, SteadTasksConnector
 
 
 # A synthetic STEAD release: 20 hours of one day, each with an earthquake at two stations. Every second hour also has a
-# noise recording, so that the split has to balance the noise. Two more noise recordings are from instruments that only
+# noise recording. Two more noise recordings are from instruments that only
 # noise has: an accelerometer, and a station with one component that stands for all three. Every value in it is invented.
 _N_HOURS = 20
+_SPLITS_OF_HOURS = {4: Split.TEST, 5: Split.TEST, 14: Split.VALIDATION}
+"""The hours of the synthetic release that are not in the training split."""
 _COLUMNS = [name for name in TraceRow.model_fields if name != "earthquake"] + list(EarthquakeCells.model_fields)
 
 # Each has a P and an S arrival, in samples of 10 ms. The first can give every answer. In the second, S arrives
@@ -135,12 +141,25 @@ def _convert_parent(root: Path, rows: list[dict[str, str]]) -> TimeFDataset:
     return SteadConnector().convert(source)
 
 
+def _write_splits(path: Path, n_hours: int) -> None:
+    keys: dict[Split, list[str]] = {split: [] for split in Split}
+    for hour in range(n_hours):
+        keys[_SPLITS_OF_HOURS.get(hour, Split.TRAIN)].append(f"2015-01-01T{hour:02d}")
+    content = {"source_sha256": stead_tasks.STEAD_METADATA_SHA256} | {f"{split}_keys": keys[split] for split in Split}
+    path.write_bytes(lzma.compress(json.dumps(content).encode()))
+
+
 @contextmanager
-def _composed(root: Path, rows: list[dict[str, str]]) -> Generator[TimeFDataset]:
+def _composed(root: Path, rows: list[dict[str, str]], n_hours: int = 10) -> Generator[TimeFDataset]:
     """Store the parent in a registry, then compose the child from it, as the engine does."""
     store_dataset(_convert_parent(root, rows), root / "registry")
+    _write_splits(root / "splits.json.xz", n_hours)
     connector = SteadTasksConnector()
-    with open_parents(connector.metadata(), LocalRegistry(root / "registry")) as context:
+    with (
+        pytest.MonkeyPatch.context() as monkeypatch,
+        open_parents(connector.metadata(), LocalRegistry(root / "registry")) as context,
+    ):
+        monkeypatch.setattr(stead_tasks, "SPLITS_PATH", root / "splits.json.xz")
         yield connector.compose(None, context)
 
 
@@ -151,7 +170,7 @@ def dataset(tmp_path_factory: pytest.TempPathFactory) -> Generator[TimeFDataset]
         rows += [_earthquake_row(hour, "NEAR"), _earthquake_row(hour, "FAR")]
         if hour % 2 == 0:
             rows.append(_noise_row(hour))
-    with _composed(tmp_path_factory.mktemp("stead"), rows) as child:
+    with _composed(tmp_path_factory.mktemp("stead"), rows, _N_HOURS) as child:
         yield child
 
 
@@ -331,23 +350,23 @@ def test_a_label_that_cannot_be_asked_for_gives_no_task(tmp_path, cells, questio
         assert len(_tasks_of_station(child, "NEAR", QuestionType.DISTANCE)) == 10
 
 
-def test_recordings_of_one_hour_share_a_split_and_every_split_has_earthquakes_and_noise(dataset):
-    splits_by_hour: dict[str, set[Split | None]] = {}
-    stations_by_split: dict[Split | None, set[object]] = {}
+def test_a_recording_is_in_the_split_of_the_hour_in_which_its_earthquake_or_noise_began(dataset):
+    splits_by_hour: dict[int, set[Split | None]] = {}
     for task in dataset.iter_tasks():
-        record = task.inputs[0]
-        # The trace name holds the hour in which the earthquake or the noise recording began.
-        splits_by_hour.setdefault(str(record.metadata["trace_name"]).split("_")[1], set()).add(task.split)
-        stations_by_split.setdefault(task.split, set()).add(_station(record))
-    assert {len(splits) for splits in splits_by_hour.values()} == {1}
-    # If these hours change, the split of the release changes too, so the dataset needs a new version.
-    assert {hour: splits for hour, splits in splits_by_hour.items() if splits != {Split.TRAIN}} == {
-        "2015010105": {Split.TEST},
-        "2015010114": {Split.VALIDATION},
-        "2015010116": {Split.TEST},
-        "2015010119": {Split.VALIDATION},
-    }
-    assert all(stations == {"NEAR", "FAR", "QUIET"} for stations in stations_by_split.values())
+        # The trace name ends with the hour, as in NEAR.XX_2015010105_EV.
+        hour = int(str(task.inputs[0].metadata["trace_name"]).split("_")[1][-2:])
+        splits_by_hour.setdefault(hour, set()).add(task.split)
+    assert splits_by_hour == {hour: {_SPLITS_OF_HOURS.get(hour, Split.TRAIN)} for hour in range(_N_HOURS)}
+
+
+def test_an_hour_that_the_split_does_not_name_is_refused(tmp_path):
+    rows = [_earthquake_row(hour, "NEAR") for hour in range(11)]
+    with pytest.raises(TimeNetConnectorError, match="2015-01-01T10"), _composed(tmp_path, rows):
+        pass
+
+
+def test_the_split_was_made_from_the_table_that_the_parent_downloads():
+    assert json.loads(lzma.decompress(stead_tasks.SPLITS_PATH.read_bytes()))["source_sha256"] == stead._METADATA_SHA256
 
 
 def test_every_build_picks_the_same_windows(dataset):

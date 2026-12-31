@@ -177,8 +177,13 @@ above sea level *(measured)*.
 
 All recordings of one clock hour are in one split, 80/10/10. The hour is that of the origin time for
 an earthquake and that of the start of the recording for noise. So all recordings of one earthquake
-are in the same split, also when two catalogs gave it two ids. `StratifiedSplitter` draws the hours
-and gives each split the same share of noise.
+are in the same split, also when two catalogs gave it two ids. Each split has the same share of
+noise.
+
+`splits.json.xz` stores the split of each hour, and a build only reads it. So the split stays the
+same if recordings are left out later or a library changes. We ran `generate_splits.py` once to make
+the file with `StratifiedSplitter`. A build stops if the file does not name exactly the hours of the
+recordings.
 
 A few recordings of one station overlap across the end of an hour: 47 test and 46 validation
 recordings share some seconds with a recording of another split *(measured)*.

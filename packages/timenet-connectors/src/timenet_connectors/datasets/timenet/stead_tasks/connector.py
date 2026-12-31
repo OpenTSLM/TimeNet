@@ -42,8 +42,13 @@ from timenet_connectors.datasets.timenet.stead_tasks.windows import (
     pick_length_with_most_answers,
     pick_window,
 )
-from timenet_connectors.splitting import StratifiedSplitter
+from timenet_connectors.splitting import PrecomputedSplitter
 
+
+SPLITS_PATH = Path(__file__).with_name("splits.json.xz")
+"""The split of each clock hour, as generate_splits.py wrote it."""
+STEAD_METADATA_SHA256 = "9b9007406ebfef8c182060c8bb4266d29bbc433985f91f7e2dc476c8aca08efe"
+"""The digest of the table that the parent is built from. The split was made from this table."""
 
 # The annotation keys of the parent release, and its category of noise. Named here, not imported from the parent
 # connector, so that this connector does not load the parent's HDF5 code.
@@ -147,7 +152,7 @@ class _NoiseRecording:
     """The clock hour in which the recording began."""
 
 
-_Recording = _EarthquakeRecording | _NoiseRecording
+Recording = _EarthquakeRecording | _NoiseRecording
 
 
 class SteadTasksConnector(BaseConnector[None]):
@@ -161,16 +166,14 @@ class SteadTasksConnector(BaseConnector[None]):
         """Import the recordings of the parent that the tasks can use, and stream the tasks of each."""
         parent = context.parents[ParentAlias("stead")]
         dataset = TimeFDataset(metadata=self.metadata())
-        parent_ids = [record.id for record in parent.iter_records() if not _is_noise_by_instrument(record)]
+        parent_ids = [record.id for record in parent.iter_records() if not is_noise_by_instrument(record)]
         imported = dataset.import_from(parent, records=parent_ids)
-        recordings = [_read_recording(imported.records[parent_id]) for parent_id in parent_ids]
-        splits = StratifiedSplitter[_Recording](
-            train_folds=8,
-            validation_folds=1,
-            test_folds=1,
-            stratify_by=type,
-            group_by=lambda recording: recording.hour,
-        ).split(recordings)
+        recordings = [read_recording(imported.records[parent_id]) for parent_id in parent_ids]
+        splits = (
+            PrecomputedSplitter[Recording]
+            .from_file(SPLITS_PATH, source_sha256=STEAD_METADATA_SHA256, key=format_hour)
+            .split(recordings)
+        )
         # Noise windows take their lengths from the earthquakes, or a length would hint at noise.
         earthquake_window_lengths_us = [
             recording.window_length_us for recording in recordings if isinstance(recording, _EarthquakeRecording)
@@ -203,7 +206,7 @@ def _get_annotation(record: Record, key: str) -> Annotation:
     return annotation
 
 
-def _is_noise_by_instrument(record: Record) -> bool:
+def is_noise_by_instrument(record: Record) -> bool:
     """Tell whether the instrument alone shows that a recording is noise: no earthquake recording is like it."""
     channel_code = read_value(_get_annotation(record, _CHANNEL_CODE_KEY).value)
     return (
@@ -211,7 +214,7 @@ def _is_noise_by_instrument(record: Record) -> bool:
     )
 
 
-def _read_recording(record: Record) -> _Recording:
+def read_recording(record: Record) -> Recording:
     """Read what the parent states on one record."""
     trace_name = record.metadata.get("trace_name")
     if not isinstance(trace_name, str):
@@ -261,11 +264,16 @@ def _read_km(length: Annotation) -> float:
     return value
 
 
+def format_hour(recording: Recording) -> str:
+    """Write the clock hour of a recording as the split file names it, such as ``2018-01-15T05``."""
+    return recording.hour.strftime("%Y-%m-%dT%H")
+
+
 def _floor_to_hour(time: datetime) -> datetime:
     return time.replace(minute=0, second=0, microsecond=0)
 
 
-def _iter_tasks(recording: _Recording, split: Split, earthquake_window_lengths_us: list[int]) -> Iterator[Task]:
+def _iter_tasks(recording: Recording, split: Split, earthquake_window_lengths_us: list[int]) -> Iterator[Task]:
     """Give the tasks of one recording.
 
     The writer calls the stream more than once, so every choice comes from a hash and not from a random generator.
