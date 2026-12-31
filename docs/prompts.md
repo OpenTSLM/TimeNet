@@ -99,7 +99,7 @@ task order.
 
 | Task | Input and reply |
 | --- | --- |
-| Classification and answer | Each label or answer is shown on its own line. Line breaks in labels raise `TimeFValidationError`. |
+| Classification and answer | Each label or answer is shown on its own line. Line breaks in labels raise `TimeFValidationError`. If no label of a multi-label task applies, the reply is `None`, and the answer instruction says so. If the label set has its own label for this, which is `None` or `None of the above` in upper or lower case, the renderers add neither. The task must then have that label as its target. |
 | Scalar prediction | The reply contains the expected values. Quantity and unit are shown where available. In basic prompts, they are used to form a question if the task has no prompt. |
 | Temporal localization | Points and intervals are shown in seconds or steps. Interval ends are excluded. If the input has more than one channel, an event on some of them starts with their names, such as `x: 1-2 s`. Target annotations are shown with their keys and spans, such as `shake (1-2 s)`. If an exhaustive task has no target, the reply is `No events`. A sparse task without a target raises `TimeFValidationError`. In verbose prompts, an instruction after the question says how to write the events. It asks for names only if the task has target annotations. If some tasks of a dataset have no event, give the events of all its tasks as `targets`, or this instruction tells the two apart. It can be disabled with `render_answer_instructions=False`. |
 | Forecasting | The expected signals are shown in full in the reply. Points and intervals are shown as for temporal localization. |

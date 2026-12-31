@@ -124,13 +124,23 @@ def _instruction(task, seed: int = 0) -> str:
     ("multi_label", "instruction"),
     [
         (False, "Answer with one label (yes, no)."),
-        (True, "Answer with every label that applies (yes, no), one per line."),
+        (True, 'Answer with every label that applies (yes, no), one per line. If no option applies, answer "None".'),
     ],
 )
 def test_the_answer_instruction_names_every_label_of_two(capture: Capture, multi_label: bool, instruction: str):
     label_set = capture.label_set(multi_label=multi_label, labels={"yes": None, "no": None})
 
     assert _instruction(capture.replace(label_set=label_set, targets="yes")) == instruction
+
+
+def test_a_none_label_is_a_normal_option_of_a_marker_reply(capture: Capture):
+    label_set = capture.label_set(multi_label=True, labels={"sleep": None, "None": None})
+    renderer = VerbosePromptRenderer(options=OptionSettings(marker="numbers", reply_format="marker"))
+
+    prompt = render(capture.replace(label_set=label_set, targets=["None"]), renderer)
+
+    assert _text(prompt.input).splitlines()[-1] == "Answer with the number of every option that applies, one per line."
+    assert _text(prompt.target) == "2"
 
 
 def test_the_answer_instruction_names_two_labels_of_more_in_label_set_order(capture: Capture):
