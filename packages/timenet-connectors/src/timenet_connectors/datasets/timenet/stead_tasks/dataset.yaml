@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: timenet/stead-tasks
+dataset_version: 1.0.0
+name: STEAD Tasks
+description: >-
+  Seven types of questions about the seismograms of smousavi05/stead, mainly to train models. Filter
+  them by the task annotation question_type:
+
+  - earthquake_detection: earthquake or noise?
+
+  - windowed_arriving_waves: which waves (P, S) arrive in a window of 5 to 15 s?
+
+  - windowed_arrival_time: when does P, or S, arrive in such a window?
+
+  - both_arrival_times: when do P and S arrive in the whole recording?
+
+  - magnitude: how strong is the earthquake, on the given scale?
+
+  - distance: how far away is it, in km?
+
+  - depth: how deep is it, in km, given the distance?
+
+  The parent release holds the recordings and labels of STEAD, without tasks or a split. This release
+  adds both. Noise recordings that the instrument gives away are left out: those of accelerometers,
+  and those with three identical components.
+
+  Limitations: times count from the start of the recording, so the position
+  of a window hints at the answer: without the signal, it gives the right waves in 74 % of the test
+  windows. The split is by clock hour, so the same stations are in every split, and test recordings can
+  closely resemble training recordings. This helps most with the distance. A model of the STEAD authors
+  picked some of the arrivals; the source of each arrival annotation says who picked it. Some labels of
+  STEAD are wrong or missing. For example, at least 479 recordings hold a second earthquake that is not
+  marked. The README of the connector gives the details.
+license: CC-BY-4.0
+domains:
+  - environment
+tags:
+  - seismology
+  - earthquake
+  - phase-picking
+  - magnitude-estimation
+source_url: https://github.com/smousavi05/STEAD
+citation: >-
+  Mousavi, S. M., Sheng, Y., Zhu, W., & Beroza, G. C. (2019). STanford EArthquake Dataset (STEAD):
+  A Global Data Set of Seismic Signals for AI. IEEE Access, 7, 179464-179476.
+  https://doi.org/10.1109/ACCESS.2019.2947848
+parents:
+  stead: smousavi05/stead@1.0.0
