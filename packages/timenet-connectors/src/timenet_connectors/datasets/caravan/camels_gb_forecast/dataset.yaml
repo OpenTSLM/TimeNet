@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: caravan/camels-gb-forecast
+dataset_version: 1.0.0
+name: CAMELS-GB daily river discharge forecasting
+description: >-
+  The daily mean discharge of 671 river gauges in Great Britain, from the CAMELS-GB dataset. The
+  records run from 1970 to 2015.
+
+  Each record holds one gauge from its first to its last observed day, with one value per day. The
+  values are in mm/day: the discharge divided by the catchment area. Missing days stay missing. The
+  source rounds to 0.01 mm/day, so a zero can also be a very small flow.
+
+  Each task gives up to 512 past days and asks for the next 16 days. TimeNet derived these windows
+  from the records. They are not published by the authors.
+
+  We compared 25 gauges with the values that the National River Flow Archive serves today, up to a
+  constant factor per gauge for the catchment area. 94 percent of the days agree within 5 percent.
+  The archive has probably revised the others since the CAMELS-GB release: most of them belong to 8
+  of the gauges.
+
+  Hydrology papers often test on 1998 to 2008 (Lees et al., 2021,
+  https://doi.org/10.5194/hess-25-5517-2021). These years are included here, so scores on them are
+  not comparable with those papers.
+
+  The data is under the Open Government Licence v3.0. It contains data supplied by Natural
+  Environment Research Council.
+
+  No period is held out. We found no gauge of this dataset in GIFT-Eval, FEV-Bench, the Monash
+  archive or the Chronos benchmarks.
+license: OTHER
+license_url: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+citation: >-
+  Coxon, G., Addor, N., Bloomfield, J. P., Freer, J., Fry, M., Hannaford, J., Howden, N. J. K.,
+  Lane, R., Lewis, M., Robinson, E. L., Wagener, T., and Woods, R. (2020). CAMELS-GB:
+  hydrometeorological time series and landscape attributes for 671 catchments in Great Britain.
+  Earth System Science Data, 12, 2459-2483. https://doi.org/10.5194/essd-12-2459-2020. Data:
+  https://doi.org/10.5285/8344e4f3-d2ea-44f5-8afa-86d2987543a9. Kratzert, F., Nearing, G., Addor,
+  N., Erickson, T., Gauch, M., Gilon, O., Gudmundsson, L., Hassidim, A., Klotz, D., Nevo, S.,
+  Shalev, G., and Matias, Y. (2023). Caravan - A global community dataset for large-sample
+  hydrology. Scientific Data, 10, 61. https://doi.org/10.1038/s41597-023-01975-w. Version 1.6:
+  https://doi.org/10.5281/zenodo.15530022.
+source_url: https://zenodo.org/records/15530022
+source_revision: "1.6"
+access: open
+domains:
+  - environment
+tags:
+  - forecasting
+  - hydrology
+  - river-discharge
+  - daily
+  - united-kingdom
