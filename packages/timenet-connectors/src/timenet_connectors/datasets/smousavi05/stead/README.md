@@ -124,11 +124,19 @@ The connector drops two kinds of values because they are wrong. The original val
 `metadata.csv` of the SeisBench copy, in the row whose `trace_name_original` is the `trace_name` in
 the metadata of the record.
 
-- **All back azimuths** (`path_back_azimuth_deg`), in 1,030,231 earthquake traces. The STEAD README
-  says that some values are misplaced. 91,189 of them (8.9 %) differ by more than 5° from the value
-  that the coordinates give *(measured)*. For example, `109C.TA_20060723155859_EV` states 159.3°,
-  and its coordinates give 339.3°. The coordinates are in the record metadata, so you can compute
-  the value.
+- **All back azimuths** (`path_back_azimuth_deg`), in 1,030,231 earthquake traces. They are not
+  reliable, and you can compute them from the coordinates in the record metadata. The STEAD README
+  says that some values are misplaced, and advises to compute them again.
+
+  91,190 values (8.9 %) differ by more than 5° from the value that the coordinates give
+  *(measured)*. 88,109 of them point the opposite way, from the earthquake to the station. For
+  example, `109C.TA_20060723155859_EV` states 159.3°, and its coordinates give 339.3°. Nearly all of
+  these belong to earthquakes with a numeric id. They probably come from the bulletin of the ISC,
+  whose [format](http://www.isc.ac.uk/standards/isf/) states the direction from the earthquake to the
+  station. The other 3,081 values fit neither direction.
+
+  With ObsPy, `gps2dist_azimuth(source_lat, source_lon, station_lat, station_lon)[2]` gives the back
+  azimuth.
 - **One coda end** (`trace_coda_end_sample`), in 1 trace. `TRF.AK_20150225093858_EV` states sample
   6000, and its last sample is 5999.
 

@@ -44,5 +44,6 @@ tags:
 data_fixes:
   - Drop one coda end that lies after the last sample of its trace.
   - >-
-    Drop all back azimuths, because 8.9 % of them differ by more than 5° from the value that the
-    coordinates give.
+    Drop all back azimuths. 8.9 % of them differ by more than 5° from the value that the coordinates
+    give, most of them because they point the opposite way. The coordinates in the record metadata
+    give the correct value.
