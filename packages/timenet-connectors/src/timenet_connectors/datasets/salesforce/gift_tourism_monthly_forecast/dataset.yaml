@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: salesforce/gift-tourism-monthly-forecast
+dataset_version: 1.0.0
+name: Tourism competition monthly forecasting
+description: >-
+  The 366 monthly series of the tourism forecasting competition by Athanasopoulos, Hyndman, Song and
+  Wu (2011). Tourism bodies, such as Tourism Australia, the Hong Kong Tourism Board and Tourism New
+  Zealand, and academics supplied the data. Each series has 67 to 309 months and starts in January
+  of a year from 1979 to 2000.
+
+  Each task gives all earlier months of a series and asks for the next 16 months, or for the last 24
+  months, which is the length of the horizon in the competition. The history can have up to 512
+  steps, but no series is that long. TimeNet derived these windows from the series. They are not
+  published by the authors.
+
+  The authors publish the series under coded titles because of confidentiality agreements. They do
+  not say which country, group of visitors or measure a series holds, and give no units. The paper
+  says that tourism demand is mostly measured by arrivals or departures of tourists, but this is not
+  stated for single series. The item T1 is the series m1 in the files of the authors, and so on. The
+  calendar months are in the metadata of the records as a start and a frequency.
+
+  The series are not independent. In at least 32 cases a series is the sum of the 4, 5 or 17 series
+  before it. The values of T109 to T180 are rounded to hundreds, so a zero there can stand for a
+  small number.
+
+  The series are the training part of the competition. The 24 test months that follow are not
+  included. The Monash archive and the Chronos datasets hold the same series with the test months.
+  The quarterly and yearly series of the competition are largely sums of these monthly series.
+
+  At least 14 series also occur in the monthly part of the M4 competition, which GIFT-Eval uses for
+  evaluation. They overlap only with the M4 training months. The M4 test months are later.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+citation: >-
+  Athanasopoulos, G., Hyndman, R. J., Song, H., and Wu, D. C. (2011). The tourism forecasting
+  competition. International Journal of Forecasting, 27(3), 822-844.
+  https://doi.org/10.1016/j.ijforecast.2010.04.009.
+  Godahewa, R., Bergmeir, C., Webb, G., Hyndman, R., and Montero-Manso, P. (2020). Tourism Monthly
+  Dataset. Zenodo. https://doi.org/10.5281/zenodo.4656096.
+  Aksu, T., Woo, G., Liu, J., Liu, X., Liu, C., Savarese, S., Xiong, C., and Sahoo, D. (2024).
+  GIFT-Eval: A Benchmark For General Time Series Forecasting Model Evaluation. arXiv:2410.10393.
+access: open
+domains:
+  - economics
+tags:
+  - forecasting
+  - gift-eval
+  - tourism
+  - monthly

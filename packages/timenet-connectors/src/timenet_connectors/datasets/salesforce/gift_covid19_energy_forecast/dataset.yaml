@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: salesforce/gift-covid19-energy-forecast
+dataset_version: 1.0.0
+name: City electricity load forecasting (post-COVID competition)
+description: >-
+  The hourly total electricity load of one metropolitan area in kW, as one series of 25,539 hours
+  from 2017-03-18 00:00 to 2020-02-15 02:00. The data comes from the IEEE DataPort competition
+  "Day-Ahead Electricity Demand Forecasting: Post-COVID Paradigm". The organizers do not name the
+  city. The source states no time zone, and does not say whether a time marks the start or the end of
+  its hour. The ProEnFo load forecasting benchmark uses the same series under the name Covid19, and
+  GIFT-Eval Pretrain has it as covid19_energy.
+
+  Six hourly weather observations are stored next to the load as past covariates: air pressure, cloud
+  cover, humidity, temperature, wind direction and wind speed. No task uses or predicts them. The
+  competition labels the pressure as kPa, but the values are in hPa, so hPa is the unit here. The
+  weather forecasts of the competition are not included.
+
+  Tasks give up to 512 past hours of the load and ask for the next 16. One more task asks for the last
+  24 hours of the series, because the competition asks for the 24 hours of a day. TimeNet derived these windows. They
+  are not published by the organizers, whose forecasts are made at 8 AM for the next day, 16 to 40
+  hours ahead. Scores are not directly comparable with published scores.
+
+  All tasks are in the train split. The last 6,373 hours of the source, 2020-02-15 03:00 to 2020-11-06
+  15:00, are left out because they are the test part of ProEnFo. The series therefore ends before the
+  load changes of the COVID-19 shutdowns. The source itself is the first training release of the
+  competition, so it does not contain the later test period of the competition (from 2021-01-18).
+
+  The organizers warn that the data can have missing periods and anomalies. The air pressure stays at
+  exactly the same value for long periods between April 2017 and August 2018, once for 2,407 hours
+  from 2018-05-14 22:00, so it is not a real observation there. These values are unchanged.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+citation: >-
+  Farrokhabadi, M. (2020). Day-Ahead Electricity Demand Forecasting: Post-COVID Paradigm. IEEE
+  DataPort. https://doi.org/10.21227/67vy-bs34. Data courtesy of BluWave-ai.
+  Farrokhabadi, M., Browell, J., Wang, Y., Makonin, S., Su, W., and Zareipour, H. (2022). Day-Ahead
+  Electricity Demand Forecasting Competition: Post-COVID Paradigm. IEEE Open Access Journal of Power
+  and Energy, 9, 185-191. https://doi.org/10.1109/OAJPE.2022.3161101.
+  Wang, Z., Wen, Q., Zhang, C., Sun, L., Von Krannichfeldt, L., and Wang, Y. (2023). Benchmarks and
+  Custom Package for Electrical Load Forecasting. arXiv:2307.07191.
+  Aksu, T., Woo, G., Liu, J., Liu, X., Liu, C., Savarese, S., Xiong, C., and Sahoo, D. (2024).
+  GIFT-Eval: A Benchmark For General Time Series Forecasting Model Evaluation. arXiv:2410.10393.
+access: open
+domains:
+  - energy
+tags:
+  - forecasting
+  - gift-eval
+  - electricity
+  - load
+  - hourly

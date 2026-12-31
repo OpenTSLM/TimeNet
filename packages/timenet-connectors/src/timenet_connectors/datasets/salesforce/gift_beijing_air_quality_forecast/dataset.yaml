@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: salesforce/gift-beijing-air-quality-forecast
+dataset_version: 1.0.0
+name: Beijing air quality forecasting
+description: >-
+  Hourly air quality and weather at 12 air quality monitoring stations in Beijing, from the Beijing
+  Multi-Site Air Quality dataset. Each station has 35,064 hours, from 2013-03-01 00:00 to 2017-02-28
+  23:00 in local time (UTC+8), and 11 variables: the concentrations of PM2.5, PM10, sulfur dioxide,
+  nitrogen dioxide, carbon monoxide and ozone, and the air temperature, air pressure, dew point
+  temperature, precipitation and wind speed. The original wind direction is not included. About 1.6%
+  of the values are missing.
+
+  Each task gives up to 512 past hours of one variable and asks for its next 16 hours. TimeNet
+  derived these windows from the series. The authors of the data publish no forecast horizon. The
+  series are complete, so no hours are held out.
+
+  The weather comes from the weather station nearest to each air quality station, so some stations
+  share it. The weather is the same at Guanyuan and Aotizhongxin, at Changping and Dingling, and at
+  Tiantan, Nongzhanguan and Dongsi. In about 5% of the hours with both values, PM2.5 is higher than
+  PM10, although PM10 includes PM2.5. These values are kept as published.
+
+  The data overlap with two evaluation sets. The KDD Cup 2018 series in GIFT-Eval include the six
+  pollutants at the same 12 stations from January 2017 to March 2018, so both cover January and
+  February 2017. The BeijingPM25Quality and BeijingPM10Quality datasets of the time series extrinsic
+  regression archive are made from the same data, and their test sets start in 2016.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+citation: >-
+  Chen, S. (2017). Beijing Multi-Site Air Quality [Dataset]. UCI Machine Learning Repository.
+  https://doi.org/10.24432/C5RK5G.
+  Zhang, S., Guo, B., Dong, A., He, J., Xu, Z., and Chen, S. X. (2017). Cautionary tales on
+  air-quality improvement in Beijing. Proceedings of the Royal Society A, 473(2205), 20170457.
+  https://doi.org/10.1098/rspa.2017.0457.
+  Aksu, T., Woo, G., Liu, J., Liu, X., Liu, C., Savarese, S., Xiong, C., and Sahoo, D. (2024).
+  GIFT-Eval: A Benchmark For General Time Series Forecasting Model Evaluation. arXiv:2410.10393.
+access: open
+domains:
+  - environment
+tags:
+  - forecasting
+  - gift-eval
+  - air-quality
+  - weather
+  - hourly

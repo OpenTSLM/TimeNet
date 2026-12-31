@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: salesforce/gift-project-tycho-forecast
+dataset_version: 1.0.0
+name: Project Tycho weekly disease report forecasting
+description: >-
+  Weekly numbers of reported cases of, or deaths from, 32 diseases in US states and cities, from Project
+  Tycho of the University of Pittsburgh. Project Tycho digitized the weekly tables that US health
+  authorities published. The dataset has 1,258 series of 102 to 3,854 weeks, between 1888 and
+  2014: 906 of cases and 352 of deaths. Each series is one disease in one city (896 series) or one
+  state-level area (362 series), which can also be the District of Columbia, New York City or upstate New
+  York. The metadata of each Record names the place and the disease.
+
+  Weeks start on Sunday. A count covers one week and is not cumulative. A value of 0 is a report of no
+  cases or deaths. Weeks without a count are missing. They are 14% of all weeks. Some of them have a
+  report in the original data: GIFT-Eval Pretrain left out 5,495 reports of weeks that do not start on a
+  Sunday, about half of them from 1906 to 1910.
+
+  Each task gives up to 512 past weeks and asks for the next 16 weeks. TimeNet derived these windows from
+  the series. They are not published by the authors. Nothing is held out: every series ends with the last
+  report in the original data.
+
+  The counts are reports, not true incidence. Reporting rules, case definitions and the completeness of
+  reports changed over time. 89 series are 0 in every reported week, mostly leprosy, anthrax and typhus in
+  states from 1942 to 1945, and smallpox deaths in cities. They are real reports and are kept, so 56
+  series repeat the values of another one. In 735 weeks the original has several different counts for the
+  same place and week, and the series holds one of them. Some transcription errors probably remain, such
+  as 4,127 tuberculosis deaths in New York City in the week of 1898-05-29. CDC also printed estimates for
+  single weeks of city deaths from pneumonia and influenza in the 1980s, which are kept.
+
+  TimeNet removed 498 wrong values, see the data fixes. The original data is part of the LOTSA
+  pretraining collection. Influenza benchmarks such as ILI cover other measurements of the same epidemics.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+citation: >-
+  van Panhuis, W. G., Grefenstette, J., Jung, S. Y., Chok, N. S., Cross, A., Eng, H., Lee, B. Y.,
+  Zadorozhny, V., Brown, S., Cummings, D., and Burke, D. S. (2013). Contagious Diseases in the United
+  States from 1888 to the Present. New England Journal of Medicine, 369(22), 2152-2158.
+  https://doi.org/10.1056/NEJMms1215400.
+  Van Panhuis, W., Cross, A., and Burke, D. (2018). Project Tycho Level 2 data: Counts of multiple
+  diseases reported in UNITED STATES OF AMERICA, 1888-2014 (version 1.1.0).
+  https://doi.org/10.5281/zenodo.12608994.
+  Aksu, T., Woo, G., Liu, J., Liu, X., Liu, C., Savarese, S., Xiong, C., and Sahoo, D. (2024).
+  GIFT-Eval: A Benchmark For General Time Series Forecasting Model Evaluation. arXiv:2410.10393.
+access: open
+domains:
+  - health
+tags:
+  - forecasting
+  - gift-eval
+  - epidemiology
+  - infectious-diseases
+  - weekly
+  - has-data-fixes
+data_fixes:
+  - Set 2 weekly chickenpox counts of Portland (Maine) and Waterloo (Iowa) to null. They are the city populations.
+  - Set the giardiasis counts of 11 states in the week of 2006-08-27 to null. They are chlamydia counts.
+  - Set the smallpox counts of 15 states in the week of 1948-09-05 to null. They are far too high for that year.
+  - >-
+    Set 470 weekly deaths from pneumonia and influenza in Chicago, Houston and Wichita, from 1984 to 1990, to
+    null. They are estimates that CDC printed in place of missing reports.

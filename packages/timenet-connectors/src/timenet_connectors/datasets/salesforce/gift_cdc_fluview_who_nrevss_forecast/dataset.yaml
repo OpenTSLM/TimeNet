@@ -1,0 +1,62 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: salesforce/gift-cdc-fluview-who-nrevss-forecast
+dataset_version: 1.0.0
+name: CDC FluView influenza laboratory test forecasting
+description: >-
+  Weekly influenza tests of laboratories in the United States, from CDC FluView. The laboratories
+  belong to the WHO Collaborating Laboratories system and to the National Respiratory and Enteric
+  Virus Surveillance System (NREVSS). The dataset has 69 series: the whole country, 10 HHS regions, 9
+  census divisions, and 49 states and other jurisdictions. Each has four weekly counts of
+  specimens: tested, positive for influenza A (without H3N2v), positive for influenza B, and positive
+  for the variant virus A(H3N2)v. The H3N2v count is 0 in most series.
+
+  Weeks are CDC epidemiological weeks, from Sunday to Saturday. The national and census series, and HHS
+  region 1, cover 1,359 weeks from 1997-09-28 to 2023-10-14. The other HHS regions start on 2008-09-28.
+  The states cover 261 weeks from 2010-10-03 to 2015-10-03. The metadata of each Record gives its
+  area and the first day of its first week.
+
+  Each task gives up to 512 past weeks of one count and asks for the next 16 weeks. TimeNet derived
+  these windows from the series. They are not published by CDC. Nothing is held out.
+
+  From 2015-10-04, CDC publishes clinical and public health laboratories separately. GIFT-Eval Pretrain
+  adds the two, so the meaning of the counts changes at that date. CDC separates them to avoid
+  duplicates, and public health laboratories often receive specimens that already tested positive.
+  CDC also revises its counts. The last weeks are early values, and later files of CDC have slightly
+  different counts after 2015.
+
+  TimeNet corrected several errors, see the data fixes. HHS region 1 and the New England census division
+  consist of the same states, so their series are equal. Both also keep 12 weeks with 0 specimens in the
+  summers of 2002 to 2004, because CDC does not say if these are missing reports. The national series is
+  the sum of the regions, so the series are not independent. Related series of patient visits for
+  influenza-like illness (CDC ILINet) are part of forecasting benchmarks, for example Health_US in
+  Time-MMD and the ILI dataset. They measure something else, but follow the same epidemics.
+
+  CDC material is in the public domain, and the original data are available free of charge on the CDC
+  website. TimeNet changed the format, corrected the errors listed below and added the tasks. CDC does
+  not endorse this dataset.
+license: OTHER
+license_url: https://www.cdc.gov/other/agencymaterials.html
+citation: >-
+  Centers for Disease Control and Prevention, Influenza Division. FluView Interactive: National,
+  Regional, and State Level Outpatient Illness and Viral Surveillance (WHO/NREVSS).
+  https://gis.cdc.gov/grasp/fluview/fluportaldashboard.html.
+  Aksu, T., Woo, G., Liu, J., Liu, X., Liu, C., Savarese, S., Xiong, C., and Sahoo, D. (2024).
+  GIFT-Eval: A Benchmark For General Time Series Forecasting Model Evaluation. arXiv:2410.10393.
+access: open
+domains:
+  - health
+tags:
+  - forecasting
+  - gift-eval
+  - influenza
+  - epidemiology
+  - weekly
+  - has-data-fixes
+data_fixes:
+  - Drop 9 rows from each state series that hold season totals mixed with weekly counts of other states.
+  - Drop the first 574 weeks of HHS regions 2 to 10, which hold counts of census divisions instead.
+  - Set 2,370 state weeks without reports to null in all four counts. The release has 0 in place of CDC's "X".
+  - Set 623 summer weeks without reports, from 1998 to 2001, to null in all four counts of the other areas.
+  - Leave out Florida, New Jersey, Rhode Island, New York City and the Virgin Islands, which have no reports.
+  - Correct the start dates, which are 7 or 14 days late in the release.

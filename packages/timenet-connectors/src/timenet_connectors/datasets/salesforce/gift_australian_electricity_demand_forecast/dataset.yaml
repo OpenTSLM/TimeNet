@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: salesforce/gift-australian-electricity-demand-forecast
+dataset_version: 1.0.0
+name: Australian electricity demand forecasting (GIFT-Eval Pretrain)
+description: >-
+  Half-hourly electricity demand of five Australian states (New South Wales, Victoria, Queensland,
+  South Australia and Tasmania) from January 2002 to February or March 2015, one series per state. The
+  values are the average power in megawatts in the half hour that starts at each step. They are the
+  operational demand of the Australian Energy Market Operator (AEMO) without very large industrial users
+  such as smelters, so they are lower than the total demand that AEMO publishes. All series use Australian
+  Eastern Standard Time (UTC+10) without daylight saving time, also in South Australia.
+  Tasks give up to 512 past steps and ask for the next 16. One more task per state asks for the last 336
+  steps (one week), the horizon of the Monash archive. TimeNet derived these windows; the authors did not
+  publish them. GIFT-Eval Pretrain leaves out the last 336 steps of each original series, which the Monash
+  archive uses as its test period. This dataset does not have them either.
+  The data overlaps with other collections: monash_australian_electricity in the Chronos datasets holds the
+  same five series with those last 336 steps, vic_elec of the R package tsibbledata comes from the same
+  demand of Victoria (2012 to 2014), and elecdemand of the R package fpp2 covers Victoria in 2014.
+  Tasmania only joined the national market in May 2005. Its earlier values are in the original data, but
+  AEMO publishes no demand to compare them with. Its demand on 17 and 18 April 2005 is unusually low and may be
+  faulty. New South Wales has one-step spikes on 29 January and 25 February 2004 that the total demand of
+  AEMO does not show. These values are unchanged.
+license: CC-BY-4.0
+license_url: https://creativecommons.org/licenses/by/4.0/
+citation: >-
+  Australian Energy Market Operator (AEMO), electricity demand data.
+  O'Hara-Wild, M., Hyndman, R., and Wang, E. (2021). tsibbledata: Diverse Datasets for 'tsibble'. R package.
+  https://CRAN.R-project.org/package=tsibbledata.
+  Godahewa, R., Bergmeir, C., Webb, G., Hyndman, R., and Montero-Manso, P. (2021). Australian Electricity
+  Demand Dataset. Zenodo. https://doi.org/10.5281/zenodo.4659727.
+  Aksu, T., et al. (2024). GIFT-Eval: A Benchmark For General Time Series Forecasting Model Evaluation.
+  arXiv:2410.10393.
+access: open
+domains:
+  - energy
+tags:
+  - forecasting
+  - electricity-demand
+  - has-data-fixes
+data_fixes:
+  - >-
+    Replace 27 faulty values of Tasmania in March 2005 (22 of them negative) with missing values.

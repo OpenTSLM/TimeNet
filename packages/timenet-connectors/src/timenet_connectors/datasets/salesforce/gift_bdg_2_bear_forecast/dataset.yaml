@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: salesforce/gift-bdg-2-bear-forecast
+dataset_version: 1.0.0
+name: Building Data Genome 2 (Bear site) electricity forecasting
+description: >-
+  Hourly electricity use, in kWh, of 91 buildings at the Bear site of the Building Data Genome
+  Project 2, which is the campus of the University of California, Berkeley. 78 series cover 2016 and
+  2017 (17,544 hours), and 13 cover only 2017 (8,760 hours). The metadata of each record gives the
+  site and the primary use of the building, such as education or lodging.
+
+  Each task gives up to 512 past hours and asks for the next 16 hours, or for the last 24 hours of
+  the series. BuildingsBench also forecasts 24 hours. TimeNet derived these windows from
+  the series. They are not published by the authors.
+
+  Timestamps are local time (US/Pacific) without an offset. The hour that is skipped in March, at the
+  start of daylight saving time, is missing. The hour that repeats in November appears once.
+
+  The series come from the cleaned meter file of the authors, through BuildingsBench. BuildingsBench
+  left out one building, and the year 2016 of 13 others, because more than 10% of the hours were
+  missing. It filled the other gaps with invented values. This dataset sets those hours to missing.
+
+  No data is held out. BuildingsBench uses all of these buildings as a test set, so a model trained on
+  this dataset must not be evaluated there. The 2017 readings of this site are also part of the test
+  period of the ASHRAE Great Energy Predictor III competition on Kaggle. The buildings are real and are
+  not in Buildings-900K, which holds simulated buildings.
+
+  The repository of the authors now has a CC-BY-SA-4.0 license file. Version 1.0 of the repository had an
+  MIT license, and its Zenodo record says CC-BY-4.0.
+license: CC-BY-SA-4.0
+license_url: https://github.com/buds-lab/building-data-genome-project-2/blob/master/LICENSE
+citation: >-
+  Miller, C., Kathirgamanathan, A., Picchetti, B., Arjunan, P., Park, J. Y., Nagy, Z., Raftery, P.,
+  Hobson, B. W., Shi, Z., and Meggers, F. (2020). The Building Data Genome Project 2, energy meter data
+  from the ASHRAE Great Energy Predictor III competition. Scientific Data 7, 368.
+  https://doi.org/10.1038/s41597-020-00712-x.
+  Emami, P., Sahu, A., and Graf, P. (2023). BuildingsBench: A Large-Scale Dataset of 900K Buildings and
+  Benchmark for Short-Term Load Forecasting. NeurIPS 2023 Datasets and Benchmarks. arXiv:2307.00142.
+  Aksu, T., Woo, G., Liu, J., Liu, X., Liu, C., Savarese, S., Xiong, C., and Sahoo, D. (2024).
+  GIFT-Eval: A Benchmark For General Time Series Forecasting Model Evaluation. arXiv:2410.10393.
+access: open
+domains:
+  - energy
+tags:
+  - forecasting
+  - gift-eval
+  - building-data-genome
+  - electricity
+  - buildings
+  - hourly
+  - has-data-fixes
+data_fixes:
+  - >-
+    Set 7,598 of 1,482,312 hourly values to missing. The original data has no value for these hours, and
+    the source holds 7,406 interpolated values and 192 zeros in their place.
