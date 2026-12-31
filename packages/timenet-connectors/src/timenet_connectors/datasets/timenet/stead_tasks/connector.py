@@ -161,11 +161,6 @@ class SteadTasksConnector(BaseConnector[None]):
         """Import the recordings of the parent that the tasks can use, and stream the tasks of each."""
         parent = context.parents[ParentAlias("stead")]
         dataset = TimeFDataset(metadata=self.metadata())
-        if all(annotation.key != _IDENTICAL_COMPONENTS_KEY for annotation in parent.schema.annotations):
-            raise TimeNetConnectorError(
-                f"no record of the parent release has the annotation {_IDENTICAL_COMPONENTS_KEY!r}, so an older version "
-                "of its connector built it; build smousavi05/stead again"
-            )
         parent_ids = [record.id for record in parent.iter_records() if not _is_noise_by_instrument(record)]
         imported = dataset.import_from(parent, records=parent_ids)
         recordings = [_read_recording(imported.records[parent_id]) for parent_id in parent_ids]
