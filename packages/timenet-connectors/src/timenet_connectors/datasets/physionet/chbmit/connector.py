@@ -53,6 +53,9 @@ _CASES_WITHOUT_SUBJECT = frozenset({"chb24"})
 # The annotation key of a marked seizure. A derived dataset reads the seizures of a record by it.
 SEIZURE_KEY = "seizure"
 
+# The release states no question in words, and the signals alone do not say what to locate.
+SEIZURE_PROMPT = "When do seizures occur in this recording?"
+
 # chb21 is chb01, recorded 1.5 years later. Every other case in SUBJECT-INFO is its own subject.
 _SUBJECT_OF_CASE = {"chb21": "chb01"}
 
@@ -263,7 +266,11 @@ def _add_case_records_and_tasks(
         dataset.add_record(record)
         # Exhaustive: the release marks every seizure (see README.md), so a file with no
         # seizure gets an empty target. The release defines no split.
-        dataset.add_task(TemporalLocalizationTask(inputs=[record], targets=seizures, mode=LocalizationMode.EXHAUSTIVE))
+        dataset.add_task(
+            TemporalLocalizationTask(
+                inputs=[record], prompt=SEIZURE_PROMPT, targets=seizures, mode=LocalizationMode.EXHAUSTIVE
+            )
+        )
 
 
 class ChbMitConnector(BaseConnector[ChbMitSource]):

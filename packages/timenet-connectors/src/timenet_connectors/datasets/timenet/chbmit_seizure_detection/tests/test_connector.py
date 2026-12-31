@@ -153,6 +153,7 @@ def test_each_record_gets_its_localization_task_again_with_the_targets_of_the_pa
     record = _record(child_dataset, "chb21_01.edf")
     (task,) = _tasks_of(child_dataset, record, TemporalLocalizationTask)
     assert task.targets == (TimeInterval.seconds(16, 19), TimeInterval.seconds(36, 38))
+    assert read_value(task.prompt) == "When do seizures occur in this recording?"
 
 
 # The windows of each 40 s file, in seconds on the timeline of its case, with the seconds a seizure

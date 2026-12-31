@@ -2,7 +2,7 @@
 
 The 8 s window of `chb01_04` from 12275 s to 12283 s on the timeline of its case. The seizure starts at 12285 s, so the window ends 2 s before it and is `no seizure`.
 
-`timenet/chbmit-seizure-detection@1.0.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
+`timenet/chbmit-seizure-detection@1.1.0` · `VerbosePromptRenderer(options=OptionSettings(show=True, shuffle=False, bullet=OptionBullet.DASH, marker=OptionMarker.NONE, marker_separator=OptionMarkerSeparator.PAREN, reply_format=OptionReplyFormat.NAME), render_answer_instructions=True)`
 
 ## Input
 

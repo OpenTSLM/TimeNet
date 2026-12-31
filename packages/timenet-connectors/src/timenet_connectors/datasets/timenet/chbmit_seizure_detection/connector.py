@@ -31,6 +31,9 @@ from timenet_connectors.datasets.timenet.chbmit_seizure_detection.windows import
 # parent connector, so that this connector does not load the parent's EDF code.
 _SEIZURE_KEY = "seizure"
 
+# The question of the parent's localization task, which this dataset asks again.
+_SEIZURE_PROMPT = "When do seizures occur in this recording?"
+
 # Whole subjects, so no child is in two splits. Chosen by hand, as the README describes: validation
 # and test each hold four subjects, about 15 % of the 182 seizures, one boy and a spread of ages.
 # A literal with one line per subject, so ruff refuses a subject that is given twice.
@@ -165,6 +168,7 @@ def _iter_tasks(recordings: list[_Recording]) -> Iterator[Task]:
     for recording in recordings:
         yield TemporalLocalizationTask(
             inputs=[recording.record],
+            prompt=_SEIZURE_PROMPT,
             targets=recording.seizures,
             mode=LocalizationMode.EXHAUSTIVE,
             split=recording.split,
