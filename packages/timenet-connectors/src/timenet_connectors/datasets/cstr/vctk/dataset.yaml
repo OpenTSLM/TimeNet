@@ -1,0 +1,17 @@
+yaml_schema_version: 1
+dataset_id: cstr/vctk
+dataset_version: 1.0.0
+source_revision: edinburgh-vctk-0.92
+name: VCTK
+description: >-
+  VCTK 0.92 speech recordings with speaker details and available transcripts. The published
+  silence-trimmed FLAC files from each microphone are stored separately at their original
+  sampling rates.
+license: CC-BY-4.0
+domains: [audio]
+tags: [speech, english, speakers, base-dataset]
+source_url: https://datashare.ed.ac.uk/handle/10283/3443
+citation: >-
+  Junichi Yamagishi, Christophe Veaux, and Kirsten MacDonald (2019). CSTR VCTK Corpus: English
+  Multi-speaker Corpus for CSTR Voice Cloning Toolkit (version 0.92). University of Edinburgh.
+  The Centre for Speech Technology Research (CSTR). https://doi.org/10.7488/ds/2645
