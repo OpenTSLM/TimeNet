@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: timenet/chbmit-seizure-detection
+dataset_version: 1.0.0
+name: CHB-MIT Seizure Detection
+description: >-
+  Seizure detection tasks on the scalp EEG of physionet/chbmit, 22 pediatric patients with
+  intractable seizures. The parent release marks every seizure and asks where they are, with
+  one localization task per recording and no split. This release adds a split by subject and a
+  task for each window of EEG. The windows, the rule that labels them and the split are
+  TimeNet's choices.
+
+  The split is by subject, so a model is tested on subjects it has not seen. Validation (chb03,
+  chb10, chb14, chb23) and test (chb05, chb08, chb13, chb18) each hold four subjects, and about
+  15 % of the 182 seizures. The other 14 subjects are in train, and chb21 shares the split of
+  chb01, the same child. chb24 is left out, because the parent release states no subject for it.
+
+  Each EDF file is cut into windows of 6 to 10 whole seconds. Shoeb and Guttag (ICML 2010) note
+  that experts require an EEG abnormality to persist for 6 to 10 s before they call it a seizure.
+  Each window starts half the length of the previous one later, so neighbouring windows share
+  about half their EEG. A window is `seizure` when any second of it lies in a marked seizure. Its
+  `seizure_overlap` annotation states how many seconds do, so a consumer can apply a stricter
+  rule. About 1 window in 280 is `seizure`: 1 in 300 in train and validation, and 1 in 183 in
+  test, whose seizures last longer. No split is resampled to balance the two labels.
+
+  The release also keeps the localization tasks of the parent, each with the split of its
+  subject.
+license: ODC-By-1.0
+domains:
+  - health
+tags:
+  - eeg
+  - epilepsy
+  - seizure-detection
+source_url: https://physionet.org/content/chbmit/1.0.0/
+parents:
+  chbmit: physionet/chbmit@1.0.0

@@ -1,0 +1,2 @@
+# edfio writes the small EDF files from which the tests build a physionet/chbmit parent.
+edfio>=0.4.14

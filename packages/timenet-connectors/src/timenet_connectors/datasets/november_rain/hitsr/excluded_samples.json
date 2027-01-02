@@ -1,0 +1,32 @@
+{
+  "Train/l2_train.json": [
+    {
+      "id": 5310,
+      "exclusion_reason": "All four options have the same description."
+    },
+    {
+      "id": 5564,
+      "exclusion_reason": "All four options have the same description."
+    },
+    {
+      "id": 16921,
+      "exclusion_reason": "All four options have the same description."
+    },
+    {
+      "id": 17199,
+      "exclusion_reason": "All four options have the same description."
+    },
+    {
+      "id": 29031,
+      "exclusion_reason": "All four options are blank."
+    },
+    {
+      "id": 34669,
+      "exclusion_reason": "All four options have the same description."
+    },
+    {
+      "id": 44094,
+      "exclusion_reason": "All four options have the same description."
+    }
+  ]
+}

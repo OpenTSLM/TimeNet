@@ -4,7 +4,7 @@ import pytest
 from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import OrdinalAxis
 from timenet.errors import TimeFValidationError
-from timenet.prompts import views
+from timenet.prompts import PromptBuilder, views
 from timenet.prompts.views import (
     AnnotationView,
     AnswerInputView,
@@ -43,8 +43,8 @@ def test_input_view_of_a_scoped_task(capture: Capture):
 
 
 def test_input_records_keep_the_task_order_and_have_no_scope(capture: Capture):
-    first = Record(sources=[Source("first", signals=[capture.acceleration("a")])])
-    second = Record(sources=[Source("second", signals=[capture.acceleration("b")])])
+    first = Record(sources=[Source("first", signals=[capture.acceleration("x")])])
+    second = Record(sources=[Source("second", signals=[capture.acceleration("y")])])
     task = capture.add(ClassificationTask(inputs=[second, first], targets="sleep", label_set=capture.label_set()))
 
     values = build_view(task).input_view
@@ -86,18 +86,18 @@ def test_input_view_rejects(capture: Capture, change, message):
         build_view(change(capture))
 
 
-def test_shuffle_seed_shuffles_the_labels_the_same_way_on_each_run(capture: Capture):
+def test_build_view_keeps_the_label_order(capture: Capture):
     task = capture.replace(input_annotations=[])
 
-    def names(seed: int | None) -> list[str]:
-        values = build_view(task, shuffle_seed=seed).input_view
-        assert isinstance(values, ClassificationInputView)
-        return [label.name for label in values.label_set.labels]
+    built = build_view(task)
 
-    assert names(None) == ["light", "moderate-vigorous", "sedentary", "sleep"]
-    assert names(3) == names(3)
-    assert sorted(names(3)) == names(None)
-    assert len({tuple(names(seed)) for seed in range(10)}) > 1
+    assert isinstance(built.input_view, ClassificationInputView)
+    assert [label.name for label in built.input_view.label_set.labels] == [
+        "light",
+        "moderate-vigorous",
+        "sedentary",
+        "sleep",
+    ]
 
 
 def label_set_with(*annotations: Annotation) -> LabelSet:
@@ -123,11 +123,13 @@ def test_label_set_name_and_description_follow_the_convention(capture: Capture, 
         build_view(capture.replace(label_set=label_set))
 
 
-def test_view_needs_a_classification_or_answer_task(capture: Capture):
-    task = capture.add(ScalarPredictionTask(inputs=[capture.record], targets=[1.5]))
+def test_text_only_renderer_cannot_silently_drop_a_numeric_reply(capture: Capture):
+    target_view = build_view(capture.add(ScalarPredictionTask(inputs=[capture.record], targets=[1.5]))).target_view
 
-    with pytest.raises(TimeFValidationError, match="ScalarPredictionTask"):
-        build_view(task)
+    with pytest.raises(TimeFValidationError, match="target of type float"):
+        target_view.text_targets_or_raise()
+    with pytest.raises(TimeFValidationError, match="takes text, got float"):
+        PromptBuilder().add_text(*target_view.targets)  # ty: ignore[invalid-argument-type]
 
 
 def test_view_needs_a_task_in_a_dataset(capture: Capture):

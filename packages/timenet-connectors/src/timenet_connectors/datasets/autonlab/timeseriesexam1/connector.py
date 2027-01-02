@@ -5,12 +5,11 @@ test split. A row has a question, its options, the answer, and one series (``ts`
 Each series becomes a Record.
 
 Each row becomes one :class:`~timenet.types.ClassificationTask`. Its labels are the option texts, and its target is
-the published answer text. The same options are in a different order in different rows, so the order has no meaning
-and the label set is not ordered.
+the published answer text. The authors assign letters by position and score the letter together with the answer.
+An ordered label set preserves each row's option order when TimeF shares label sets across questions.
 
-The task metadata holds the other published columns. It is provenance and never model input.
-The prompt is the question alone. The options are the labels of the task, and ``format_hint`` names option
-letters that the task does not use.
+The task prompt is the question alone. The task metadata preserves the other published columns, including
+``format_hint`` for consumers that reproduce the authors' evaluation prompt.
 """
 
 from collections.abc import Mapping
@@ -94,7 +93,7 @@ class TimeSeriesExam1Connector(
                 ClassificationTask(
                     inputs=inputs,
                     prompt=row.question,
-                    label_set=LabelSet(row.options),
+                    label_set=LabelSet(row.options, ordered=True),
                     targets=row.answer,
                     split=Split.TEST,
                     metadata=row.model_dump(exclude=_NOT_METADATA),

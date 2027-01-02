@@ -32,7 +32,13 @@ def test_without_a_prompt_asks_the_label_question(capture: Capture):
         "age_band: 38-52\n"
         "placement: dominant wrist\n"
         "instructions: Use only the acceleration.\n"
-        "Which label matches the input? Options: light, moderate-vigorous, sedentary, sleep. Answer with one label."
+        "Which label matches the input?\n"
+        "Options:\n"
+        "- light\n"
+        "- moderate-vigorous\n"
+        "- sedentary\n"
+        "- sleep\n"
+        "Answer with one label."
     )
 
 
@@ -44,21 +50,40 @@ def test_multi_label_answer_sentence(capture: Capture):
     )
 
 
-def test_prompt_replaces_the_label_question(capture: Capture):
-    text = _text(render(capture.replace(prompt=_QUESTION), BasicPromptRenderer()).input)
-
-    assert text.endswith(f"instructions: Use only the acceleration.\n{_QUESTION}")
-    assert "Options" not in text
-
-
-def test_shuffle_seed_shuffles_the_options_but_not_the_reply(capture: Capture):
+def test_shuffle_options_shuffles_the_options_but_not_the_reply(capture: Capture):
     task = capture.replace(input_annotations=[])
-    renderer = BasicPromptRenderer()
+    renderer = BasicPromptRenderer(shuffle_options=True)
 
-    questions = {_text(render(task, renderer, shuffle_seed=seed).input) for seed in range(10)}
+    questions = {_text(render(task, renderer, random_seed=seed).input) for seed in range(10)}
 
     assert len(questions) > 1
-    assert render(task, renderer, shuffle_seed=3).target == (TextPart("sleep"),)
+    assert _text(render(task, renderer, random_seed=3).input) == _text(render(task, renderer, random_seed=3).input)
+    assert render(task, renderer, random_seed=3).target == (TextPart("sleep"),)
+
+
+def test_without_shuffle_options_the_seed_changes_nothing(capture: Capture):
+    with_seed = render(capture.task, BasicPromptRenderer(), random_seed=3)
+
+    assert _text(with_seed.input) == _text(render(capture.task, BasicPromptRenderer()).input)
+
+
+def test_shuffle_options_keeps_the_tasks_own_prompt(capture: Capture):
+    task = capture.replace(prompt=_QUESTION)
+
+    texts = {
+        _text(render(task, BasicPromptRenderer(shuffle_options=True), random_seed=seed).input) for seed in range(10)
+    }
+
+    assert len(texts) > 1
+    assert all(f"\n{_QUESTION}\nOptions:\n" in text for text in texts)
+
+
+def test_repr_shows_the_settings():
+    assert repr(BasicPromptRenderer()) == "BasicPromptRenderer(shuffle_options=False, show_options=True)"
+    assert (
+        repr(BasicPromptRenderer(shuffle_options=True, show_options=False))
+        == "BasicPromptRenderer(shuffle_options=True, show_options=False)"
+    )
 
 
 def test_writes_the_annotations_of_child_sources(capture: Capture):
@@ -103,11 +128,10 @@ def test_list_item_with_a_line_break_fails(capture: Capture):
         render(capture.replace(input_annotations=[steps]), BasicPromptRenderer())
 
 
-def test_label_with_a_comma_fails_in_the_options_line(capture: Capture):
-    task = capture.replace(targets="a, b", label_set=capture.label_set(labels={"a, b": None}))
+def test_a_label_with_a_comma_is_one_option(capture: Capture):
+    task = capture.replace(targets="a, b", label_set=capture.label_set(labels={"a, b": None, "c": None}))
 
-    with pytest.raises(TimeFValidationError, match="several options"):
-        render(task, BasicPromptRenderer())
+    assert "Options:\n- a, b\n- c\n" in _text(render(task, BasicPromptRenderer()).input)
 
 
 def test_target_label_with_a_line_break_fails(capture: Capture):

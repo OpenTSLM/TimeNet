@@ -245,6 +245,16 @@ def test_json_roundtrip():
     assert [type(alias) for alias in (*restored.parent_cards, *restored.metadata.parents)] == [ParentAlias] * 2
 
 
+def test_only_cards_with_data_fixes_write_the_field():
+    # TimeNet 0.12 rejects unknown card fields, so an empty list must not be written.
+    manifest = _manifest()
+    assert "data_fixes" not in manifest.to_json()
+
+    fixed = manifest.metadata.model_copy(update={"tags": ("has-data-fixes",), "data_fixes": ("Drop 2 blank rows.",)})
+    stored = manifest.model_copy(update={"metadata": fixed}).to_json()
+    assert Manifest.model_validate_json(stored).metadata.data_fixes == ("Drop 2 blank rows.",)
+
+
 def test_payload_sources_pin_files_and_round_trip_through_json_and_the_schema():
     m = _manifest()
     ref = DatasetRef.parse("parent/ecg@1.0.0")

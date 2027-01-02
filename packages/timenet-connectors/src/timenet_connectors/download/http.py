@@ -14,6 +14,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
+from typing import Self
 
 import aiofiles
 import httpx
@@ -26,6 +27,23 @@ _DOWNLOAD_CHUNK_BYTES = 1 << 20  # 1 MiB streamed per write
 _DEFAULT_MAX_CONCURRENCY = 8
 # No overall cap (archives can take a while), but fail if a connect or a single read stalls.
 _TIMEOUT = httpx.Timeout(None, connect=60.0, read=60.0)
+_GOOGLE_DRIVE_DOWNLOAD_URL = "https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t"
+
+
+def google_drive_download_url(file_id: str) -> str:
+    """Return the direct download URL of a Google Drive file.
+
+    The URL asks Drive to send the file without the virus-scan page that Drive shows for large files.
+    Drive keeps no file revisions, so the file must be pinned by its SHA-256 hash. If Drive sends an
+    HTML page instead of the file, the download then fails the hash check.
+
+    Args:
+        file_id: The Drive file ID from the sharing link.
+
+    Returns:
+        The download URL.
+    """
+    return _GOOGLE_DRIVE_DOWNLOAD_URL.format(file_id=file_id)
 
 
 @dataclass(frozen=True)
@@ -41,6 +59,22 @@ class Artifact:
     headers: Mapping[str, str] | None = None
     cookies: Mapping[str, str] | None = None
     sha256: str | None = None
+
+    @classmethod
+    def from_google_drive(cls, file_id: str, dest: Path, *, sha256: str) -> Self:
+        """Describe a Google Drive file by its file ID and its required SHA-256 hash.
+
+        Drive keeps no file revisions, so the hash is the only pin of the bytes.
+
+        Args:
+            file_id: The Drive file ID from the sharing link.
+            dest: The destination file path.
+            sha256: The SHA-256 hash in hexadecimal that the file must match.
+
+        Returns:
+            The download description.
+        """
+        return cls(google_drive_download_url(file_id), dest, sha256=sha256)
 
 
 def is_cached(artifact: Artifact) -> bool:

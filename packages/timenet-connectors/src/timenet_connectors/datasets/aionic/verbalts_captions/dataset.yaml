@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: aionic/verbalts-captions
+dataset_version: 1.0.0
+name: VerbalTS Captions
+description: >-
+  Describe a time series from seqml/verbalts@2.0.0. Each answer is the
+  corrected caption for a synthetic, electricity or traffic window. The original
+  wording is kept in record metadata and the source split is preserved.
+  Weather forecasts and BlindWays descriptions rely on information
+  outside the recorded signals and are excluded.
+parents:
+  generation: seqml/verbalts@2.0.0
+license: OTHER
+license_url: https://github.com/seqml/VerbalTS
+domains: [general, energy, transport]
+tags: [captions, time-series-to-text, electricity, traffic, synthetic, verbalts]
+source_url: https://github.com/seqml/VerbalTS
+citation: >-
+  Gu, S., Li, C., Jing, B., and Ren, K. (2025). VerbalTS: Generating Time Series from Texts.
+  Proceedings of the 42nd International Conference on Machine Learning, PMLR 267.
+  https://proceedings.mlr.press/v267/gu25a.html
+access: open

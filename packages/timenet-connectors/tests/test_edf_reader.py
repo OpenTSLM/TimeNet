@@ -6,8 +6,10 @@ import edfio
 import numpy as np
 import pytest
 
-from timenet.errors import TimeFFormatError
-from timenet_connectors.bases.edf import reader
+from timenet.dataset import RegularAxis
+from timenet.errors import TimeFFormatError, TimeFValidationError
+from timenet.types import TimeSeriesSpec, ureg
+from timenet_connectors.bases.edf import reader, timeseries
 
 
 _NUM_RECORDS = 10
@@ -17,6 +19,8 @@ _SLOW_RATE = 1
 _RESERVED_FIELD = slice(192, 236)
 # It states the recording identification in an 80-byte field that starts at byte 88.
 _RECORDING_FIELD_START = 88
+# It states the start clock as hh.mm.ss in an 8-byte field that starts at byte 176.
+_START_TIME_FIELD_START = 176
 
 
 def _signals() -> list[edfio.EdfSignal]:
@@ -122,7 +126,7 @@ def test_open_edf_refuses_a_file_that_lost_whole_records(tmp_path):
     raw = path.read_bytes()
     record_bytes = (_FAST_RATE + _SLOW_RATE) * 2
     path.write_bytes(raw[: len(raw) - 3 * record_bytes])
-    with pytest.raises(TimeFFormatError, match="ends before its own header says"):
+    with pytest.raises(TimeFFormatError, match="another count of data records than its header states"):
         reader.open_edf(path)
 
 
@@ -130,8 +134,29 @@ def test_open_edf_refuses_a_file_that_lost_part_of_a_record(tmp_path):
     path = _write_psg(tmp_path)
     raw = path.read_bytes()
     path.write_bytes(raw[: len(raw) - 50])
-    with pytest.raises(TimeFFormatError, match="ends before its own header says"):
+    with pytest.raises(TimeFFormatError, match="another count of data records than its header states"):
         reader.open_edf(path)
+
+
+def test_open_edf_refuses_a_file_with_a_whole_record_more_than_its_header_states(tmp_path):
+    path = _write_psg(tmp_path)
+    record_bytes = (_FAST_RATE + _SLOW_RATE) * 2
+    path.write_bytes(path.read_bytes() + bytes(record_bytes))
+    with pytest.raises(TimeFFormatError, match="another count of data records than its header states"):
+        reader.open_edf(path)
+
+
+def test_open_edf_keeps_a_file_with_bytes_after_its_last_record(tmp_path, caplog):
+    path = _write_psg(tmp_path)
+    expected = reader.read_signal(reader.open_edf(path), 0)
+    record_bytes = (_FAST_RATE + _SLOW_RATE) * 2
+    path.write_bytes(path.read_bytes() + bytes(record_bytes - 2))
+
+    file = reader.open_edf(path)
+
+    assert file.header.num_records == _NUM_RECORDS
+    np.testing.assert_array_equal(reader.read_signal(file, 0), expected)
+    assert "bytes after the last one" in caplog.text
 
 
 def test_open_edf_keeps_a_file_whose_two_start_dates_disagree(tmp_path):
@@ -233,10 +258,77 @@ def test_read_record_reads_no_signal_whole(tmp_path, monkeypatch):
     assert all(signal._digital is None for signal in file.handle.signals)
 
 
-def test_build_signal_loader_reads_the_signal_when_it_is_called(tmp_path):
+def _count_open_files() -> int:
+    return sum(1 for _ in Path("/dev/fd").iterdir())
+
+
+def test_build_signal_loader_holds_no_file_open_between_reads(tmp_path):
+    path = _write_psg(tmp_path)
+    expected = reader.read_signal(reader.open_edf(path), 1)
+    open_before = _count_open_files()
+
+    load = reader.build_signal_loader(reader.open_edf(path), 1)
+    assert _count_open_files() == open_before
+
+    np.testing.assert_array_equal(load().to_numpy(), expected)
+    assert _count_open_files() == open_before
+
+
+def test_build_signal_loader_refuses_a_file_whose_header_changed(tmp_path):
+    path = _write_psg(tmp_path)
+    load = reader.build_signal_loader(reader.open_edf(path), 0)
+    _patch(path, _START_TIME_FIELD_START, b"17.13.00")
+    with pytest.raises(TimeFFormatError, match="its header changed"):
+        load()
+
+
+def test_build_signal_loader_logs_bytes_after_the_last_record_only_when_the_file_is_first_opened(tmp_path, caplog):
+    path = _write_psg(tmp_path)
+    record_bytes = (_FAST_RATE + _SLOW_RATE) * 2
+    path.write_bytes(path.read_bytes() + bytes(record_bytes - 2))
+    load = reader.build_signal_loader(reader.open_edf(path), 0)
+    assert "bytes after the last one" in caplog.text
+    caplog.clear()
+
+    load()
+    load()
+
+    assert "bytes after the last one" not in caplog.text
+
+
+_ANY_SPEC = TimeSeriesSpec(spec_type="eeg", name="Any", unit_value=ureg.microvolt)
+
+
+def test_build_channels_builds_each_channel_from_its_header_position_in_the_requested_order(tmp_path):
     file = reader.open_edf(_write_psg(tmp_path))
-    load = reader.build_signal_loader(file, 1)
-    assert len(load()) == _SLOW_RATE * _NUM_RECORDS
+    channels = [
+        timeseries.EdfChannel(index=1, label="Resp oro-nasal", signal_name="resp", spec=_ANY_SPEC),
+        timeseries.EdfChannel(index=0, label="EEG Fpz-Cz", signal_name="eeg", spec=_ANY_SPEC),
+    ]
+    signals = timeseries.build_channels(file, channels)
+    assert [signal.name for signal in signals] == ["resp", "eeg"]
+    assert [signal.time_axis for signal in signals] == [
+        RegularAxis.from_rate_hz(_SLOW_RATE),
+        RegularAxis.from_rate_hz(_FAST_RATE),
+    ]
+    assert [signal.n_values for signal in signals] == [_SLOW_RATE * _NUM_RECORDS, _FAST_RATE * _NUM_RECORDS]
+    np.testing.assert_allclose(signals[0].to_numpy(), reader.read_signal(file, 1))
+    assert [dict(signal.metadata) for signal in signals] == [
+        {"edf_label": "Resp oro-nasal", "edf_signal_index": 1},
+        {"edf_label": "EEG Fpz-Cz", "edf_signal_index": 0},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("index", "label"),
+    [(2, "EEG Fpz-Cz"), (-1, "Resp oro-nasal"), (0, "Resp oro-nasal")],
+    ids=["past the end", "negative", "another label"],
+)
+def test_build_channels_refuses_a_channel_the_header_does_not_hold_at_its_position(tmp_path, index, label):
+    file = reader.open_edf(_write_psg(tmp_path))
+    channel = timeseries.EdfChannel(index=index, label=label, signal_name="x", spec=_ANY_SPEC)
+    with pytest.raises(TimeFValidationError, match=f"holds no signal {label!r} at position {index}"):
+        timeseries.build_channels(file, [channel])
 
 
 def test_read_annotations_gives_each_labelled_entry_in_microseconds(tmp_path):

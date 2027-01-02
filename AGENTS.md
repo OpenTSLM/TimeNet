@@ -81,6 +81,9 @@ finishes.
 
 In final summaries, state which checks you ran and call out any you could not run.
 
+Before submitting changes to TimeSeriesExam or shared code that affects its option order,
+serialization or prompts, follow the [TimeSeriesExam verification instructions](packages/timenet-connectors/src/timenet_connectors/datasets/autonlab/timeseriesexam1/AGENTS.md).
+
 ## Stacked PRs
 This repository uses GitHub Stacked PRs via the `gh stack` CLI extension. Each branch in a stack
 maps to one PR whose base is the branch below it, so a large change ships as a chain of small,
@@ -124,6 +127,8 @@ a breaking label also marks the change with `!` in its title (see Conventions).
   `TimeFValidationError` for a violated TimeF invariant or bad caller input, `TimeFFormatError`
   for a corrupt or unsupported on-disk artifact. `TimeFValidationError` subclasses `ValueError`,
   so existing `except ValueError` handlers keep working.
+  Connector code raises `TimeNetConnectorError` when source data breaks an assumption of the
+  connector, and `TimeNetDownloadError` when a fetch fails.
 
 ## Docstrings
 - Write Google-style docstrings; ruff enforces them via `D` (pydocstyle) and `DOC`
@@ -138,6 +143,11 @@ a breaking label also marks the change with `!` in its title (see Conventions).
 - Prefer small, reviewable changes.
 - Never write code that fills in missing data or synthetically repairs data issues. Always raise an
   appropriate TimeNet exception on data issues so the user can explicitly correct their data.
+- Exception to the rule above: a connector can drop, edit or relabel source content that is wrong. It
+  must have the `has-data-fixes` tag and list every fix in `data_fixes` in its `dataset.yaml` and in
+  its `README.md`.
+  Follow [Fixing source data](docs/connectors.md#fixing-source-data). It must still never guess
+  missing values.
 - Don't delete user-owned files unless explicitly asked.
 - Match the existing style instead of reformatting adjacent code.
 - Add type hints; both packages ship `py.typed`, so `ty` must stay green.

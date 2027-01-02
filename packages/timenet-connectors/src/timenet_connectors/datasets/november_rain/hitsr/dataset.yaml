@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: november-rain/hitsr
+dataset_version: 1.0.0
+name: HiTSR
+description: >-
+  Numerical-input edition of the HiTSR time-series reasoning dataset. Uses the original
+  train and test partitions. Blank options are omitted. Copies of the keyed option are removed while keeping its
+  published letter. The connector’s excluded_samples.json lists the source file, sample ID, and reason
+  for each excluded question.
+  Level 1 comparisons use the series up to the end of the shortest series and report the winning index. Extrema
+  answers use exact tagged values and report ties. Endpoint answers use source precision
+  when rounding hides their ordering. Subseries questions request the series, index
+  range, and values. Level 3 asks for the published reasoning followed by the choice
+  letter on its own line. A matching answer tag at the end of the source rationale is omitted
+  from the rendered reply. Task metadata retains original prompts, options, and answers
+  when edited. Signals retain their original lengths and sample-index axes.
+license: NONE
+source_url: https://huggingface.co/datasets/November-Rain/HiTSR
+citation: >-
+  Ding et al. LLaTiSA: Towards Difficulty-Stratified Time Series Reasoning from
+  Visual Perception to Semantics. Findings of ACL 2026.
+  https://aclanthology.org/2026.findings-acl.1636/
+domains:
+  - general
+tags:
+  - question-answering
+  - multiple-choice
+  - reasoning
+  - huggingface

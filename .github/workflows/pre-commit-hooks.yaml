@@ -124,9 +124,10 @@ jobs:
     # counts as a pass, and that is fine: GitHub will not merge a draft, and ready_for_review runs
     # the suites before it can. No job runs purely to report a failure.
     #
-    # Otherwise always(), not !cancelled(): a tier skipped by an `if` reports `skipped`, and a
-    # skipped required check counts as a pass, so this job has to run and decide for itself.
-    if: ${{ always() && !github.event.pull_request.draft }}
+    # Otherwise !cancelled(), not the implicit success() or always(): check still runs when quick
+    # fails and downstream tiers are `skipped`, while cancelled PR runs finish `cancelled` (still
+    # blocking the `default` ruleset) rather than booting a runner to report `failure`.
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

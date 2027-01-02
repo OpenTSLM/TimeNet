@@ -32,6 +32,7 @@ dependencies = [
     "pyarrow>=21",
     "pydantic>=2.12,<3",
     "pydantic-settings>=2.4",
+    "roman>=5",
 ]
 
 [project.urls]
@@ -53,6 +54,10 @@ cli = [
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 torch = [
     "torch>=2.2",
+]
+# Plots of Signals in prompt snapshots (timenet.testing.prompt_snapshots). Only the SVG writer imports it.
+plot = [
+    "matplotlib>=3.9",
 ]
 # Building a dataset loads its human-authored card YAML and validates it with Pydantic, then runs the
 # connector in an environment built from its own requirements. The PyPI `uv` package ships

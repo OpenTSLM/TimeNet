@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: smousavi05/stead
+dataset_version: 1.0.0
+name: STEAD (Stanford Earthquake Dataset)
+description: >-
+  1,265,657 seismograms from stations around the world, each 60 s of ground motion in three
+  components (E, N, Z) at 100 Hz: 1,030,231 of local earthquakes, recorded within 350 km, and
+  235,426 of seismic noise. The samples are instrument counts, detrended and resampled by the
+  authors, and the instrument response is not removed.
+
+  Each trace is one record. The labels are annotations of the record. trace_category states if it is an
+  earthquake or noise. An earthquake trace also has, for example, the P arrival, the S arrival, the
+  magnitude with its scale, the distance and the depth. STEAD defines no tasks and no split, so this
+  dataset has none. The derived dataset timenet/stead-tasks adds both.
+
+  Not every label comes from a person. The authors' PhaseNet model picked 24 % of the P arrivals
+  and 32 % of the S arrivals, and the source of each arrival annotation says who picked it.
+
+  Warning: noise differs from earthquakes in more than the earthquake. The paper describes a
+  de-signaling step for the noise only, every accelerometer trace (channel code HN) is noise, 7 % of
+  the noise traces repeat one component three times (annotation identical_components), many earthquake
+  traces hold nothing above about 20 Hz, and more earthquake traces than noise traces fade in from 0.
+  78 % of the P arrivals lie at a whole second, 4 to 10 s after the start of the trace. An algorithm
+  computed the coda ends, and 19 % of them are one of four fixed values, so do not use them as labels.
+
+  The files come from the SeisBench copy of STEAD. This build leaves out its split.
+license: CC-BY-4.0
+source_url: https://github.com/smousavi05/STEAD
+citation: >-
+  Mousavi, S. M., Sheng, Y., Zhu, W., & Beroza, G. C. (2019). STanford EArthquake Dataset (STEAD):
+  A Global Data Set of Seismic Signals for AI. IEEE Access, 7, 179464-179476.
+  https://doi.org/10.1109/ACCESS.2019.2947848. Woollam, J., et al. (2022). SeisBench: A Toolbox for
+  Machine Learning in Seismology. Seismological Research Letters, 93(3), 1695-1709.
+  https://doi.org/10.1785/0220210324
+domains:
+  - environment
+tags:
+  - seismology
+  - earthquake
+  - phase-picking
+  - magnitude-estimation
+  - has-data-fixes
+data_fixes:
+  - Drop one coda end that lies after the last sample of its trace.
+  - >-
+    Drop all back azimuths. 8.9 % of them differ by more than 5° from the value that the coordinates
+    give, most of them because they point the opposite way. The coordinates in the record metadata
+    give the correct value.

@@ -1,7 +1,7 @@
 """The CAPTURE-24-like task that the prompt tests under ``prompts/`` share, as a typed fixture value."""
 
 from dataclasses import dataclass, replace
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 import numpy as np
 
@@ -56,13 +56,18 @@ class Capture:
         )
 
     @staticmethod
-    def acceleration(name: str, *, metadata: dict | None = None) -> Signal:
-        """30 s of wrist acceleration at 100 Hz."""
+    def acceleration(name: Literal["x", "y", "z"], *, metadata: dict | None = None) -> Signal:
+        """30 s of wrist acceleration at 100 Hz, with values of its own for each axis.
+
+        x ramps up, y ramps down and z is a sine, so a snapshot shows when a renderer mixes up the channels.
+        """
+        steps = np.arange(3000, dtype=np.float32)
+        values = {"x": steps / 1000, "y": 3 - steps / 1000, "z": np.sin(2 * np.pi * steps / 1000)}[name]
         return Signal(
             spec=ACCELERATION,
             time_axis=RegularAxis.from_rate_hz(100),
             name=name,
-            data=np.arange(3000, dtype=np.float32) / 1000,
+            data=values.astype(np.float32),
             metadata=metadata,
         )
 

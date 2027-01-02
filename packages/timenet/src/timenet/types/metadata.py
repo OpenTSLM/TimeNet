@@ -34,6 +34,12 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 
+DATA_FIXES_TAG = "has-data-fixes"
+"""The tag of datasets whose connectors change wrong source content."""
+
+DO_NOT_USE_TAG = "do-not-use"
+"""The tag of datasets that are unsuitable for training and evaluation because of known errors."""
+
 
 class DatasetMetadata(TimeFModel):
     """Dataset identity, release version, source information, and access requirements.
@@ -63,6 +69,12 @@ class DatasetMetadata(TimeFModel):
     """Kinds of data the dataset contains."""
     tags: tuple[StrictStr, ...] = ()
     """Free-form tags for search and grouping."""
+    data_fixes: tuple[NonEmptyText, ...] = Field(default=(), exclude_if=lambda fixes: not fixes)
+    """Changes that are made by the connector because source content is wrong, with one entry per fix.
+
+    Cards with fixes also need the ``has-data-fixes`` tag. Empty lists are left out of manifests, so
+    that releases without fixes can be read by older TimeNet versions.
+    """
     source_url: StrictStr | None = None
     """Link to the dataset's origin, if any."""
     license_url: StrictStr | None = None
@@ -103,6 +115,15 @@ class DatasetMetadata(TimeFModel):
         return self
 
     @model_validator(mode="after")
+    def _data_fixes_match_the_tag(self) -> Self:
+        if bool(self.data_fixes) != (DATA_FIXES_TAG in self.tags):
+            missing = f"the tag {DATA_FIXES_TAG!r}" if self.data_fixes else "a data_fixes entry for each fix"
+            raise TimeFValidationError(
+                f"{self.dataset_id} needs {missing}; the tag and data_fixes must be used together"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _one_alias_per_parent(self) -> Self:
         # A child imports a release under one alias only, so its card declares the release once.
         aliases: dict[str, list[str]] = {}
@@ -115,6 +136,11 @@ class DatasetMetadata(TimeFModel):
                     "declare each parent release under one alias only"
                 )
         return self
+
+    @property
+    def is_do_not_use(self) -> bool:
+        """Whether the card has the ``do-not-use`` tag."""
+        return DO_NOT_USE_TAG in self.tags
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "DatasetMetadata":

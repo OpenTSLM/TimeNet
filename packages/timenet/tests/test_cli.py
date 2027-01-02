@@ -303,7 +303,13 @@ class _Backend:
         return make_dataset().metadata.model_copy(update={"dataset_id": dataset_id, **self.changes})
 
 
-_GATED = {"access": Access.CREDENTIALED, "access_url": "https://gated.example", "citation": "A citation."}
+_GATED = {
+    "access": Access.CREDENTIALED,
+    "access_url": "https://gated.example",
+    "citation": "A citation.",
+    "tags": ("has-data-fixes",),
+    "data_fixes": ("Drop 2 blank rows.",),
+}
 
 
 def test_list_shows_a_warning_as_a_line_without_a_file_and_a_line_number(tmp_path, monkeypatch):
@@ -338,6 +344,7 @@ def test_info_shows_the_card_of_a_dataset_that_only_a_connector_has(tmp_path, mo
         ["access", "credentialed"],
         ["access_urls", "test/gated@1.0.0 (credentialed): https://gated.example"],
         ["citation", "A citation."],
+        ["data_fixes", "- Drop 2 blank rows."],
         ["domains", "general"],
     ]
     assert result.stdout.splitlines()[-1] == (

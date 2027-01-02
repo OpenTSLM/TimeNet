@@ -1,0 +1,2 @@
+# h5py writes the small waveform file from which the tests build a smousavi05/stead parent.
+h5py>=3.10

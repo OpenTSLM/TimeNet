@@ -94,6 +94,73 @@ prompt, write a function that builds the Task, as
 
 ---
 
+## Flagging unreliable training data
+
+Add the exact tag `do-not-use` to a dataset card when known errors make its tasks
+unsuitable for training or evaluation. Explain the problem at the start of the description
+and in the connector README. For example, a dataset with incorrect generated answers
+can still be useful for inspecting the original release.
+
+```yaml
+tags:
+  - do-not-use
+```
+
+Increase the `dataset_version` when you add the tag. Versions are immutable, so a copy of the
+earlier version stays without the tag.
+
+TimeNet preserves the tag in the release manifest. Consumers can check
+`metadata.is_do_not_use` before selecting the release. The tag leaves local
+inspection and conversion available. It applies to the dataset being selected. Review
+derived datasets separately because they may reuse only the signals and replace the
+unreliable targets.
+
+Use `has-data-fixes` to document corrections independently. Corrected datasets can be
+suitable for training.
+
+---
+
+## Fixing source data
+
+Some source datasets may contain errors in their data. A connector author might decide to keep such
+content, or they might choose to drop, edit or relabel the content. In either case these decisions
+should be documented both in the dataset card and (potentially in more detail) in the `README.md`
+associated with the connector.
+
+A data fix is a change made because the source content is wrong. Converting correct data to TimeF is
+not a data fix, even if its structure or format changes.
+
+If the connector fixes data, mark and document the fixes:
+
+1. Add `has-data-fixes` to the `tags` in `dataset.yaml`. Users can then find these datasets with a
+   search for the tag.
+2. List every fix in `data_fixes` in `dataset.yaml`, with one entry per fix. Cards must have both the
+   tag and the list, or neither.
+
+   ```yaml
+   tags:
+     - has-data-fixes
+   data_fixes:
+     - Drop 155 weather windows with missing readings encoded as -9999.
+     - Drop 56 constant electricity windows.
+   ```
+
+3. If the source is a benchmark, state in the `description` that scores are not directly comparable
+   with published scores.
+4. Add a "Data fixes" section to the `README.md` of the connector. For each fix, give the reason, the
+   number of affected rows, an example, and the place where a user finds the original content.
+
+Fix only problems that you found in the pinned source. If another row breaks an assumption of the
+connector, raise `TimeNetConnectorError`. Never guess missing values. Keep them null, and declare
+them with `MissingValues` on the spec.
+
+The tag and the `data_fixes` of a [child dataset](#compose-a-child-dataset) describe only the fixes of
+its own connector. A child that fixes data of its parent has them. A child that only builds on a
+parent with fixes does not. Its manifest holds a copy of the parent's card, which lists the fixes of
+the parent.
+
+---
+
 ## Assigning dataset splits
 
 Use `timenet_connectors.splitting` during conversion to assign source samples to partitions.
@@ -257,6 +324,80 @@ To test and type check these connectors, run `timenet-build check <DATASETS_DIR>
 your package. Set `DATASETS_DIR` to the directory of its datasets package. See
 [`timenet-build check`](cli/build.md#check-command).
 
+## Prompt snapshots
+
+Prompt snapshots show how TimeNet renders a few representative tasks of your dataset into prompts. A
+reviewer sees them in the pull request: `prompt.md` with the rendered text, and a plot of each
+Signal. They are also used as tests: A test fails when the rendered text, the order of the parts, or
+a Signal's span or length changes. See [Snapshot a renderer](prompts.md#snapshot-a-renderer) for
+what a snapshot holds.
+
+The tests do not run your connector. They render a selection of tasks that a full build froze into a
+small fixture. To add snapshots:
+
+1. Build the version in your card: `timenet-build build <org>/<name>`.
+2. Pick a few tasks, for example one or two per task type or task family. Add a test to the
+   `tests/` folder of your connector, and pass each task's ID in the release with a description of
+   why you selected it to the `check_prompt_snapshots` fixture. The description goes into the header
+   of the task's `prompt.md`, for a reviewer:
+
+   ```python
+   def test_prompt_snapshots(check_prompt_snapshots):
+       check_prompt_snapshots(
+           {
+               12: "Representative task for classification of a short window.",
+               1033: "An answer task with a rationale.",
+           }
+       )
+   ```
+
+3. Run the test with `--refresh-prompt-fixture`, for example
+   `pytest <connector folder>/tests --refresh-prompt-fixture`. The test reads the listed tasks from the
+   build in your local registry (`TIMENET_LOCAL_REGISTRY`, else `~/.timenet/registry`), and writes
+   `tests/prompt_fixture/` and `tests/prompt_snapshots/`.
+4. Check the generated `prompt.md` files and commit both folders.
+
+`timenet-connectors` installs a pytest plugin that adds the fixture and the flags, so they also work
+in a connector package outside the TimeNet repository. `timenet-build check` runs the test with the
+other tests of your connector. The parent of the fixture must be the release of the current card, so
+a new `dataset_version` fails until you build it and run step 3 again. A change to the listed tasks
+also needs step 3. A failed check names every snapshot that differs.
+
+After a change to a renderer, run the test with `--update-prompt-snapshots`. It renders the snapshots
+again from the fixture, without a build, and removes the snapshots of tasks that are no longer
+listed.
+
+A renderer turns a task into the prompt that a model reads, see [Render tasks into
+prompts](prompts.md). The snapshots above use the verbose renderer. It writes every field of a
+task, so a reviewer can check that no prompt gives away the answer. A connector can also ship its
+own renderer, for example one that reproduces the prompt of a published benchmark. To snapshot
+tasks with such a renderer, pass a list of `PromptSnapshot` entries instead of the mapping. Each
+entry names a task by its ID in the release, says what it shows, and can name a renderer. An entry
+without a renderer uses the verbose one. A task can have several entries, so a reviewer can compare
+its prompts:
+
+```python
+from timenet_connectors.prompt_snapshots import PromptSnapshot
+
+
+def test_prompt_snapshots(check_prompt_snapshots):
+    check_prompt_snapshots(
+        [
+            PromptSnapshot(task_id=12, description="A short window."),
+            PromptSnapshot(
+                task_id=12,
+                description="The same task in the exam prompt.",
+                renderer=ExamPromptRenderer(
+                    signal_renderer=BasicPromptRenderer()
+                ),
+            ),
+        ]
+    )
+```
+
+Each snapshot goes into `tests/prompt_snapshots/<renderer>/<task id>/`. `<renderer>` is the class
+name of the renderer in snake case without `PromptRenderer`, such as `verbose` or `exam` above.
+
 ## Dependencies and credentials
 
 A connector declares the libraries its source needs in a `requirements.txt` beside its
@@ -313,9 +454,11 @@ already parallelizes the transfer of a single object. Both backends skip an exis
 
 Pin every source file outside the Hub. Use a versioned or commit-pinned URL, never a moving branch
 such as `master`, and pass its `sha256`. A mismatch fails the download. A cached file is used again
-only while it matches its pin. `ensure_archive` also takes a `filename` override, for URLs whose
-path has no usable name, for example a trailing slash or a `/download` suffix. Call these helpers
-from `download_async`:
+only while it matches its pin. Google Drive keeps no file revisions, so pin a Drive file by its
+hash: `Artifact.from_google_drive(file_id, dest, sha256=...)` requires one, and
+`google_drive_download_url(file_id)` gives the URL for `ensure_archive`. `ensure_archive` also takes
+a `filename` override, for URLs whose path has no usable name, for example a trailing slash or a
+`/download` suffix. Call these helpers from `download_async`:
 
 ```python
 from timenet_connectors.download import Artifact, ensure_archive, download_files

@@ -12,9 +12,8 @@ Prompt rendering turns a [Task](data-model/tasks.md) into ordered text and Signa
 model's input and expected reply. Each model then turns the parts into its own format, for example
 with its chat template.
 
-Prompt renderers currently support `ClassificationTask` and `AnswerTask`. Other task types fail with
-a `TimeFValidationError`. The task must also be in a dataset: a task that you load, or one that you
-add with `add_task()`. The view relies on the checks that the dataset runs when it adds a task.
+All eight built-in [task types](data-model/tasks.md#built-in-task-types) can be rendered. Load
+tasks from a dataset or register them with `add_task()` before rendering.
 
 ## Render a task
 
@@ -63,29 +62,52 @@ prompt = render(
 )
 ```
 
-## Shuffle the options
+## Vary the prompt with a seed
 
-Pass `shuffle_seed` to `render()` to shuffle the labels of label sets, so
-that a model does not learn their order. The seed and the task's ID fix the order, so a run with the
-same seed gives the same order. Pass another seed, such as the epoch, to get another order.
+A renderer can vary its text from one rendering to the next, for example to shuffle the options of
+a label set so that a model does not learn their order. Turn the variation on in the renderer, and
+pass `random_seed` to `render()`:
 
 ```python
-prompt = render(task, BasicPromptRenderer(), shuffle_seed=epoch)
+renderer = BasicPromptRenderer(shuffle_options=True)
+prompt = render(task, renderer, random_seed=epoch)
 ```
 
-A prompt of the task's own that lists the options keeps its order.
+The seed and the task's ID fix every choice, so one seed for a whole run or epoch gives each task
+its own order, and a run with the same seed gives the same orders again. Pass another seed, such as
+the next epoch, to get other orders. The choices are the same in any process and on any machine
+with the same TimeNet and Python versions.
+
+Task IDs count from 1 in each dataset, so tasks with the same ID in two datasets get the same order
+for one seed. If you train on several datasets, put the dataset into the seed, such as
+`random_seed=f"{dataset_id}:{epoch}"`.
+
+A setting of `RANDOM`, such as `OptionSettings(marker=OptionMarker.RANDOM)`, draws among the values that
+the installed TimeNet has (hence, an upgrade that adds a value can change the draws).
 
 ## Default renderers
 
-TimeNet has default renderers for classification and answer tasks. Your code chooses the renderer.
+Choose a renderer based on the information the model needs.
 
 | Renderer | Question |
 | --- | --- |
-| `BasicPromptRenderer` | The task's own prompt as it is. Without one, a classification task gets "Which label matches the input?" with the options on one line, and an answer task gets no question after its input. |
+| `BasicPromptRenderer` | The task's own prompt as it is. A classification task then gets its options, one per line, and the number of labels to answer with. The latter can be disabled with `show_options=False`. |
+| `VerbosePromptRenderer` | A prompt renderer that passes all available information to the rendered prompt. Useful for checking for information leakage in connector tests. `options=OptionSettings(...)` sets how it displays the classification options. A setting of `RANDOM` lets the seed vary it across tasks. |
 
-The renderers reply with the rationale and an empty line, if the task has a rationale, then one
-label or answer per line. A label with a line break fails with a `TimeFValidationError`, because it
-would read as two labels.
+If a rationale is present, it is shown first, followed by a blank line. Targets are shown in
+task order.
+
+| Task | Input and reply |
+| --- | --- |
+| Classification and answer | Each label or answer is shown on its own line. Line breaks in labels raise `TimeFValidationError`. |
+| Scalar prediction | The reply contains the expected values. Quantity and unit are shown where available. In basic prompts, they are used to form a question if the task has no prompt. |
+| Temporal localization | Points and intervals are shown in seconds or steps. Interval ends are excluded. If the input has more than one channel, an event on some of them starts with their names, such as `x: 1-2 s`. Target annotations are shown with their keys and spans, such as `shake (1-2 s)`. If an exhaustive task has no target, the reply is `No events`. A sparse task without a target raises `TimeFValidationError`. In verbose prompts, an instruction after the question says how to write the events. It asks for names only if the task has target annotations. If some tasks of a dataset have no event, give the events of all its tasks as `targets`, or this instruction tells the two apart. It can be disabled with `render_answer_instructions=False`. |
+| Forecasting | The expected signals are shown in full in the reply. Points and intervals are shown as for temporal localization. |
+| Editing and generation | The expected signals are shown in full in the reply. |
+| Correspondence | Candidates are shown in task order. Each reply names the match by candidate number, starting at 1. Signal matches also give the channel name. In basic prompts, the caption of each candidate signal names it in the same way, such as `Candidate 2, channel x`. |
+
+Set `candidate_records` on correspondence tasks before rendering. Rendering raises
+`TimeFValidationError` if the list is empty.
 
 The renderers are part of TimeNet, so the TimeNet version fixes their text. Log `repr(renderer)`,
 which shows the renderer's class and settings, and the installed TimeNet version with a training
@@ -116,12 +138,21 @@ text, a tuple with the items of a text list, a number, or `None` for a marker. `
 The interval views store microseconds since the Record's origin, and their `_s` properties give
 seconds. A selected annotation outside the scope fails with a `TimeFValidationError`.
 The view holds raw values only, so the renderer decides what to write and how, for example
-`age_band: 38-52`. The basic renderer does not write the span.
+`age_band: 38-52`. The basic renderer does not write the span, and the verbose renderer does.
 
-The input view of a classification task is a `ClassificationInputView`, which adds `label_set`. The
-input view of an answer task is an `AnswerInputView`. Both extend `TaskInputView`, which holds the
-fields above. The target view, a `TaskTargetView`, holds the `input_view`, the `targets`, the labels
-or the answers, and the `rationale`.
+Some task types supply extra fields through subclasses of `TaskInputView`.
+
+| Input view | Extra fields |
+| --- | --- |
+| `ClassificationInputView` | `label_set` |
+| `ScalarPredictionInputView` | `target_name`, `unit` |
+| `TemporalLocalizationInputView` | `mode`, `named_events` |
+| `TSCorrespondenceInputView` | `candidates` |
+
+The `TaskTargetView` provides the input view, an optional rationale, and the targets in task order.
+Targets can be text, booleans, numbers, annotations, spans, candidate matches, records, or signals.
+For labels and text answers, use `text_targets_or_raise()`. A target of any other type raises
+`TimeFValidationError`.
 
 The view leaves out what a model must not see:
 
@@ -140,12 +171,16 @@ the view.
 ## Write a renderer
 
 Subclass `PromptRenderer` and override `render_input_prompt()` and
-`render_target_prompt()`. Each method gets a view and returns a `PromptBuilder` with text and
-Signals. This renderer shows each Signal, then asks with the options of a classification
-task, or with the prompt of an answer task:
+`render_target_prompt()`. Each method gets a view and a `RenderContext`, and returns a
+`PromptBuilder` with text and Signals. This renderer shows each Signal, then asks with the options
+of a classification task, or with the prompt of an answer task:
 
 ```python
-from timenet.prompts import PromptBuilder, PromptRenderer
+from timenet.prompts import (
+    PromptBuilder,
+    PromptRenderer,
+    RenderContext,
+)
 from timenet.prompts.views import (
     ClassificationInputView,
     TaskInputView,
@@ -155,7 +190,7 @@ from timenet.prompts.views import (
 
 class Short(PromptRenderer):
     def render_input_prompt(
-        self, task: TaskInputView
+        self, task: TaskInputView, ctx: RenderContext
     ) -> PromptBuilder:
         prompt = PromptBuilder()
         for record in task.input_records:
@@ -170,9 +205,9 @@ class Short(PromptRenderer):
         return prompt
 
     def render_target_prompt(
-        self, task: TaskTargetView
+        self, task: TaskTargetView, ctx: RenderContext
     ) -> PromptBuilder:
-        return PromptBuilder().add_text(", ".join(task.targets))
+        return PromptBuilder().add_text(", ".join(task.text_targets_or_raise()))
 ```
 
 Pass an instance, such as `render(task, Short())`.
@@ -187,3 +222,98 @@ Pass an instance, such as `render(task, Short())`.
 `render_input_prompt()` gets a `TaskInputView`, which has no `targets` or `rationale`, so it cannot
 reach the answer. `render_target_prompt()` gets a `TaskTargetView`, which holds the input view and
 both. Check the type of the input view to handle each task type, as the example does.
+
+### Vary the text
+
+A renderer that varies its text draws from the context. `ctx.rng(stream)` returns a new
+`random.Random` for the seed, the task and the stream. This renderer lists the options of a
+classification task with keys in a style that the seed picks, and replies with the keys of the
+targets in the same style.
+
+```python
+import string
+
+
+def key_styles(count: int) -> list[list[str]]:
+    styles = [[str(number) for number in range(1, count + 1)]]
+    if count <= len(string.ascii_uppercase):
+        styles.append(list(string.ascii_uppercase[:count]))
+        styles.append(list(string.ascii_lowercase[:count]))
+    return styles
+
+
+class KeyedPromptRenderer(PromptRenderer):
+    def keys(self, labels, ctx: RenderContext) -> dict[str, str]:
+        style = ctx.rng("key_style").choice(key_styles(len(labels)))
+        return {label.name: key for label, key in zip(labels, style)}
+
+    def render_input_prompt(
+        self, task: TaskInputView, ctx: RenderContext
+    ) -> PromptBuilder:
+        assert isinstance(task, ClassificationInputView)
+        keys = self.keys(task.label_set.labels, ctx)
+        prompt = PromptBuilder().add_text("Which label matches?")
+        return prompt.add_text(
+            *(f"{key}: {name}" for name, key in keys.items())
+        )
+
+    def render_target_prompt(
+        self, task: TaskTargetView, ctx: RenderContext
+    ) -> PromptBuilder:
+        assert isinstance(task.input_view, ClassificationInputView)
+        keys = self.keys(task.input_view.label_set.labels, ctx)
+        labels = task.text_targets_or_raise()
+        return PromptBuilder().add_text(*(keys[t] for t in labels))
+```
+
+Follow these rules, so that the same seed always gives the same text:
+
+1. Draw only from `ctx.rng(stream)`, with the context that `render()` passes. A context that you
+   build or copy has no task ID, and `ctx.rng()` raises.
+2. Make each variation a setting of the renderer, such as `shuffle_options=True` or a setting that
+   the seed picks per task. Show every setting in `repr()`, and log `repr(renderer)`, your seed
+   scheme and the TimeNet version with a run.
+3. Name a stream after what it decides, such as `"options"`. Call `ctx.rng(stream)` once per stream
+   and keep the generator, because a second call starts over.
+4. Draw a choice that the input and the reply share from the same stream in both methods, once at
+   the start of each method.
+5. Give a helper a `random.Random`, as `shuffle_label_set(label_set, rng)` does, and the context
+   only if it needs several streams.
+
+## Snapshot a renderer
+
+A prompt snapshot shows what a renderer makes of a task. It is a folder with `prompt.md` and one SVG
+plot per Signal that the Markdown links to. In `prompt.md`, each text part is a code block, and each
+Signal part is its plot. An HTML comment above the plot names the Signal, its span and its number of
+values. GitHub shows the Markdown with the plots in a pull request, and it shows a changed
+plot side by side with the old one.
+
+`write_prompt_snapshot()` renders a task and writes its folder. Use it to look at the output of a
+renderer while you write it:
+
+```python
+from pathlib import Path
+
+from timenet.testing import write_prompt_snapshot
+
+write_prompt_snapshot(task, Short(), Path("snapshots/short/12"))
+```
+
+`assert_prompt_snapshot()` checks a committed snapshot in a test. It compares `prompt.md`, and it
+fails with a diff when the rendered text, the order of the parts, or a Signal's span or length
+changed. It also fails when a linked plot is missing, a plot is not linked, or an SVG differs from
+the committed file. A new matplotlib version can change the SVG files, so update the snapshots after
+an upgrade. With `update=True`, it writes the folder instead. The pytest plugin
+`timenet.testing.pytest_plugin` adds the fixture `update_prompt_snapshots`, which is true when
+pytest runs with `--update-prompt-snapshots`. Load it in your `conftest.py` with
+`pytest_plugins = ["timenet.testing.pytest_plugin"]`:
+
+```python
+def test_short_renderer(task, update_prompt_snapshots):
+    assert_prompt_snapshot(
+        task,
+        Short(),
+        Path("snapshots/short/12"),
+        update=update_prompt_snapshots,
+    )
+```

@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: pandalin98/enginemt-qa
+dataset_version: 2.0.0
+name: EngineMT-QA
+description: >-
+  Aero-engine time-series question answering over simulated N-CMAPSS flights: 114,318 labelled
+  QA pairs (72,341 train, 41,977 test) in four tasks. Understanding and Perception ask about one
+  10-minute window of 33 unnamed, scaled channels. Reasoning and Decision-Making ask about the
+  first 60 steps of each of 10 windows, concatenated into one signal. Perception and Reasoning
+  are multiple choice. Understanding and Decision-Making are open-ended answers. The associated
+  paper states that LLMs wrote them and experts checked them.
+
+  This build differs from the authors' release: it leaves out the 4,039 train lines that copy a
+  test line and 1,407 pairs with an empty answer, it stores the zero padding at the end of a flight
+  as nulls, and a closed target is the option text, not its letter.
+
+  Warning: the train and test lists share rows, and each row always has the same Reasoning answers,
+  so a lookup in the train split answers every Reasoning test question. Channel 32 holds one value
+  per row, and a lookup of that value in the train split answers 95.4% of the fault-cause test
+  questions.
+license: MIT
+source_url: https://huggingface.co/datasets/pandalin98/EngineMT-QA
+source_revision: ea2051a15512212976c22c1a075ec549c7d48eef
+citation: >-
+  Wang et al. ITFormer: Bridging Time Series and Natural Language for Multi-Modal QA with
+  Large-Scale Multitask Dataset. ICML 2025. https://arxiv.org/abs/2506.20093
+domains:
+  - industrial
+tags:
+  - aero-engine
+  - n-cmapss
+  - simulated
+  - question-answering
+  - classification
+  - generated-supervision
+  - huggingface
