@@ -298,7 +298,7 @@ def test_public_renderer_pairs_captions_with_scoped_values_and_renders_the_label
         ]
         for prompt, offset in [(normal, 350), (hidden, 10)]:
             assert [part for part in prompt.input if isinstance(part, TextPart)] == [
-                TextPart("Which label matches the input? Options: normal, attack. Answer with one label.")
+                TextPart("Which label matches the input?\nOptions:\n- normal\n- attack\nAnswer with one label.")
             ]
             for part in prompt.input:
                 if isinstance(part, SignalPart):
