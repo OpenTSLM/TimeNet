@@ -73,7 +73,7 @@ def _convert(tmp_path) -> TimeFDataset:
 def test_metadata():
     assert TSQAConnector().metadata().dataset_id == "chengsenwang/tsqa"
     assert str(TSQAConnector().metadata().license) == "Apache-2.0"
-    assert str(TSQAConnector().metadata().dataset_version) == "1.2.0"
+    assert str(TSQAConnector().metadata().dataset_version) == "1.2.1"
 
 
 def test_conversion_rejects_too_few_signal_groups(tmp_path):
@@ -185,7 +185,7 @@ def test_splits_survive_storage_round_trip(tmp_path):
     original = TSQAConnector().convert(_refs(tmp_path, _balanced_rows()))
     registry = LocalRegistry(tmp_path / "registry")
     registry.put_dataset(original)
-    with TimeFReader(open_local_version(registry.root / "chengsenwang/tsqa/1.2.0")) as reader:
+    with TimeFReader(open_local_version(registry.root / "chengsenwang/tsqa/1.2.1")) as reader:
         restored = reader.read()
     assert {read_value(task.prompt): task.split for task in restored.tasks} == {
         read_value(task.prompt): task.split for task in original.tasks
