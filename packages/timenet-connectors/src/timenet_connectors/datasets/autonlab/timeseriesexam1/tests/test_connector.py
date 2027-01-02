@@ -7,10 +7,16 @@ import pytest
 
 from timenet.dataset import TimeFDataset
 from timenet.errors import TimeNetConnectorError
+from timenet.prompts import BasicPromptRenderer, SignalPart, TextPart, render
 from timenet.reader import TimeFReader
 from timenet.registry import open_local_version
 from timenet.types import ClassificationTask, Split, read_value
-from timenet_connectors.datasets.autonlab.timeseriesexam1 import TimeSeriesExam1Connector
+from timenet_connectors.datasets.autonlab.timeseriesexam1 import (
+    ExamplePlacement,
+    TimeSeriesExam1Connector,
+    TimeSeriesExamPlacementRenderer,
+    TimeSeriesExamPromptRenderer,
+)
 
 
 # Eight real rows of the published test split, in this order. The fixture keeps the published schema.
@@ -124,3 +130,35 @@ def test_rejects_row_without_ts_or_ts1_and_ts2(tmp_path, row_id, changes, found)
     message = f"row id {row_id}: expected ts, or ts1 and ts2, found {found}"
     with pytest.raises(TimeNetConnectorError, match=re.escape(message)):
         _convert(tmp_path, rows)
+
+
+@pytest.mark.parametrize("row_id", [1, 18])
+def test_only_the_worked_example_moves(tmp_path: Path, row_id: int) -> None:
+    task = _task_for(_convert(tmp_path), row_id)
+    signals = BasicPromptRenderer()
+    original = render(task, TimeSeriesExamPromptRenderer(signal_renderer=signals))
+    *series, query = original.input
+    assert isinstance(query, TextPart)
+    start = query.text.index("        Here is an example question answer pair")
+    end = query.text.index("        Now, answer the given question")
+    example = query.text[start:end]
+    without_example = query.text[:start] + query.text[end:]
+    for placement in ExamplePlacement:
+        renderer = TimeSeriesExamPlacementRenderer(signal_renderer=signals, example_placement=placement)
+        result = render(task, renderer)
+        assert not result.target
+        text = [part.text for part in result.input if isinstance(part, TextPart)]
+        actual = [part for part in result.input if isinstance(part, SignalPart)]
+        for before, after in zip(series, actual, strict=True):
+            assert isinstance(before, SignalPart)
+            assert before.signal.to_numpy().tobytes() == after.signal.to_numpy().tobytes()
+        if placement is ExamplePlacement.BEFORE_SERIES:
+            assert isinstance(result.input[0], TextPart)
+            assert text == [example, without_example]
+        elif placement is ExamplePlacement.BEFORE_QUESTION:
+            assert isinstance(result.input[0], SignalPart)
+            assert text == [example + without_example]
+        elif placement is ExamplePlacement.OMITTED:
+            assert text == [without_example]
+        else:
+            assert text == [query.text]
