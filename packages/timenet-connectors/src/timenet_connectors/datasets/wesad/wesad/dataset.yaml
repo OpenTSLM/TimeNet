@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: wesad/wesad
+dataset_version: 1.0.0
+# The SHA-256 of the one archive file, which the connector checks after downloading it.
+source_revision: sha256:5e15d2606adf16d819ba535c1786d92e94bae5ff5392f7ae01fb63f9938fd71c
+name: WESAD
+description: >-
+  WESAD (Wearable Stress and Affect Detection) holds about 100 minutes of physiological and motion
+  data from each of 15 subjects who went through a laboratory protocol of baseline, amusement,
+  stress (Trier Social Stress Test) and meditation conditions. A chest-worn RespiBAN recorded ECG,
+  EDA, EMG, respiration, temperature and acceleration at 700 Hz. A wrist-worn Empatica E4 recorded
+  blood volume pulse (64 Hz), acceleration (32 Hz), EDA and temperature (4 Hz). Each record keeps
+  every signal at its native rate, synchronized as the authors published them, with the protocol
+  conditions as time intervals.
+# The dataset's web page: "You may use this data for scientific, non-commercial purposes, provided
+# that you give credit to the owners when publishing any work based on this data." No SPDX license
+# matches these terms.
+license: OTHER
+license_url: https://ubi29.informatik.uni-siegen.de/usi/data_wesad.html
+# Anyone can download the archive without an account or agreement. The terms do not grant
+# redistribution, so the hosted registry should not serve a built copy unless the authors agree.
+access: open
+domains:
+  - health
+  - cardiology
+  - respiratory
+  - motion
+tags:
+  - wearable
+  - stress
+  - affect
+  - ecg
+  - eda
+  - ppg
+  - accelerometer
+source_url: https://ubi29.informatik.uni-siegen.de/usi/data_wesad.html
+citation: >-
+  Schmidt, P., Reiss, A., Duerichen, R., Marberger, C., & Van Laerhoven, K. (2018). Introducing
+  WESAD, a Multimodal Dataset for Wearable Stress and Affect Detection. Proceedings of the 20th ACM
+  International Conference on Multimodal Interaction (ICMI '18), 400-408.
+  https://doi.org/10.1145/3242969.3242985
