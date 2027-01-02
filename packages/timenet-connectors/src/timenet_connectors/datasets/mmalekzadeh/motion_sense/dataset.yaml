@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: mmalekzadeh/motion-sense
+dataset_version: 1.0.0
+# The commit of github.com/mmalekzadeh/motion-sense. connector.py also pins the SHA-256 of each file.
+source_revision: 261cb0d60611a049ab38127738e42cc510ed50f4
+name: MotionSense
+description: >-
+  Motion of an iPhone 6s in the front trouser pocket of 24 people who walked, jogged, climbed stairs, sat and stood
+  on a university campus. Each person made 15 recordings with one activity each, which gives 360 recordings and 7.8
+  hours. Each recording has 12 channels at 50 Hz from Apple's Core Motion: attitude, gravity, angular velocity and
+  acceleration without gravity. The tasks ask for the activity in windows of 6 seconds. The split is by person, and
+  the test split has the four people whom the authors hold out in their evaluation on unseen people. Three recordings
+  have no tasks: two stair recordings whose labels are probably swapped, and a copy of another recording.
+license: MIT
+license_url: https://github.com/mmalekzadeh/motion-sense/blob/261cb0d60611a049ab38127738e42cc510ed50f4/LICENSE
+source_url: https://github.com/mmalekzadeh/motion-sense
+citation: >-
+  Malekzadeh, M., Clegg, R. G., Cavallaro, A., & Haddadi, H. (2019). Mobile Sensor Data Anonymization. In
+  Proceedings of the International Conference on Internet of Things Design and Implementation (IoTDI '19), 49-58.
+  https://doi.org/10.1145/3302505.3310068
+domains:
+  - activity
+  - motion
+tags:
+  - activity-recognition
+  - accelerometer
+  - gyroscope
+  - smartphone
+  - multivariate
+  - has-data-fixes
+data_fixes:
+  - Create no task for 2 stair recordings of participant 9 (16 windows), because their labels are probably swapped.
+  - Create no task for 1 sitting recording of participant 1 (34 windows), because it is a copy of another recording.
+  - Split 1 jogging recording of participant 19 into two Records, because rows are missing inside it.
