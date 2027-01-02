@@ -3,13 +3,14 @@
 Rendered text is stored in ``prompt.md`` or ``record.md``, with links to one SVG plot per signal.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 import difflib
 import io
 from itertools import count
 import math
 from pathlib import Path
+from pprint import pformat
 import re
 import tempfile
 from types import MappingProxyType
@@ -18,15 +19,17 @@ import warnings
 
 import numpy as np
 import pyarrow as pa
+from pydantic import JsonValue
 
-from timenet.dataset import Record, Signal
+from timenet.dataset import Record, Signal, Source
 from timenet.dataset.axis import IrregularAxis, OrdinalAxis, RegularAxis
 from timenet.errors import TimeFValidationError
+from timenet.json import JsonMapping
 from timenet.prompts.formatting import render_seconds
-from timenet.prompts.render import PromptPart, PromptRenderer, TextPart, render
+from timenet.prompts.render import PromptBuilder, PromptPart, PromptRenderer, TextPart, render
 from timenet.prompts.verbose_renderer import VerbosePromptRenderer, render_annotations, render_source
 from timenet.prompts.views import build_record_view
-from timenet.types import Task
+from timenet.types import Annotation, Task
 
 
 if TYPE_CHECKING:
@@ -44,6 +47,10 @@ MAX_PLOT_POINTS = 2000
 """Above this many values, a signal is processed into buckets, and a plot shows a band from the minimum to the maximum, and the median of each bucket instead."""
 
 _PLOT_BUCKETS = 1000
+_MAX_PLAIN_ITEMS = 30
+"""How many items ``record.md`` shows of a metadata list of plain values."""
+_MAX_NESTED_ITEMS = 3
+"""How many items ``record.md`` shows of a metadata list that holds mappings or lists."""
 UPDATE_FLAG = "--update-prompt-snapshots"
 """The pytest flag of :mod:`timenet.testing.pytest_plugin` that rewrites the snapshots."""
 _SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
@@ -92,7 +99,7 @@ def write_record_snapshot(
     dataset: str | None = None,
     description: str | None = None,
 ) -> None:
-    """Write a complete record with its annotations and signal plots to record.md."""
+    """Write a complete record with its annotations, metadata and signal plots to record.md."""
     _write_snapshot(_record_snapshot(record, title, dataset, description), directory / "record.md")
 
 
@@ -213,11 +220,68 @@ def _prompt_snapshot(
 
 def _record_snapshot(record: Record, title: str | None, dataset: str | None, description: str | None) -> _Snapshot:
     view = build_record_view(record, None, tuple(record.walk_annotations()))
-    content = render_annotations(view.annotations, 0)
+    content = PromptBuilder().add_text(f"Start time: {_describe_start_time(record)}")
+    content += render_annotations(view.annotations, 0)
     for source in view.sources:
         content += render_source(source, 0)
     header = f"`{dataset}`" if dataset is not None else None
-    return _snapshot(title or f"Record {record.id}", description, header, ((None, content.build()),))
+    sections: list[tuple[str | None, Iterable[PromptPart]]] = [(None, content.build())]
+    # The view has no metadata, so that it cannot reach a prompt. Read it from the Record.
+    if metadata := tuple(_record_metadata(record)):
+        sections.append(("Metadata", metadata))
+    return _snapshot(title or f"Record {record.id}", description, header, sections)
+
+
+def _describe_start_time(record: Record) -> str:
+    timestamp = record.start_time.timestamp
+    if timestamp is None:
+        return "not set"
+    return str(np.datetime_as_string(np.datetime64(timestamp, "us"), timezone="UTC"))
+
+
+def _record_metadata(record: Record) -> Iterator[TextPart]:
+    """Yield the metadata of the Record, its Sources, its Signals and their annotations, one part per owner."""
+    yield from _owner_metadata("Record", record.metadata, record.annotations)
+    for source in sorted(record.sources, key=lambda source: source.name):
+        yield from _source_metadata(source, source.name)
+
+
+def _source_metadata(source: Source, path: str) -> Iterator[TextPart]:
+    """Yield the metadata of a Source and everything below it. ``path`` holds the names of its parents and its own."""
+    yield from _owner_metadata(f"Source {path}", source.metadata, source.annotations)
+    for signal in sorted(source.signals, key=lambda signal: signal.name):
+        yield from _owner_metadata(f"Signal {path} / {signal.name}", signal.metadata, signal.annotations)
+    for child in sorted(source.sources, key=lambda child: child.name):
+        yield from _source_metadata(child, f"{path} / {child.name}")
+
+
+def _owner_metadata(owner: str, metadata: JsonMapping, annotations: Iterable[Annotation]) -> Iterator[TextPart]:
+    """Yield the metadata of one owner and of its annotations. Empty metadata is left out."""
+    if metadata:
+        yield _metadata_part(owner, metadata)
+    for annotation in annotations:
+        if annotation.metadata:
+            yield _metadata_part(f"{owner}, annotation {annotation.key}", annotation.metadata)
+        if annotation.occurrence_metadata:
+            yield _metadata_part(f"{owner}, occurrence of annotation {annotation.key}", annotation.occurrence_metadata)
+
+
+def _metadata_part(label: str, metadata: JsonMapping) -> TextPart:
+    return TextPart(f"{label}:\n{pformat(_shorten_lists(metadata), width=100, compact=True)}")
+
+
+def _shorten_lists(value: JsonValue) -> JsonValue:
+    """Cut long lists, and say how many items are left out. Mappings keep all keys, so that no field is hidden."""
+    if isinstance(value, dict):
+        return {key: _shorten_lists(item) for key, item in value.items()}
+    if not isinstance(value, list):
+        return value
+    nested = any(isinstance(item, dict | list) for item in value)
+    limit = _MAX_NESTED_ITEMS if nested else _MAX_PLAIN_ITEMS
+    shortened = [_shorten_lists(item) for item in value[:limit]]
+    if len(value) > limit:
+        shortened.append(f"… {len(value) - limit} more")
+    return shortened
 
 
 def _snapshot(

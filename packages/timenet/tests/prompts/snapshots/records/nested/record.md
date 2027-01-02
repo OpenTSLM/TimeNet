@@ -1,6 +1,7 @@
 # Record 2
 
 ```text
+Start time: not set
 Source: wrist
   Source: accelerometer
 ```

@@ -6,6 +6,7 @@ Run ``pytest --update-prompt-snapshots`` to rewrite them after a renderer change
 from collections.abc import Callable, Sequence
 import dataclasses
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from fractions import Fraction
 import json
 from pathlib import Path
@@ -37,6 +38,7 @@ from timenet.types import (
     Task,
     TemporalLocalizationTask,
     TimeInterval,
+    TimeOrigin,
     TimePoint,
     TimeSeriesSpec,
     TSCorrespondenceTask,
@@ -77,19 +79,35 @@ def _annotated_task(capture: Capture) -> Task:
     """A classification task with every kind of annotation, and a Source below a Source.
 
     It holds text lists with and without a span, a span and a time point, a description, and a text value with a
-    line break.
+    line break. The Record has a start time, and metadata at each level, which only the record snapshot shows.
     """
-    accelerometer = Source("accelerometer", signals=[Capture.acceleration("x")])
-    wrist = Source("left wrist", sources=[accelerometer])
-    record = Record(sources=[wrist])
-    [x] = accelerometer.signals
+    x = Capture.acceleration("x", metadata={"gain": 2})
+    accelerometer = Source("accelerometer", signals=[x], metadata={"serial": "AX3-17"})
+    gyroscope = Source("gyroscope", metadata={"status": "removed before the recording"})
+    wrist = Source("left wrist", sources=[accelerometer, gyroscope])
+    record = Record(
+        sources=[wrist],
+        start_time=TimeOrigin(datetime(2026, 3, 1, 8, 30, tzinfo=UTC)),
+        metadata={
+            "subject": {"age": 27, "gender": "M"},
+            "lab_values": list(range(40)),
+            "meals": [{"type": "lunch", "calories": calories} for calories in range(100, 600, 100)],
+        },
+    )
     annotations = [
         record.annotate(Annotation("steps", value=["sit down", "stand up"])),
         record.annotate(Annotation("events", value=["step", "turn"], span=TimeInterval.seconds(10, 20))),
         wrist.annotate(Annotation("placement", value="left wrist", description="Where the device was worn.")),
         accelerometer.annotate(Annotation("range", value="8 g")),
         x.annotate(Annotation("spike", value="big", span=TimeInterval.seconds(11, 12))),
-        x.annotate(Annotation("stimulus", span=TimePoint.seconds(15))),
+        x.annotate(
+            Annotation(
+                "stimulus",
+                span=TimePoint.seconds(15),
+                metadata={"protocol": "tone"},
+                occurrence_metadata={"rater": "A"},
+            )
+        ),
         x.annotate(Annotation("note", value="line one:\nline two", span=TimeInterval.seconds(11, 12))),
     ]
     return capture.add(

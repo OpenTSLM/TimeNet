@@ -301,7 +301,7 @@ your package. Set `DATASETS_DIR` to the directory of its datasets package. See
 ## Prompt snapshots
 
 Prompt snapshots show what a task presents to a model. Record snapshots show an entire source
-record with its annotations and signal plots. A connector can have both. Tests compare the
+record with its annotations, metadata and signal plots. A connector can have both. Tests compare the
 committed files with fresh renders from small, independent fixtures.
 
 | Selection | Fixture under `tests/` | Snapshot under `tests/` |
@@ -326,8 +326,9 @@ To add snapshots:
    ```
 
    For source datasets, select representative records. The snapshot shows each annotation
-   alongside the record, source or signal it describes. Check the full record for sensitive
-   data before committing it.
+   alongside the record, source or signal it describes. It also shows the start time and the
+   metadata, with long lists shortened. Check the full record for sensitive data before
+   committing it.
 
    ```python
    def test_record_snapshots(check_record_snapshots):
