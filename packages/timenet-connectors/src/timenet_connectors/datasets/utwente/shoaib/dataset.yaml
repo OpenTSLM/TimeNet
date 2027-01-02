@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://docs.timenet.ai/schemas/dataset-card-v1.schema.json
+yaml_schema_version: 1
+dataset_id: utwente/shoaib
+dataset_version: 1.0.0
+name: Shoaib Activity Recognition
+description: >-
+  Recordings of ten men who walked, stood, jogged, sat, biked, and walked up and down stairs, with a phone in each
+  jeans pocket, on the right wrist, on the right upper arm and on the belt. Each phone recorded acceleration, linear
+  acceleration, angular velocity and magnetic field at 50 Hz. Each participant did each activity for 3 minutes, often
+  in several recordings that the release joined without a mark. Here each recording of each phone is one Record. The
+  10,335 tasks ask for the activity in windows of 6 seconds from one phone. The split was made for TimeNet, by
+  participant. The five phones are not in step: the same row can be up to 4.4 seconds apart between two phones, so
+  each Record has its own time origin. The accelerometers stop at about 2 g, which up to 22% of the jogging readings
+  of a phone reach. The release has no licence; its page allows use for research purposes with acknowledgement.
+# The release has no licence. The dataset page of the Pervasive Systems group states: "Pervasive Systems
+# group has a number of data sets, source codes, and APPs, which with a proper acknowledgement, can be used
+# for research purposes." The citation below is the acknowledgement that the page asks for.
+license: OTHER
+license_url: https://www.utwente.nl/en/eemcs/ps/research/dataset/
+source_url: https://www.utwente.nl/en/eemcs/ps/research/dataset/
+citation: >-
+  Shoaib, M., Bosch, S., Incel, O.D., Scholten, H. and Havinga, P.J.M. (2014). Fusion of Smartphone
+  Motion Sensors for Physical Activity Recognition. Sensors, 14(6), 10146-10176.
+  https://doi.org/10.3390/s140610146
+domains:
+  - activity
+  - motion
+tags:
+  - accelerometer
+  - gyroscope
+  - magnetometer
+  - smartphone
+  - activity-recognition
+  - has-data-fixes
+data_fixes:
+  - Correct the label "upsatirs" of participant 8 to "walking upstairs" (9,000 rows).
