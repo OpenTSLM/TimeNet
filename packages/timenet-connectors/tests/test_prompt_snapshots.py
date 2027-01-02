@@ -11,7 +11,11 @@ from timenet.testing import make_dataset
 from timenet.types.references import DatasetRef
 from timenet.writer import TimeFWriter
 from timenet_connectors.discovery import connector_dir
-from timenet_connectors.prompt_snapshots import PromptSnapshot, assert_connector_prompt_snapshots
+from timenet_connectors.prompt_snapshots import (
+    PromptSnapshot,
+    assert_connector_prompt_snapshots,
+    assert_connector_record_snapshots,
+)
 
 
 _RENDERER_NAME = "verbose"
@@ -104,7 +108,7 @@ def test_a_failed_refresh_keeps_the_old_fixture_and_snapshots(tmp_path: Path, mo
     def fail(*arguments, **keywords):
         raise RuntimeError("plotting failed")
 
-    monkeypatch.setattr("timenet_connectors.prompt_snapshots.write_prompt_snapshot", fail)
+    monkeypatch.setattr("timenet.testing.prompt_snapshots._write_svg", fail)
     with pytest.raises(RuntimeError, match="plotting failed"):
         assert_connector_prompt_snapshots(directory, _described([5]), update=False, refresh_from=tmp_path / "registry")
 
@@ -215,7 +219,9 @@ def test_the_plugin_refreshes_and_checks_a_connector_outside_the_repository(
     tests.mkdir(parents=True)
     shutil.copy(connector_dir("timenet/hello-world") / "dataset.yaml", tests.parent / "dataset.yaml")
     (tests / "test_prompt_snapshots.py").write_text(
-        "def test_prompt_snapshots(check_prompt_snapshots):\n    check_prompt_snapshots({1: 'Task 1.'})\n"
+        "def test_snapshots(check_prompt_snapshots, check_record_snapshots):\n"
+        "    check_prompt_snapshots({1: 'Task 1.'})\n"
+        "    check_record_snapshots({1: 'Record 1.'})\n"
     )
     monkeypatch.setenv("TIMENET_LOCAL_REGISTRY", str(_registry_with_a_build(tmp_path)))
 
@@ -224,3 +230,18 @@ def test_the_plugin_refreshes_and_checks_a_connector_outside_the_repository(
     pytester.runpytest_subprocess().assert_outcomes(failed=1)
     pytester.runpytest_subprocess("--update-prompt-snapshots").assert_outcomes(passed=1)
     pytester.runpytest_subprocess().assert_outcomes(passed=1)
+
+
+def test_record_snapshot_keeps_the_whole_record_without_creating_a_task(tmp_path: Path):
+    directory = _hello_world_connector(tmp_path)
+    registry = _registry_with_a_build(tmp_path)
+    selection = {2: "Inspect the second recording."}
+    assert_connector_record_snapshots(directory, selection, update=False, refresh_from=registry)
+    fixture = next((directory / "tests" / "record_fixture").glob("**/manifest.json")).parent
+    with TimeFReader(open_local_version(fixture)) as reader:
+        assert reader.read_task_table().num_rows == 0
+        [record] = reader.read().records
+        original = make_dataset().records[1]
+        assert [s.to_arrow() for s in record.walk_signals()] == [s.to_arrow() for s in original.walk_signals()]
+    shutil.rmtree(registry)
+    assert_connector_record_snapshots(directory, selection, update=False, refresh_from=None)

@@ -6,6 +6,7 @@ Run ``pytest --update-prompt-snapshots`` to rewrite them after a renderer change
 from collections.abc import Callable, Sequence
 import dataclasses
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from fractions import Fraction
 import json
 from pathlib import Path
@@ -24,7 +25,7 @@ from timenet.prompts import (
     VerbosePromptRenderer,
     build_prompt_renderer,
 )
-from timenet.testing import assert_prompt_snapshot
+from timenet.testing import assert_prompt_snapshot, assert_record_snapshot
 from timenet.types import (
     Annotation,
     AnswerTask,
@@ -37,6 +38,7 @@ from timenet.types import (
     Task,
     TemporalLocalizationTask,
     TimeInterval,
+    TimeOrigin,
     TimePoint,
     TimeSeriesSpec,
     TSCorrespondenceTask,
@@ -77,19 +79,35 @@ def _annotated_task(capture: Capture) -> Task:
     """A classification task with every kind of annotation, and a Source below a Source.
 
     It holds text lists with and without a span, a span and a time point, a description, and a text value with a
-    line break.
+    line break. The Record has a start time, and metadata at each level, which only the record snapshot shows.
     """
-    accelerometer = Source("accelerometer", signals=[Capture.acceleration("x")])
-    wrist = Source("left wrist", sources=[accelerometer])
-    record = Record(sources=[wrist])
-    [x] = accelerometer.signals
+    x = Capture.acceleration("x", metadata={"gain": 2})
+    accelerometer = Source("accelerometer", signals=[x], metadata={"serial": "AX3-17"})
+    gyroscope = Source("gyroscope", metadata={"status": "removed before the recording"})
+    wrist = Source("left wrist", sources=[accelerometer, gyroscope])
+    record = Record(
+        sources=[wrist],
+        start_time=TimeOrigin(datetime(2026, 3, 1, 8, 30, tzinfo=UTC)),
+        metadata={
+            "subject": {"age": 27, "gender": "M"},
+            "lab_values": list(range(40)),
+            "meals": [{"type": "lunch", "calories": calories} for calories in range(100, 600, 100)],
+        },
+    )
     annotations = [
         record.annotate(Annotation("steps", value=["sit down", "stand up"])),
         record.annotate(Annotation("events", value=["step", "turn"], span=TimeInterval.seconds(10, 20))),
         wrist.annotate(Annotation("placement", value="left wrist", description="Where the device was worn.")),
         accelerometer.annotate(Annotation("range", value="8 g")),
         x.annotate(Annotation("spike", value="big", span=TimeInterval.seconds(11, 12))),
-        x.annotate(Annotation("stimulus", span=TimePoint.seconds(15))),
+        x.annotate(
+            Annotation(
+                "stimulus",
+                span=TimePoint.seconds(15),
+                metadata={"protocol": "tone"},
+                occurrence_metadata={"rater": "A"},
+            )
+        ),
         x.annotate(Annotation("note", value="line one:\nline two", span=TimeInterval.seconds(11, 12))),
     ]
     return capture.add(
@@ -549,3 +567,24 @@ def test_a_renderer_is_built_again_from_its_settings_as_json(case: str):
     settings = json.loads(json.dumps(renderer.model_dump(mode="json")))
 
     assert build_prompt_renderer(settings) == renderer
+
+
+def test_annotated_record_snapshot(capture: Capture, update_prompt_snapshots: bool):
+    record = _annotated_task(capture).inputs[0]
+    assert_record_snapshot(record, SNAPSHOTS / "records/annotations", update=update_prompt_snapshots)
+
+
+def test_nested_record_snapshot(capture: Capture, update_prompt_snapshots: bool):
+    wrist = Source(
+        "wrist", sources=[Source("accelerometer", signals=[Capture.acceleration("y"), Capture.acceleration("x")])]
+    )
+    record = Record(sources=[wrist])
+    capture.dataset.add_record(record)
+    assert_record_snapshot(record, SNAPSHOTS / "records/nested", update=update_prompt_snapshots)
+
+
+def test_ordinal_record_snapshot(capture: Capture, update_prompt_snapshots: bool):
+    steps = _step_count(OrdinalAxis(), counts=[0, 0, 12, 15, 11, 0, 0, 9, 0])
+    record = Record(sources=[Source("pedometer", signals=[steps])])
+    capture.dataset.add_record(record)
+    assert_record_snapshot(record, SNAPSHOTS / "records/ordinal", update=update_prompt_snapshots)

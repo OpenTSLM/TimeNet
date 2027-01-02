@@ -16,7 +16,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         UPDATE_FLAG,
         action="store_true",
         default=False,
-        help="Rewrite the prompt snapshots (prompt.md and SVG plots) instead of comparing them.",
+        help="Rewrite task and record snapshots, including their SVG plots.",
     )
 
 

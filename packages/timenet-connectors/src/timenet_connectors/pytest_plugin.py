@@ -1,9 +1,4 @@
-"""A pytest plugin for the prompt snapshots of connectors.
-
-It adds the flag ``--refresh-prompt-fixture`` and the fixture ``check_prompt_snapshots``, and it loads
-:mod:`timenet.testing.pytest_plugin` for ``--update-prompt-snapshots``. pytest loads it through the ``pytest11``
-entry point of ``timenet-connectors``, so a connector package outside the TimeNet repository gets it too.
-"""
+"""Check connector prompts and source records with independent fixtures and shared pytest flags."""
 
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -11,23 +6,27 @@ from pathlib import Path
 import pytest
 
 from timenet.client import default_local_registry
-from timenet_connectors.prompt_snapshots import REFRESH_FLAG, PromptSnapshot, assert_connector_prompt_snapshots
+from timenet_connectors.prompt_snapshots import (
+    REFRESH_FLAG,
+    PromptSnapshot,
+    assert_connector_prompt_snapshots,
+    assert_connector_record_snapshots,
+)
 
 
 pytest_plugins = ["timenet.testing.pytest_plugin"]
 
 _PROMPT_FIXTURE_REGISTRY = pytest.StashKey[Path | None]()
-"""The local registry to refresh the prompt fixtures from, or ``None`` without ``--refresh-prompt-fixture``."""
+"""The local registry to refresh the fixtures from, or ``None`` without ``--refresh-prompt-fixture``."""
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
-    """Add ``--refresh-prompt-fixture``, which freezes the listed tasks of a connector's build into its fixture."""
+    """Add ``--refresh-prompt-fixture``, which freezes the listed tasks or records of a connector's build into its fixture."""
     parser.addoption(
         REFRESH_FLAG,
         action="store_true",
         default=False,
-        help="Freeze the listed tasks of each connector from its build in the local registry into its prompt "
-        "fixture, and render its prompt snapshots from it.",
+        help="Refresh selected tasks and records from local releases and render their snapshots.",
     )
 
 
@@ -40,20 +39,31 @@ def pytest_configure(config: pytest.Config) -> None:
 def check_prompt_snapshots(
     request: pytest.FixtureRequest, update_prompt_snapshots: bool
 ) -> Callable[[Mapping[int, str] | Sequence[PromptSnapshot]], None]:
-    """Give a test a function that checks the prompt fixture and the prompt snapshots of the listed tasks.
-
-    Returns:
-        A function of the listed :class:`~timenet_connectors.prompt_snapshots.PromptSnapshot` entries, or of the
-        description of each task by its ID in the connector's release for verbose snapshots. It checks the connector whose ``tests/`` folder holds the test file, as
-        :func:`~timenet_connectors.prompt_snapshots.assert_connector_prompt_snapshots` does, with the flags of
-        the run.
-    """
-    connector_dir = request.path.parent.parent
-    registry = request.config.stash[_PROMPT_FIXTURE_REGISTRY]
+    """Provide a checker for task descriptions keyed by task ID or a list of prompt snapshots."""
 
     def check(prompt_snapshots: Mapping[int, str] | Sequence[PromptSnapshot]) -> None:
         assert_connector_prompt_snapshots(
-            connector_dir, prompt_snapshots, update=update_prompt_snapshots, refresh_from=registry
+            request.path.parent.parent,
+            prompt_snapshots,
+            update=update_prompt_snapshots,
+            refresh_from=request.config.stash[_PROMPT_FIXTURE_REGISTRY],
+        )
+
+    return check
+
+
+@pytest.fixture
+def check_record_snapshots(
+    request: pytest.FixtureRequest, update_prompt_snapshots: bool
+) -> Callable[[Mapping[int, str]], None]:
+    """Provide a checker for source record descriptions keyed by record ID."""
+
+    def check(record_snapshots: Mapping[int, str]) -> None:
+        assert_connector_record_snapshots(
+            request.path.parent.parent,
+            record_snapshots,
+            update=update_prompt_snapshots,
+            refresh_from=request.config.stash[_PROMPT_FIXTURE_REGISTRY],
         )
 
     return check
