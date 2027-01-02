@@ -1,4 +1,4 @@
-.PHONY: sync test test-unit test-connectors check check-ci install-hooks lint-fix build license-check schemas schemas-check docs docs-serve docs-preview docs-datasets docs-api clean
+.PHONY: sync test test-unit test-connectors connector-check check check-ci install-hooks lint-fix build license-check schemas schemas-check docs docs-serve docs-preview docs-datasets docs-api clean
 
 sync:
 	uv sync --all-groups --all-extras
@@ -46,6 +46,10 @@ test-unit:
 # requirements, the same way a build runs. See `timenet-build check --help`.
 test-connectors:
 	uv run timenet-build check
+
+connector-check:
+	@test -n "$$ID" || { echo "Usage: make connector-check ID=org/name" >&2; exit 2; }
+	@uv run timenet-build check --id "$$ID"
 
 # Fail the build if a copyleft dependency (GPL/LGPL/AGPL/SSPL/EUPL/CDDL/OSL) enters the resolved
 # environment. Runs against the synced dev env, which pulls in every extra plus the connector deps in

@@ -18,6 +18,22 @@ make install-hooks   # wire up pre-commit (run once)
 `make sync` does not install connector dependencies. Each connector declares its own in a
 `requirements.txt`, and `make test-connectors` builds a per-connector environment from it.
 
+## Check a connector while you work
+
+Use the `dataset_id` from `dataset.yaml` to run a connector's tests and type check. For example,
+the connector in `physionet/ptb_xl` declares the ID `physionet/ptb-xl`.
+
+```bash
+make connector-check ID=physionet/ptb-xl
+```
+
+To check several connectors together, repeat `--id`. Include each connector you want to test,
+even when one dataset depends on another.
+
+```bash
+uv run timenet-build check --id physionet/ptb-xl --id physionet/ecg-qa-cot
+```
+
 ## Verify your change
 
 Run these before you open a pull request, and make them pass:

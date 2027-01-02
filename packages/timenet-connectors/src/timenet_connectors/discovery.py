@@ -48,10 +48,7 @@ def _get_connector_cards_by_id() -> Mapping[str, list[_ConnectorCard]]:
     cards: dict[str, list[_ConnectorCard]] = {}
     for datasets_module, package_name in _iter_datasets_roots():
         for path in dict.fromkeys(os.path.realpath(path) for path in datasets_module.__path__):
-            for card_path in find_card_paths(Path(path)):
-                declared = _declared_id(card_path)
-                if declared is None:
-                    continue
+            for declared, card_path in iter_declared_cards(Path(path)):
                 module_name = ".".join((datasets_module.__name__, *card_path.parent.relative_to(path).parts))
                 cards.setdefault(declared, []).append(_ConnectorCard(card_path.parent, module_name, package_name))
     return cards
@@ -69,6 +66,17 @@ def find_card_paths(root: Path) -> list[Path]:
         The ``dataset.yaml`` paths, sorted.
     """
     return sorted((*root.glob("*/dataset.yaml"), *root.glob("*/*/dataset.yaml")))
+
+
+def iter_declared_cards(root: Path) -> Iterator[tuple[str, Path]]:
+    """Read the cards in one datasets root without importing connectors.
+
+    Yields:
+        The declared dataset ID and path of each readable card with an ID.
+    """
+    for card_path in find_card_paths(root):
+        if (declared := _declared_id(card_path)) is not None:
+            yield declared, card_path
 
 
 def _iter_datasets_roots() -> Iterator[tuple[ModuleType, str | None]]:
@@ -190,15 +198,16 @@ def _declared_id(card: Path) -> str | None:
     """
     try:
         raw = yaml.safe_load(card.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as error:
+    except (OSError, ValueError, yaml.YAMLError) as error:
         problem = f"could not read dataset card {card}: {error}"
     else:
         if not isinstance(raw, dict):
             problem = f"dataset card {card} must be a YAML mapping, got {type(raw).__name__}"
-        elif not raw.get("dataset_id"):
-            problem = f"dataset card {card} must declare a dataset_id"
         else:
-            return raw["dataset_id"]
+            declared = raw.get("dataset_id")
+            if isinstance(declared, str) and declared:
+                return declared
+            problem = f"dataset card {card} must declare a dataset_id as a nonempty string"
     warnings.warn(f"{problem}; its dataset is skipped", ConnectorCardWarning, stacklevel=3)
     return None
 
