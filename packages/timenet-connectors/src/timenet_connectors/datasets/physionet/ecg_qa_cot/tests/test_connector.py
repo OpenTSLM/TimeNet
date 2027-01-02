@@ -19,6 +19,7 @@ from timenet.registry import LocalRegistry, open_local_version
 from timenet.types import AnswerTask, ObjectKind, Split, read_value
 from timenet.types.reference_keys import ParentAlias
 from timenet_connectors.datasets.physionet.ecg_qa_cot.connector import EcgQaCotConnector, EcgQaCotSource
+from timenet_connectors.datasets.physionet.ecg_qa_cot.patient_sex import correct_patient_sex
 from timenet_connectors.datasets.physionet.ptb_xl.connector import PtbXlConnector, PtbXlSource
 
 
@@ -430,3 +431,105 @@ def test_compose_round_trips_through_the_writer(tmp_path, records_dir):
         "clinical_context",
     }
     assert {task.metadata["template_id"] for task in restored.iter_tasks()} == {0, 1}
+
+
+@pytest.mark.parametrize(
+    ("sex", "rationale", "expected"),
+    [
+        (
+            "female",
+            "The ECG of this 81-year-old male patient shows a pacemaker. The rate is normal for his age.",
+            "The ECG of this 81-year-old female patient shows a pacemaker. The rate is normal for her age.",
+        ),
+        (
+            "male",
+            "A 70-year-old female with a pacemaker. It is plausible that she takes digoxin, and her age may "
+            "predispose her to blocks.",
+            "A 70-year-old male with a pacemaker. It is plausible that he takes digoxin, and his age may "
+            "predispose him to blocks.",
+        ),
+        # The bundle of His is a part of the heart.
+        (
+            "female",
+            "A male patient. The impulse follows the His-Purkinje system below the bundle of His.",
+            "A female patient. The impulse follows the His-Purkinje system below the bundle of His.",
+        ),
+    ],
+)
+def test_the_patient_gets_the_sex_from_ptbxl(sex, rationale, expected):
+    assert correct_patient_sex(rationale, sex) == expected
+
+
+@pytest.mark.parametrize(
+    ("sex", "rationale", "expected"),
+    [
+        (
+            "female",
+            "In a 66-year-old male, the normal QTc is up to 450 milliseconds. It is prolonged above 440 ms in men.",
+            "In a 66-year-old female, the normal QTc is up to 460 milliseconds. It is prolonged above 460 ms in women.",
+        ),
+        (
+            "male",
+            "The normal range is 360-460 ms for females, and 450 ms to 470 ms is borderline.",
+            "The normal range is 350-450 ms for males, and 430 ms to 450 ms is borderline.",
+        ),
+        # The sentence with the limit does not name the sex, but the limit is the one for women.
+        (
+            "male",
+            "This 70-year-old female patient has a pacemaker. The normal QTc is less than 460 ms.",
+            "This 70-year-old male patient has a pacemaker. The normal QTc is less than 450 ms.",
+        ),
+        # The Sokolow-Lyon limit of 35 mm is the same for both sexes, and so is 20 mm in a limb lead.
+        (
+            "female",
+            "S in V1 plus R in V5 is above 35 mm, or R in aVL plus S in V3 is above 28 mm in men.",
+            "S in V1 plus R in V5 is above 35 mm, or R in aVL plus S in V3 is above 20 mm in women.",
+        ),
+        (
+            "male",
+            "A female patient. An R wave above 20 mm in lead I.",
+            "A male patient. An R wave above 20 mm in lead I.",
+        ),
+        # Doctors use both 440 ms and 450 ms for men.
+        ("male", "The QTc of females is normal below 440 ms.", "The QTc of males is normal below 440 ms."),
+    ],
+)
+def test_normal_limits_follow_the_sex_from_ptbxl(sex, rationale, expected):
+    assert correct_patient_sex(rationale, sex) == expected
+
+
+@pytest.mark.parametrize(
+    "rationale",
+    [
+        "The criterion is met above 28 mm in men or 20 mm in women. Answer: yes.",
+        "The normal QTc is less than 460 ms. Answer: yes.",
+    ],
+)
+def test_a_text_that_does_not_name_the_sex_of_the_patient_stays(rationale):
+    assert correct_patient_sex(rationale, "male") == rationale
+
+
+@pytest.mark.parametrize(
+    "rationale",
+    [
+        "A sinus arrhythmia is commonly seen in young males.",
+        "The patient is a 65-year-old male, which suggests a shorter QT interval compared to females.",
+        "The normal QTc is up to 440 ms in men, though some sources extend this to 450 ms.",
+    ],
+)
+def test_a_statement_that_cannot_be_corrected_is_removed(rationale):
+    assert correct_patient_sex(rationale, "female") is None
+
+
+def test_tasks_carry_the_corrected_rationales(tmp_path, records_dir, monkeypatch):
+    described = "This 56-year-old female patient has a regular rhythm. Answer: no"
+    general = "This rhythm is commonly seen in young females. Answer: sinus rhythm"
+    rows = [_ROWS[0] | {"rationale": described}, _ROWS[1] | {"rationale": general}, _ROWS[2]]
+    monkeypatch.setattr(f"{__name__}._ROWS", rows)
+    with _composed(tmp_path, records_dir) as dataset:
+        tasks = list(dataset.iter_tasks())
+    # Recording 1 is male in PTB-XL.
+    assert read_value(tasks[0].rationale) == "This 56-year-old male patient has a regular rhythm. Answer: no"
+    assert tasks[1].rationale is None
+    answers = [[read_value(target) for target in task.targets or ()] for task in tasks]
+    assert answers == [[row["answer"]] for row in rows]
